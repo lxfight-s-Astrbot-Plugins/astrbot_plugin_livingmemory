@@ -14,7 +14,7 @@ hero:
       text: Quick Start
       link: /en/guide/getting-started
     - theme: alt
-      text: Get 2.15.0
+      text: Get 2.15.1
       link: /en/releases
 features:
   - title: Automatic long-term memory
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard and agent tools"]
 ```
 
-## 2.15.0 is released
+## 2.15.1 is released
 
-2.15.0 adds configurable idle catch-up summary thresholds, three-database SQLite freelist reclamation with `/lmem diag compact`, read-only orphan graph-vector preview `/lmem diag orphans`, transactional backups, and group-capture hot-path optimizations. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
+2.15.1 is a stability patch release fixing SQLite connection leaks, semantic consolidation on `faiss.IndexIDMap`, injection timestamp/importance handling, write-order-independent graph retrieval, WebUI config hot-reload and filtered settings resets, legacy unknown `atom_type` fallback, and Beta evidence-read channel scope alignment. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
 
 ## Who is this for?
 
