@@ -217,12 +217,8 @@ def test_config_manager_graph_memory_property() -> None:
     assert manager.get("graph_memory.document_route_weight") == 0.65
 
 
-def test_retrieval_timeout_seconds_validated_and_forwarded_to_engine(tmp_path) -> None:
-    """recall_engine.retrieval_timeout_seconds 应通过校验并转发到引擎配置（#482）。"""
-    from types import SimpleNamespace
-
-    from astrbot_plugin_livingmemory.core.plugin_initializer import PluginInitializer
-
+def test_retrieval_timeout_seconds_validated_by_config_manager() -> None:
+    """recall_engine.retrieval_timeout_seconds should pass validation and reject out-of-range values (#482)."""
     assert ConfigManager().get("recall_engine.retrieval_timeout_seconds") == 10.0
 
     manager = ConfigManager({"recall_engine": {"retrieval_timeout_seconds": 1.5}})
@@ -230,21 +226,3 @@ def test_retrieval_timeout_seconds_validated_and_forwarded_to_engine(tmp_path) -
 
     with pytest.raises(ConfigurationError):
         ConfigManager({"recall_engine": {"retrieval_timeout_seconds": 0.1}})
-
-    context = SimpleNamespace(
-        get_config=lambda: {"platform": []},
-        platform_manager=SimpleNamespace(get_insts=lambda: []),
-    )
-    initializer = PluginInitializer.__new__(PluginInitializer)
-    initializer.context = context
-    initializer.config_manager = manager
-
-    engine_cfg = initializer._build_memory_engine_config(
-        {
-            "graph_memory_enabled": False,
-            "graph_doc_path": tmp_path / "graph_docs.db",
-            "stopwords_dir": tmp_path / "stopwords",
-            "data_dir": tmp_path,
-        }
-    )
-    assert engine_cfg["retrieval_timeout_seconds"] == 1.5

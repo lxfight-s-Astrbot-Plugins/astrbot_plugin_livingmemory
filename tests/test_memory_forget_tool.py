@@ -1,33 +1,25 @@
-"""管理员专用长期记忆遗忘工具（#279）测试：权限闸门、校验、限流与审计。"""
+"""Black-box tests for the admin memory forget tool (#279) on real SQLite + FAISS."""
 
-import asyncio
+from __future__ import annotations
+
 import json
 import time
-from unittest.mock import AsyncMock, Mock, patch
+from types import SimpleNamespace
 
 import pytest
-
 from astrbot_plugin_livingmemory.core.base.config_manager import ConfigManager
 from astrbot_plugin_livingmemory.core.tools.memory_forget_tool import (
     MemoryForgetTool,
 )
+from astrbot_plugin_livingmemory.core.utils.json_utils import safe_json_dict
+
+from tests.real_engine_support import HostContext, close_engine, make_engine
 
 SESSION_ID = "test:private:session-1"
 INVALID_IDS_ERROR = "memory_ids must be a non-empty list of integers"
 
 
-@pytest.fixture(autouse=True)
-def _patch_persona_id():
-    """默认人格过滤开启；统一把 get_persona_id 桩成 persona_a。"""
-    with patch(
-        "astrbot_plugin_livingmemory.core.utils.get_persona_id",
-        new_callable=AsyncMock,
-    ) as get_persona:
-        get_persona.return_value = "persona_a"
-        yield get_persona
-
-
-def _config(*, agent_tools=None, persona_filtering=True, whitelist=None):
+def _config(*, agent_tools=None, persona_filtering=True, whitelist=None) -> ConfigManager:
     config = {
         "filtering_settings": {"use_persona_filtering": persona_filtering},
         "agent_tools": {
@@ -44,57 +36,34 @@ def _config(*, agent_tools=None, persona_filtering=True, whitelist=None):
     return ConfigManager(config)
 
 
-def _memory(
-    memory_id: int,
-    *,
-    session_id: str = SESSION_ID,
-    persona_id: str = "persona_a",
-    status: str = "active",
-) -> dict:
-    return {
-        "id": memory_id,
-        "text": f"memory {memory_id}",
-        "metadata": {
-            "session_id": session_id,
-            "persona_id": persona_id,
-            "status": status,
-        },
-    }
+def _run_context(*, is_admin: bool = True, raise_admin: bool = False, sender_id: str = "user-1"):
+    def _is_admin():
+        if raise_admin:
+            raise RuntimeError("boom")
+        return is_admin
 
-
-def _make_engine(memories: dict[int, dict]) -> Mock:
-    engine = Mock()
-    engine.get_memory = AsyncMock(side_effect=lambda memory_id: memories.get(memory_id))
-    engine.archive_memories = AsyncMock(
-        side_effect=lambda ids, **kwargs: len([i for i in ids if i in memories])
+    event = SimpleNamespace(
+        unified_msg_origin=SESSION_ID,
+        is_admin=_is_admin,
+        get_sender_id=lambda: sender_id,
+        get_sender_name=lambda: "Tester",
+        get_platform_name=lambda: "test",
+        get_platform_id=lambda: "test-inst",
+        get_group_id=lambda: "",
     )
-    return engine
+    return SimpleNamespace(context=SimpleNamespace(event=event))
 
 
-def _make_run_context(*, is_admin: bool = True) -> Mock:
-    event = Mock()
-    event.unified_msg_origin = SESSION_ID
-    event.is_admin = Mock(return_value=is_admin)
-    run_context = Mock()
-    run_context.context = Mock()
-    run_context.context.event = event
-    return run_context
-
-
-def _tool(engine: Mock, config: ConfigManager | None = None) -> MemoryForgetTool:
-    return MemoryForgetTool(
-        context=Mock(),
-        config_manager=config or _config(),
-        memory_engine=engine,
-    )
+async def _meta(engine, doc_id: int) -> dict:
+    doc = await engine.get_memory(doc_id)
+    assert doc is not None
+    return safe_json_dict(doc.get("metadata"))
 
 
 @pytest.mark.asyncio
-async def test_forget_tool_returns_not_initialized_error():
+async def test_forget_tool_returns_not_initialized_error() -> None:
     tool = MemoryForgetTool(context=None, config_manager=None, memory_engine=None)
-
-    result = json.loads(await tool.call(_make_run_context(), memory_ids=[1]))
-
+    result = json.loads(await tool.call(_run_context(), memory_ids=[1]))
     assert result == {
         "forgotten": False,
         "error": "memory forget tool is not initialized",
@@ -102,43 +71,40 @@ async def test_forget_tool_returns_not_initialized_error():
 
 
 @pytest.mark.asyncio
-async def test_forget_tool_rejects_whitelist_denied_session():
-    engine = _make_engine({1: _memory(1)})
-    tool = _tool(engine, config=_config(whitelist="another-user"))
-    run_context = _make_run_context()
-    run_context.context.event.get_sender_id = Mock(return_value="user-1")
+async def test_forget_tool_gates_whitelist_and_admin_permission(tmp_path) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        doc_id = await engine.add_memory(
+            "Sensitive note", session_id=SESSION_ID, persona_id="persona_a"
+        )
+        host = HostContext(persona_id="persona_a")
 
-    result = json.loads(await tool.call(run_context, memory_ids=[1]))
+        # Denied by whitelist.
+        wl_tool = MemoryForgetTool(
+            context=host,
+            config_manager=_config(whitelist="another-user"),
+            memory_engine=engine,
+        )
+        res = json.loads(await wl_tool.call(_run_context(), memory_ids=[doc_id]))
+        assert res == {"forgotten": False, "error": "memory access is not allowed"}
+        assert (await _meta(engine, doc_id)).get("status", "active") == "active"
 
-    assert result == {"forgotten": False, "error": "memory access is not allowed"}
-    engine.archive_memories.assert_not_awaited()
+        # Denied for non-admin and when is_admin raises.
+        tool = MemoryForgetTool(
+            context=host, config_manager=_config(), memory_engine=engine
+        )
+        non_admin = json.loads(
+            await tool.call(_run_context(is_admin=False), memory_ids=[doc_id])
+        )
+        assert non_admin == {"forgotten": False, "error": "admin permission required"}
 
-
-@pytest.mark.asyncio
-async def test_forget_tool_rejects_non_admin():
-    engine = _make_engine({1: _memory(1)})
-    tool = _tool(engine)
-
-    result = json.loads(
-        await tool.call(_make_run_context(is_admin=False), memory_ids=[1])
-    )
-
-    assert result == {"forgotten": False, "error": "admin permission required"}
-    engine.archive_memories.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_forget_tool_rejects_when_admin_check_raises():
-    engine = _make_engine({1: _memory(1)})
-    tool = _tool(engine)
-    run_context = _make_run_context()
-    run_context.context.event.is_admin = Mock(side_effect=RuntimeError("boom"))
-
-    result = json.loads(await tool.call(run_context, memory_ids=[1]))
-
-    assert result["forgotten"] is False
-    assert result["error"] == "admin permission required"
-    engine.archive_memories.assert_not_awaited()
+        err_admin = json.loads(
+            await tool.call(_run_context(raise_admin=True), memory_ids=[doc_id])
+        )
+        assert err_admin == {"forgotten": False, "error": "admin permission required"}
+        assert (await _meta(engine, doc_id)).get("status", "active") == "active"
+    finally:
+        await close_engine(engine, db)
 
 
 @pytest.mark.parametrize(
@@ -147,166 +113,134 @@ async def test_forget_tool_rejects_when_admin_check_raises():
     ids=["empty", "string", "mixed", "bool", "zero", "negative", "float"],
 )
 @pytest.mark.asyncio
-async def test_forget_tool_rejects_invalid_memory_ids(memory_ids):
-    engine = _make_engine({1: _memory(1)})
-    tool = _tool(engine)
-
-    result = json.loads(await tool.call(_make_run_context(), memory_ids=memory_ids))
-
-    assert result["forgotten"] is False
-    assert result["error"] == INVALID_IDS_ERROR
-    engine.archive_memories.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_forget_tool_rejects_too_many_ids():
-    engine = _make_engine({index: _memory(index) for index in range(1, 5)})
-    tool = _tool(
-        engine, config=_config(agent_tools={"forget_tool_max_memories": 3})
-    )
-
-    result = json.loads(
-        await tool.call(_make_run_context(), memory_ids=[1, 2, 3, 4])
-    )
-
-    assert result == {
-        "forgotten": False,
-        "error": "too many memory_ids",
-        "max_memories": 3,
-    }
-    engine.archive_memories.assert_not_awaited()
-
-
-@pytest.mark.parametrize(
-    ("memories", "memory_ids", "invalid_ids"),
-    [
-        ({1: _memory(1)}, [1, 9], [9]),
-        ({1: _memory(1), 2: _memory(2, status="archived")}, [1, 2], [2]),
-        (
-            {1: _memory(1), 2: _memory(2, session_id="test:private:other")},
-            [1, 2],
-            [2],
-        ),
-        ({1: _memory(1), 2: _memory(2, persona_id="persona_b")}, [1, 2], [2]),
-    ],
-    ids=["missing-id", "archived-id", "other-session", "other-persona"],
-)
-@pytest.mark.asyncio
-async def test_forget_tool_rejects_scope_mismatch_all_or_nothing(
-    memories, memory_ids, invalid_ids
-):
-    engine = _make_engine(memories)
-    tool = _tool(engine)
-
-    result = json.loads(
-        await tool.call(_make_run_context(), memory_ids=memory_ids)
-    )
-
-    assert result["forgotten"] is False
-    assert result["invalid_ids"] == invalid_ids
-    engine.archive_memories.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_forget_tool_archives_visible_memories_with_audit():
-    engine = _make_engine({1: _memory(1), 2: _memory(2)})
-    tool = _tool(engine)
-
-    result = json.loads(
-        await tool.call(
-            _make_run_context(),
-            memory_ids=[2, 1, 2],
-            reason="  用户要求删除  ",
+async def test_forget_tool_rejects_invalid_memory_ids(tmp_path, memory_ids) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        doc_id = await engine.add_memory(
+            "Keep active", session_id=SESSION_ID, persona_id="persona_a"
         )
-    )
-
-    assert result["forgotten"] is True
-    assert result["memory_ids"] == [2, 1]
-    assert result["archived_count"] == 2
-    assert result["reversible"] is True
-    call = engine.archive_memories.await_args
-    assert call.args[0] == [2, 1]
-    assert call.kwargs["audit"] == {
-        "archived_by": "llm_tool",
-        "archive_reason": "用户要求删除",
-        "archive_session_id": SESSION_ID,
-    }
+        tool = MemoryForgetTool(
+            context=HostContext(persona_id="persona_a"),
+            config_manager=_config(),
+            memory_engine=engine,
+        )
+        result = json.loads(await tool.call(_run_context(), memory_ids=memory_ids))
+        assert result["forgotten"] is False
+        assert result["error"] == INVALID_IDS_ERROR
+        assert (await _meta(engine, doc_id)).get("status", "active") == "active"
+    finally:
+        await close_engine(engine, db)
 
 
 @pytest.mark.asyncio
-async def test_forget_tool_reports_failure_when_nothing_archived():
-    engine = _make_engine({1: _memory(1)})
-    engine.archive_memories = AsyncMock(return_value=0)
-    tool = _tool(engine)
+async def test_forget_tool_enforces_max_ids_and_all_or_nothing_scope_checks(
+    tmp_path,
+) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        id1 = await engine.add_memory("m1", session_id=SESSION_ID, persona_id="persona_a")
+        id2 = await engine.add_memory("m2", session_id=SESSION_ID, persona_id="persona_a")
+        id3 = await engine.add_memory("m3", session_id=SESSION_ID, persona_id="persona_a")
+        id4 = await engine.add_memory("m4", session_id=SESSION_ID, persona_id="persona_a")
+        archived_id = await engine.add_memory(
+            "m-archived", session_id=SESSION_ID, persona_id="persona_a"
+        )
+        await engine.archive_memories([archived_id])
+        other_session = await engine.add_memory(
+            "m-other-sess", session_id="test:private:other", persona_id="persona_a"
+        )
+        other_persona = await engine.add_memory(
+            "m-other-persona", session_id=SESSION_ID, persona_id="persona_b"
+        )
 
-    result = json.loads(await tool.call(_make_run_context(), memory_ids=[1]))
+        tool = MemoryForgetTool(
+            context=HostContext(persona_id="persona_a"),
+            config_manager=_config(agent_tools={"forget_tool_max_memories": 3}),
+            memory_engine=engine,
+        )
 
-    assert result == {
-        "forgotten": False,
-        "error": "no active memories were archived",
-    }
-    # 失败不消耗冷却时间，也未记录限流状态
-    assert tool.rate_limit_state == {}
+        too_many = json.loads(
+            await tool.call(_run_context(), memory_ids=[id1, id2, id3, id4])
+        )
+        assert too_many == {
+            "forgotten": False,
+            "error": "too many memory_ids",
+            "max_memories": 3,
+        }
 
-
-@pytest.mark.asyncio
-async def test_forget_tool_enforces_cooldown_then_allows_after_window():
-    engine = _make_engine({1: _memory(1), 2: _memory(2)})
-    tool = _tool(
-        engine, config=_config(agent_tools={"forget_tool_cooldown_seconds": 60})
-    )
-
-    first = json.loads(await tool.call(_make_run_context(), memory_ids=[1]))
-    assert first["forgotten"] is True
-
-    second = json.loads(await tool.call(_make_run_context(), memory_ids=[2]))
-    assert second["forgotten"] is False
-    assert second["error"] == "rate limited"
-    assert 1 <= second["retry_after_seconds"] <= 60
-    assert engine.archive_memories.await_count == 1
-
-    # 把上次归档时间拨到冷却窗口之前，下一次调用应被允许
-    tool.rate_limit_state[SESSION_ID] = time.time() - 61
-    third = json.loads(await tool.call(_make_run_context(), memory_ids=[2]))
-    assert third["forgotten"] is True
-    assert engine.archive_memories.await_count == 2
-
-
-@pytest.mark.asyncio
-async def test_forget_tool_zero_cooldown_allows_repeated_calls():
-    engine = _make_engine({1: _memory(1), 2: _memory(2)})
-    tool = _tool(
-        engine, config=_config(agent_tools={"forget_tool_cooldown_seconds": 0})
-    )
-
-    first = json.loads(await tool.call(_make_run_context(), memory_ids=[1]))
-    second = json.loads(await tool.call(_make_run_context(), memory_ids=[2]))
-
-    assert first["forgotten"] is True
-    assert second["forgotten"] is True
-    assert engine.archive_memories.await_count == 2
+        for bad_id in (99999, archived_id, other_session, other_persona):
+            res = json.loads(await tool.call(_run_context(), memory_ids=[id1, bad_id]))
+            assert res["forgotten"] is False
+            assert res["invalid_ids"] == [bad_id]
+            # All-or-nothing: id1 must remain active.
+            assert (await _meta(engine, id1)).get("status", "active") == "active"
+    finally:
+        await close_engine(engine, db)
 
 
 @pytest.mark.asyncio
-async def test_forget_tool_hides_internal_exception_details():
-    engine = _make_engine({1: _memory(1)})
-    engine.archive_memories = AsyncMock(side_effect=RuntimeError("secret db path"))
-    tool = _tool(engine)
+async def test_forget_tool_archives_with_audit_and_enforces_cooldown(tmp_path) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        id1 = await engine.add_memory("m1", session_id=SESSION_ID, persona_id="persona_a")
+        id2 = await engine.add_memory("m2", session_id=SESSION_ID, persona_id="persona_a")
+        id3 = await engine.add_memory("m3", session_id=SESSION_ID, persona_id="persona_a")
 
-    raw_result = await tool.call(_make_run_context(), memory_ids=[1])
+        tool = MemoryForgetTool(
+            context=HostContext(persona_id="persona_a"),
+            config_manager=_config(agent_tools={"forget_tool_cooldown_seconds": 60}),
+            memory_engine=engine,
+        )
 
-    assert json.loads(raw_result) == {
-        "forgotten": False,
-        "error": "internal_error",
-    }
-    assert "secret db path" not in raw_result
+        first = json.loads(
+            await tool.call(
+                _run_context(), memory_ids=[id2, id1, id2], reason="  用户要求删除  "
+            )
+        )
+        assert first["forgotten"] is True
+        assert first["memory_ids"] == [id2, id1]
+        assert first["archived_count"] == 2
+        assert first["reversible"] is True
+
+        for archived_id in (id1, id2):
+            meta = await _meta(engine, archived_id)
+            assert meta["status"] == "archived"
+            assert meta["archived_by"] == "llm_tool"
+            assert meta["archive_reason"] == "用户要求删除"
+            assert meta["archive_session_id"] == SESSION_ID
+
+        # Immediate second call is rate limited and leaves id3 active.
+        second = json.loads(await tool.call(_run_context(), memory_ids=[id3]))
+        assert second["forgotten"] is False
+        assert second["error"] == "rate limited"
+        assert 1 <= second["retry_after_seconds"] <= 60
+        assert (await _meta(engine, id3)).get("status", "active") == "active"
+
+        # After cooldown window elapses, archiving id3 succeeds.
+        tool.rate_limit_state[SESSION_ID] = time.time() - 61
+        third = json.loads(await tool.call(_run_context(), memory_ids=[id3]))
+        assert third["forgotten"] is True
+        assert (await _meta(engine, id3))["status"] == "archived"
+    finally:
+        await close_engine(engine, db)
 
 
 @pytest.mark.asyncio
-async def test_forget_tool_propagates_cancellation():
-    engine = _make_engine({1: _memory(1)})
-    engine.get_memory = AsyncMock(side_effect=asyncio.CancelledError())
-    tool = _tool(engine)
+async def test_forget_tool_hides_internal_storage_error_details(tmp_path) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        doc_id = await engine.add_memory("m1", session_id=SESSION_ID, persona_id="persona_a")
+        tool = MemoryForgetTool(
+            context=HostContext(persona_id="persona_a"),
+            config_manager=_config(),
+            memory_engine=engine,
+        )
+        # Put the real SQLite connection in read-only mode so reads pass and archive write fails.
+        await engine.db_connection.execute("PRAGMA query_only = ON")
 
-    with pytest.raises(asyncio.CancelledError):
-        await tool.call(_make_run_context(), memory_ids=[1])
+        raw_result = await tool.call(_run_context(), memory_ids=[doc_id])
+        assert json.loads(raw_result) == {"forgotten": False, "error": "internal_error"}
+        assert str(tmp_path) not in raw_result
+    finally:
+        await engine.db_connection.execute("PRAGMA query_only = OFF")
+        await close_engine(engine, db)

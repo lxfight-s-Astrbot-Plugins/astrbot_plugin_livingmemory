@@ -14,10 +14,17 @@ import pytest
 import pytest_asyncio
 from astrbot.core.db.vec_db.faiss_impl.vec_db import FaissVecDB
 from astrbot.core.provider.provider import EmbeddingProvider
+from astrbot_plugin_livingmemory.core.base.config_manager import ConfigManager
 from astrbot_plugin_livingmemory.core.event_handler_modules.memory_reflection import (
     MemoryReflection,
 )
+from astrbot_plugin_livingmemory.core.event_handler_modules.message_utils import (
+    MessageUtils,
+)
 from astrbot_plugin_livingmemory.core.managers.memory_engine import MemoryEngine
+from astrbot_plugin_livingmemory.core.processors.memory_processor import MemoryProcessor
+
+from tests.real_engine_support import HostContext
 
 _DIM = 16
 _CONTENT_OLD = "用户喜欢喝茶。"
@@ -61,17 +68,29 @@ class _MappedEmbeddingProvider(EmbeddingProvider):
 
 
 def _reflection(engine: MemoryEngine, *, threshold: float, max_candidates: int):
-    reflection = MemoryReflection.__new__(MemoryReflection)
-    reflection.memory_engine = engine
-    reflection.consolidation_manager = None
-    reflection.config_manager = SimpleNamespace(
-        get=lambda key, default=None: {
-            "memory_dedup.enabled": True,
-            "memory_dedup.similarity_threshold": threshold,
-            "memory_dedup.max_candidates": max_candidates,
-        }.get(key, default)
+    config_manager = ConfigManager(
+        {
+            "memory_dedup": {
+                "enabled": True,
+                "similarity_threshold": threshold,
+                "max_candidates": max_candidates,
+            }
+        }
     )
-    return reflection
+    import asyncio
+
+    return MemoryReflection(
+        context=HostContext(),
+        config_manager=config_manager,
+        memory_engine=engine,
+        memory_processor=MemoryProcessor(llm_provider=None, context=None),
+        conversation_manager=None,
+        message_utils=MessageUtils(config_manager, None),
+        storage_tasks=set(),
+        storage_sessions_inflight=set(),
+        storage_state_lock=asyncio.Lock(),
+        consolidation_manager=None,
+    )
 
 
 @pytest_asyncio.fixture

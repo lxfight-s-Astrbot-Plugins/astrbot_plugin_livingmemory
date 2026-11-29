@@ -21,7 +21,8 @@ class MemoryConsolidationManager:
         self.memory_engine = memory_engine
         self.memory_processor = memory_processor
         self.config_manager = config_manager
-        # reflection 触发模式下的最小运行间隔（秒），避免每条消息都触发
+        # Minimum interval between reflection-triggered runs to avoid per-message storms.
+        self._run_lock = asyncio.Lock()
         self.write_lock = asyncio.Lock()
         self._last_run_at = 0.0
         self._min_run_interval = 6 * 3600.0
@@ -54,48 +55,52 @@ class MemoryConsolidationManager:
             logger.warning("[记忆整合] 组件未就绪，跳过")
             return {"skipped": True, "reason": "components not ready"}
 
-        now = time.time()
-        if not force and now - self._last_run_at < self._min_run_interval:
-            return {"skipped": True, "reason": "cooldown"}
-        self._last_run_at = now
+        if self._run_lock.locked():
+            return {"skipped": True, "reason": "already_running"}
 
-        try:
-            candidates = await self._query_candidates(cfg)
-            if not candidates:
-                return {"candidates": 0, "groups": 0, "merged": 0}
+        async with self._run_lock:
+            now = time.time()
+            if not force and now - self._last_run_at < self._min_run_interval:
+                return {"skipped": True, "reason": "cooldown"}
+            self._last_run_at = now
 
-            groups = await self._build_groups(candidates, cfg)
-            if not groups:
-                return {"candidates": len(candidates), "groups": 0, "merged": 0}
+            try:
+                candidates = await self._query_candidates(cfg)
+                if not candidates:
+                    return {"candidates": 0, "groups": 0, "merged": 0}
 
-            max_groups = int(cfg.get("max_groups_per_run", 5))
-            keep_original = cfg.get("keep_original", "archive")
-            stats = {
-                "candidates": len(candidates),
-                "groups": 0,
-                "merged": 0,
-                "archived": 0,
-                "deleted": 0,
-                "failed": 0,
-            }
-            for group in groups[:max_groups]:
-                try:
-                    result = await self._consolidate_group(group, cfg)
-                    stats["groups"] += 1
-                    stats["merged"] += result["merged"]
-                    if keep_original == "archive":
-                        stats["archived"] += result["removed"]
-                    else:
-                        stats["deleted"] += result["removed"]
-                except Exception as e:
-                    stats["failed"] += 1
-                    logger.error(f"[记忆整合] 整合组失败: {e}", exc_info=True)
+                groups = await self._build_groups(candidates, cfg)
+                if not groups:
+                    return {"candidates": len(candidates), "groups": 0, "merged": 0}
 
-            logger.info(f"[记忆整合] 完成: {stats}")
-            return stats
-        except Exception as e:
-            logger.error(f"[记忆整合] 运行失败: {e}", exc_info=True)
-            return {"error": str(e)}
+                max_groups = int(cfg.get("max_groups_per_run", 5))
+                keep_original = cfg.get("keep_original", "archive")
+                stats = {
+                    "candidates": len(candidates),
+                    "groups": 0,
+                    "merged": 0,
+                    "archived": 0,
+                    "deleted": 0,
+                    "failed": 0,
+                }
+                for group in groups[:max_groups]:
+                    try:
+                        result = await self._consolidate_group(group, cfg)
+                        stats["groups"] += 1
+                        stats["merged"] += result["merged"]
+                        if keep_original == "archive":
+                            stats["archived"] += result["removed"]
+                        else:
+                            stats["deleted"] += result["removed"]
+                    except Exception as e:
+                        stats["failed"] += 1
+                        logger.error(f"[记忆整合] 整合组失败: {e}", exc_info=True)
+
+                logger.info(f"[记忆整合] 完成: {stats}")
+                return stats
+            except Exception as e:
+                logger.error(f"[记忆整合] 运行失败: {e}", exc_info=True)
+                return {"error": str(e)}
 
     async def _query_candidates(self, cfg: dict[str, Any]) -> list[dict[str, Any]]:
         """查询符合整合条件的候选记忆（低重要度 + 足够旧 + 活跃状态）。"""
@@ -173,7 +178,10 @@ class MemoryConsolidationManager:
         if not pairs:
             return []
 
+        min_per = max(2, int(cfg.get("min_memories_per_group", 3)))
+        max_per = max(min_per, int(cfg.get("max_memories_per_group", 12)))
         parent: dict[int, int] = {mem["id"]: mem["id"] for mem in candidates}
+        size: dict[int, int] = {mem["id"]: 1 for mem in candidates}
 
         def find(x: int) -> int:
             while parent[x] != x:
@@ -183,10 +191,14 @@ class MemoryConsolidationManager:
 
         def union(a: int, b: int) -> None:
             ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[ra] = rb
+            if ra == rb or size[ra] + size[rb] > max_per:
+                return
+            parent[ra] = rb
+            size[rb] += size[ra]
 
-        for a, b, _sim in pairs:
+        # Merge highest-similarity pairs first and cap cluster size to avoid
+        # single-linkage chaining hundreds of loosely related memories together.
+        for a, b, _sim in sorted(pairs, key=lambda item: item[2], reverse=True):
             union(a, b)
 
         groups: dict[int, list[dict[str, Any]]] = {}

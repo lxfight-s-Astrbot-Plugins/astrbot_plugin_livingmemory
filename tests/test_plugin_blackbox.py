@@ -148,7 +148,9 @@ async def _boot_plugin(monkeypatch, tmp_path, config: dict | None = None):
         plugin_main.StarTools, "get_data_dir", lambda _name: str(tmp_path)
     )
     host = _HostContext(_DeterministicEmbeddingProvider(), _FakeChatProvider())
-    plugin = plugin_main.LivingMemoryPlugin(host, dict(CONFIG if config is None else config))
+    plugin = plugin_main.LivingMemoryPlugin(
+        host, dict(CONFIG) if config is None else config
+    )
 
     for _ in range(400):
         if plugin.initializer.is_initialized or plugin.initializer.is_failed:
@@ -463,5 +465,81 @@ async def test_boot_continues_when_version_backup_fails_and_preserves_state(
         assert version == "2.12.0"
         marker = (existing_backup / "keep.txt").read_text(encoding="utf-8")
         assert marker == "prior-backup"
+    finally:
+        await plugin.terminate()
+
+
+@pytest.mark.asyncio
+async def test_webui_settings_save_reloads_runtime_config_without_error(
+    monkeypatch, tmp_path
+):
+    """Regression #494: saving config via Page API refreshes live engine config cleanly."""
+    from quart import Quart
+
+    class _SaveableConfig(dict):
+        def save_config(self) -> None:
+            return None
+
+    config = _SaveableConfig({**CONFIG, "graph_memory": {"enabled": True}})
+    plugin, host = await _boot_plugin(monkeypatch, tmp_path, config)
+    try:
+        handler, _methods = host.web_apis["/astrbot_plugin_livingmemory/page/config/update"]
+        app = Quart(__name__)
+        payload = {
+            "values": {
+                "recall_engine.retrieval_timeout_seconds": 3.5,
+                "recall_engine.fusion_bm25_weight": 0.7,
+                "graph_memory.document_route_weight": 0.6,
+                "graph_memory.graph_route_weight": 0.4,
+            }
+        }
+        async with app.test_request_context(
+            "/astrbot_plugin_livingmemory/page/config/update",
+            method="POST",
+            json=payload,
+        ):
+            response = await handler()
+
+        assert response["status"] == "ok", response
+        engine = plugin.initializer.memory_engine
+        assert engine.config["retrieval_timeout_seconds"] == 3.5
+        assert engine.hybrid_retriever.fusion_bm25_weight == pytest.approx(0.7)
+        assert engine.dual_route_retriever.document_route_weight == pytest.approx(0.6)
+        assert engine.dual_route_retriever.graph_route_weight == pytest.approx(0.4)
+    finally:
+        await plugin.terminate()
+
+
+@pytest.mark.asyncio
+async def test_diag_compact_succeeds_and_advises_reload(plugin):
+    """Regression #498: /lmem diag compact completes and recommends reloading live connections."""
+    plugin, _ = plugin
+    replies = await _collect(plugin.diag(_Event(), "compact"))
+    assert len(replies) >= 2
+    assert "压缩完成" in replies[-1]
+    assert "重载插件" in replies[-1]
+
+
+@pytest.mark.asyncio
+async def test_page_routes_return_not_ready_error_before_providers_arrive(
+    monkeypatch, tmp_path
+):
+    """Page API routes register immediately and return a structured error until ready."""
+    from quart import Quart
+
+    monkeypatch.setattr(
+        plugin_main.StarTools, "get_data_dir", lambda _name: str(tmp_path)
+    )
+    empty_host = _HostContext(None, None)
+    empty_host.get_all_embedding_providers = lambda: []
+    empty_host.get_all_providers = lambda: []
+    plugin = plugin_main.LivingMemoryPlugin(empty_host, dict(CONFIG))
+    try:
+        await asyncio.sleep(0)
+        stats_handler, _ = empty_host.web_apis["/astrbot_plugin_livingmemory/page/stats"]
+        async with Quart(__name__).test_request_context("/"):
+            response = await stats_handler()
+        assert response["status"] == "error"
+        assert "插件" in response["message"]
     finally:
         await plugin.terminate()

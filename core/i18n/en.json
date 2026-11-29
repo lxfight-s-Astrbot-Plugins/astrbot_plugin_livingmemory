@@ -89,7 +89,7 @@
     "collecting": "Collecting data diagnostics...",
     "compact": {
       "starting": "Compacting databases (VACUUM, converting to auto_vacuum=INCREMENTAL; switching back requires running VACUUM again), this may take a while on large data...",
-      "done": "Compaction done (compact, auto_vacuum=INCREMENTAL enabled; switching back requires running VACUUM again): database {db_before} MB -> {db_after} MB, WAL {wal_before} MB -> {wal_after} MB, reclaimed {reclaimed} MB"
+      "done": "Compaction done (compact, auto_vacuum=INCREMENTAL enabled; switching back requires running VACUUM again): database {db_before} MB -> {db_after} MB, WAL {wal_before} MB -> {wal_after} MB, reclaimed {reclaimed} MB. Reload the plugin afterwards to refresh live connections."
     },
     "orphans": {
       "disabled": "Graph memory is not enabled; cannot preview orphan graph vectors.",
