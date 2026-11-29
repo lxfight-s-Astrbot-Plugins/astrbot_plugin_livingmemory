@@ -7,6 +7,32 @@
 
 ## [Unreleased]
 
+## [2.15.1] - 2026-11-29
+
+2.15.1 为稳定性与可靠性补丁版本，集中修复 SQLite 连接泄漏、语义聚类整合在 `faiss.IndexIDMap` 上静默失效、记忆注入时间戳与脏 `importance` 异常、图谱检索写入顺序依赖、WebUI 配置热重载失败与筛选重置丢包、旧版未知 `atom_type` 清空 atoms 检索路由以及 Beta 证据深读频道作用域未对齐等问题，并完成残留白盒测试的黑盒化清理。[#493](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/493) [#495](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/495) [#497](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/497) [#501](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/501) [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)
+
+### 修复
+
+- **SQLite 连接初始化异常关闭与诊断提示**（[#498](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/498) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：`open_connection()` 执行 PRAGMA 失败时捕获异常并立即关闭连接，避免句柄、工作线程与旧 `-wal` 世代泄漏导致整库出现 `file is not a database`；日志补充 `sqlite_errorcode` / `sqlite_errorname`；`/lmem diag compact` 四语种完成提示补充建议重载插件刷新长连接。
+- **语义聚类整合兼容 `faiss.IndexIDMap` 与防重入保护**（[#499](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/499) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：`VectorRetriever.find_similar_pairs()` 在 `index.reconstruct(doc_id)` 未实现时通过 `id_map` 与 `faiss.downcast_index(index.index).reconstruct(pos)` 读取真实向量，全失败时输出 `WARNING`；`MemoryConsolidationManager.run_consolidation()` 增加非阻塞防重入锁避免连点重复合并，并为语义聚类增加按相似度优先与默认单组 12 条上限。
+- **记忆注入时间戳范围校验与脏数值容错**（[#502](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/502) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：`format_memories_for_injection()` 拒绝布尔值/占位符时间戳（不再渲染 `1970-01-01`）、自动折算毫秒/微秒时间戳；注入与召回调试日志均对 `importance` 与 `score` 做安全浮点钳制，避免字符串或 `None` 导致整条记忆被静默跳过。
+- **图谱检索消除物理写入顺序依赖**（[#451](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/451) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：`storage/graph_store_read.py` 各检索与扩展查询及 `GraphKeywordRetriever` 同分决胜统一改用 `source_memory_id` / `content` / `node_key` 等稳定业务键，不再依赖物理自增 ID。
+- **WebUI 配置保存热重载与筛选草稿保留**（[#494](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/494) / [#495](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/495) / [#501](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/501) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：`reload_runtime_config()` 复用初始化阶段保存的 `self._storage` 映射，修正 `ConversationManager.identity_aliases` 刷新与 `HybridRetriever` / `DualRouteRetriever` / `GraphKeywordRetriever` 属性名对齐；Dashboard 设置页保存时合并隐藏草稿并做增量提交，修复「仅显示已修改」下恢复默认或搜索筛选后保存丢值。
+- **旧版未知 `atom_type` 兼容降级与 Rerank 超时日志**（[#496](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/496) / [#497](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/497) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：`AtomStore` 读/强化路径遇到历史未知类型（如 `rule`）降级为 `AtomType.UNKNOWN` 并去重告警，避免清空整条 atoms 检索路由；`hybrid_retriever` 单独捕获 `asyncio.TimeoutError` 输出耗时与超时配置。
+- **Beta 证据读取对齐频道作用域与零命中调试日志**（[#493](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/493) / [#442](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/442) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：`read_memory_evidence` 与内联原文展开复用与检索一致的 `merge_memory_scopes` 可见性并集，支持读取群频道记忆与兼容旧用户作用域；存在作用域/适配器/人格过滤且召回 0 命中时输出 debug 诊断日志。
+
+### 测试与工程化
+
+- **白盒测试清理与全黑盒回归**（[#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)）：清零全仓测试中的 `__new__` 构造，删除 2 个纯 mock 集成测试文件，基于真实 SQLite + FAISS（`IndexIDMap`）重写整合、去重、初始化热重载、工具与调度器测试并补充 2.15.1 全套黑盒回归测试。
+
+### 验证
+
+- 本地与 GitHub Actions CI 全绿：后端 1,615 项测试（覆盖率 86%）、2 项离线召回评估、Ruff 检查与格式化、前端 214 项测试、Dashboard 首屏体积门禁（80,516 B / 81,920 B）与 VitePress 文档构建全部通过。
+
+### 行为变化与升级注意
+
+1. 更新到 2.15.1 后重载 LivingMemory 即可生效，无需数据库迁移；如升级后执行 `/lmem diag compact`，完成后建议重载一次插件刷新长连接。
+
 ## [2.15.0] - 2026-11-23
 
 2.15.0 新增空闲补总结阈值配置、SQLite 三库空闲页回收与 `/lmem diag compact`、孤儿图向量管理员只读预览 `/lmem diag orphans`，并改进事务化备份与群聊捕获热路径并发性能。[#447](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/447) [#449](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/449) [#476](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/476) [#477](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/477) [#491](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/491)

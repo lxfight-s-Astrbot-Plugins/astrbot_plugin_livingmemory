@@ -1,5 +1,23 @@
 # Releases and Upgrades
 
+## 2.15.1 · November 29, 2026
+
+2.15.1 is a stability and reliability patch release fixing SQLite connection leaks on failed setup, silent failures of semantic consolidation on `faiss.IndexIDMap`, memory injection timestamp/importance handling, write-order-dependent graph retrieval, WebUI config hot-reload and filtered settings resets, legacy unknown `atom_type` fallback, and Beta evidence-read channel scope alignment. [Download 2.15.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.1)
+
+### What changed
+
+- Close leaked SQLite connections in `open_connection()` whenever PRAGMA setup raises, log `sqlite_errorcode` / `sqlite_errorname`, and advise reloading the plugin after `/lmem diag compact`. ([#498](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/498) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504))
+- Support `faiss.IndexIDMap` vector reconstruction in `VectorRetriever.find_similar_pairs()`, add a non-blocking reentrancy lock to `run_consolidation()`, and cap semantic consolidation cluster size (default max 12). ([#499](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/499) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504))
+- Validate memory injection timestamps (reject placeholders instead of rendering `1970-01-01`, rescale millisecond/microsecond epochs) and safely coerce `importance` and `score` so malformed metadata never drops memories. ([#502](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/502) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504))
+- Make graph retrieval independent of physical write order by tie-breaking on `source_memory_id`, `content`, and `node_key`. ([#451](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/451) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504))
+- Fix WebUI settings hot-reload (`reload_runtime_config()` storage mapping, `ConversationManager.identity_aliases`, and retriever attributes) and preserve hidden drafts/default resets when saving filtered settings. ([#494](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/494) / [#495](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/495) / [#501](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/501) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504))
+- Degrade legacy unknown `atom_type` values (such as `rule`) to `unknown`, log elapsed/timeout details on rerank `TimeoutError`, and emit debug filter context on zero-hit filtered recall. ([#496](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/496) / [#497](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/497) / [#442](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/442) / [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504))
+- Align Beta evidence reads (`read_memory_evidence` and inline source expansion) with the same channel and extra-scope union used by search. ([#493](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/493))
+
+### Installing and upgrading
+
+Reload LivingMemory after updating to 2.15.1. No database migration is required; reload the plugin after running `/lmem diag compact` to refresh long-lived connections.
+
 ## 2.15.0 · November 23, 2026
 
 2.15.0 adds configurable idle catch-up summary thresholds, three-database SQLite freelist reclamation, read-only orphan graph-vector preview, transactional SQLite backups, and group-capture hot-path optimizations. [Download 2.15.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.0)

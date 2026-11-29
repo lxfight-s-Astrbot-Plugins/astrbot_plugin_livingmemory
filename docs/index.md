@@ -14,7 +14,7 @@ hero:
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
-      text: 2.15.0 稳定版
+      text: 2.15.1 稳定版
       link: /releases
 features:
   - title: 自动长期记忆
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard 与 Agent 工具"]
 ```
 
-## 2.15.0 已发布
+## 2.15.1 已发布
 
-2.15.0 新增空闲补总结阈值配置、SQLite 三库空闲页回收与 `/lmem diag compact`、孤儿图向量只读预览 `/lmem diag orphans`，并改进事务化备份与群聊捕获热路径并发性能。下载与升级步骤见[版本与升级](/releases)。
+2.15.1 为稳定性补丁版本，修复 SQLite 连接泄漏、语义聚类整合在 `faiss.IndexIDMap` 上静默失效、记忆注入时间戳与脏 `importance` 异常、图谱检索写入顺序依赖、WebUI 配置热重载失败与筛选重置丢包、历史未知 `atom_type` 降级及 Beta 证据深读频道作用域对齐。下载与升级步骤见[版本与升级](/releases)。
 
 ## 这份文档适合谁？
 
