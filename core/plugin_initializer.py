@@ -701,49 +701,59 @@ class PluginInitializer(InitializerFaissMixin):
             if self.memory_engine.hybrid_retriever is not None:
                 hr = self.memory_engine.hybrid_retriever
                 hr.config.update(new_config)
-                hr.decay_rate = new_config.get("decay_rate", 0.01)
+                hr.decay_rate = float(new_config.get("decay_rate", 0.01))
+                hr.importance_weight = float(new_config.get("importance_weight", 1.0))
+                hr.fallback_enabled = bool(new_config.get("fallback_enabled", True))
                 hr.fusion_mode = str(
-                    new_config.get("fusion_mode", "weighted_score")
+                    new_config.get("fusion_mode", "score") or "score"
                 ).lower()
-                hr.bm25_weight = float(new_config.get("bm25_weight", 0.5))
-                hr.agreement_bonus = float(new_config.get("agreement_bonus", 0.08))
-                hr.score_alpha = float(new_config.get("score_alpha", 0.5))
-                hr.score_beta = float(new_config.get("score_beta", 0.3))
-                hr.score_gamma = float(new_config.get("score_gamma", 0.2))
-                hr.mmr_enabled = new_config.get("mmr_enabled", False)
-                hr.mmr_lambda = new_config.get("mmr_lambda", 0.7)
-                hr.rerank_enabled = new_config.get("rerank_enabled", False)
-                hr.rerank_weight = new_config.get("rerank_weight", 0.4)
+                hr.fusion_bm25_weight = min(
+                    1.0, max(0.0, float(new_config.get("fusion_bm25_weight", 0.5)))
+                )
+                hr.fusion_agreement_bonus = min(
+                    1.0,
+                    max(0.0, float(new_config.get("fusion_agreement_bonus", 0.25))),
+                )
+                hr.candidate_multiplier = max(
+                    1,
+                    min(
+                        10,
+                        int(new_config.get("recall_candidate_multiplier", 3) or 1),
+                    ),
+                )
+                hr.rerank_enabled = bool(new_config.get("rerank_enabled", False))
+                hr.rerank_candidates = max(
+                    2, min(100, int(new_config.get("rerank_candidates", 20) or 20))
+                )
+                if getattr(hr, "rrf_fusion", None) is not None:
+                    hr.rrf_fusion.k = int(new_config.get("rrf_k", 60))
             if self.memory_engine.dual_route_retriever is not None:
                 dr = self.memory_engine.dual_route_retriever
                 dr.config.update(new_config)
-                dr.document_weight = max(
+                dr.document_route_weight = max(
                     0.0, float(new_config.get("document_route_weight", 0.65))
                 )
-                dr.graph_weight = max(
+                dr.graph_route_weight = max(
                     0.0, float(new_config.get("graph_route_weight", 0.35))
                 )
-                dr.route_agreement_bonus = max(
-                    0.0, float(new_config.get("route_agreement_bonus", 0.08))
+                dr.cross_route_bonus = max(
+                    0.0, float(new_config.get("cross_route_bonus", 0.08))
                 )
-                dr.graph_presence_floor_ratio = max(
-                    0.0, float(new_config.get("graph_presence_floor_ratio", 0.35))
-                )
-                dr.intent_routing_enabled = bool(
-                    new_config.get("intent_routing_enabled", True)
+                dr.dynamic_route_weighting = bool(
+                    new_config.get("dynamic_route_weighting", True)
                 )
             if self.memory_engine.graph_keyword_retriever is not None:
                 gkr = self.memory_engine.graph_keyword_retriever
                 gkr.config.update(new_config)
                 gkr.expansion_hops = max(
-                    0, min(2, int(new_config.get("graph_expansion_hops", 1)))
+                    1, min(2, int(new_config.get("graph_expansion_hops", 1)))
                 )
                 gkr.expansion_limit = max(
-                    1, int(new_config.get("graph_expansion_limit", 12))
+                    1, int(new_config.get("graph_expansion_limit", 24))
                 )
                 gkr.second_hop_weight = max(
                     0.0,
-                    min(1.0, float(new_config.get("graph_second_hop_weight", 0.45))),
+                    min(1.0, float(new_config.get("graph_second_hop_weight", 0.4))),
                 )
             if self.memory_engine.graph_retriever is not None:
                 gr = self.memory_engine.graph_retriever
@@ -754,10 +764,8 @@ class PluginInitializer(InitializerFaissMixin):
             self.memory_engine._invalidate_search_cache()
 
         if self.conversation_manager is not None:
-            self.conversation_manager.identity_aliases = (
-                self.conversation_manager._parse_identity_aliases(
-                    self.config_manager.get("access_control.identity_aliases", "")
-                )
+            self.conversation_manager.identity_aliases = str(
+                self.config_manager.get("access_control.identity_aliases", "") or ""
             )
 
         if self.memory_processor is not None:

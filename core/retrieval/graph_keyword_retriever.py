@@ -171,7 +171,12 @@ class GraphKeywordRetriever:
                 match_source="graph_second_hop",
             )
 
-        results = sorted(aggregated.values(), key=lambda item: item.score, reverse=True)
+        # Tie-break equal scores by doc_id so ordering never depends on dict insertion order (#451).
+        results = sorted(
+            aggregated.values(),
+            key=lambda item: (item.score, item.doc_id),
+            reverse=True,
+        )
         return results[:limit]
 
 

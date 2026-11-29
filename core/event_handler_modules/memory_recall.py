@@ -27,6 +27,7 @@ from ..utils import (
     format_profile_block_for_injection,
     format_profile_for_injection,
 )
+from ..utils.number_utils import clamp_float, safe_float
 from .memory_reflection import cancel_session_storage_task
 
 if TYPE_CHECKING:
@@ -305,9 +306,16 @@ class MemoryRecall:
 
                     # 输出详细记忆信息
                     for i, mem in enumerate(recalled_memories, 1):
+                        score_val = safe_float(getattr(mem, "final_score", 0.0), 0.0)
+                        imp_val = clamp_float(
+                            mem.metadata.get("importance", 0.5),
+                            default=0.5,
+                            minimum=0.0,
+                            maximum=1.0,
+                        )
                         logger.debug(
-                            f"[{session_id}] 记忆 #{i}: 得分={mem.final_score:.3f}, "
-                            f"重要性={mem.metadata.get('importance', 0.5):.2f}, "
+                            f"[{session_id}] 记忆 #{i}: 得分={score_val:.3f}, "
+                            f"重要性={imp_val:.2f}, "
                             f"内容={mem.content[:100]}..."
                         )
 

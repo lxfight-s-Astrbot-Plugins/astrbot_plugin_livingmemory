@@ -355,6 +355,20 @@ class MemoryEngineRecallMixin:
                     ],
                 )
 
+        if not results:
+            access = current_adapter_access.get()
+            adapter_ids = getattr(access, "adapter_ids", None)
+            if (
+                scope_filter is not None
+                or persona_id is not None
+                or adapter_ids is not None
+            ):
+                logger.debug(
+                    "[MemoryEngine] Recall returned 0 hits under active filters "
+                    f"(scope={scope_filter!r}, persona_id={persona_id!r}, "
+                    f"adapter_ids={adapter_ids!r})"
+                )
+
         self._set_cached_search_results(cache_key, results)
         if trace_active:
             self._finalize_recall_trace(recorder, trace, results)

@@ -84,24 +84,38 @@ async def open_connection(
         已设置 ``busy_timeout`` 的连接。
     """
     db = await aiosqlite.connect(db_path)
-    await db.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-    # WAL + NORMAL is durable enough for an embedded plugin store and avoids
-    # an fsync per commit; rollback journal keeps FULL to stay crash-safe.
-    await db.execute(
-        "PRAGMA synchronous = NORMAL"
-        if _journal_mode == JOURNAL_MODE_WAL
-        else "PRAGMA synchronous = FULL"
-    )
-    await db.execute("PRAGMA temp_store = MEMORY")
-    if apply_journal_mode:
-        # 新库尚未建表时启用增量回收，避免大删改后长期累积空洞页
-        page_cursor = await db.execute("PRAGMA page_count")
-        page_row = await page_cursor.fetchone()
-        await page_cursor.close()
-        if page_row is not None and int(page_row[0]) <= 1:
-            await db.execute("PRAGMA auto_vacuum = INCREMENTAL")
-        await db.execute(f"PRAGMA journal_mode = {_journal_mode}")
-    return db
+    try:
+        await db.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+        # WAL + NORMAL is durable enough for an embedded plugin store and avoids
+        # an fsync per commit; rollback journal keeps FULL to stay crash-safe.
+        await db.execute(
+            "PRAGMA synchronous = NORMAL"
+            if _journal_mode == JOURNAL_MODE_WAL
+            else "PRAGMA synchronous = FULL"
+        )
+        await db.execute("PRAGMA temp_store = MEMORY")
+        if apply_journal_mode:
+            # Enable incremental auto_vacuum on fresh databases before tables exist.
+            page_cursor = await db.execute("PRAGMA page_count")
+            page_row = await page_cursor.fetchone()
+            await page_cursor.close()
+            if page_row is not None and int(page_row[0]) <= 1:
+                await db.execute("PRAGMA auto_vacuum = INCREMENTAL")
+            await db.execute(f"PRAGMA journal_mode = {_journal_mode}")
+        return db
+    except BaseException as exc:
+        if isinstance(exc, sqlite3.Error):
+            logger.warning(
+                "SQLite connection setup failed "
+                f"(db_path={db_path}, "
+                f"sqlite_errorcode={getattr(exc, 'sqlite_errorcode', None)}, "
+                f"sqlite_errorname={getattr(exc, 'sqlite_errorname', None)}): {exc}"
+            )
+        try:
+            await db.close()
+        except Exception:
+            pass
+        raise
 
 
 async def resolve_journal_mode(data_dir: Path) -> str:

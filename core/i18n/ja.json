@@ -89,7 +89,7 @@
     "collecting": "データ診断情報を収集中...",
     "compact": {
       "starting": "データベースを圧縮しています (VACUUM、auto_vacuum=INCREMENTAL 変換を含む。元に戻すには再度 VACUUM が必要です)。大規模データでは時間がかかる場合があります...",
-      "done": "圧縮完了 (compact、auto_vacuum=INCREMENTAL を有効化。元に戻すには再度 VACUUM が必要です): データベース {db_before} MB -> {db_after} MB, WAL {wal_before} MB -> {wal_after} MB, 解放 {reclaimed} MB"
+      "done": "圧縮完了 (compact、auto_vacuum=INCREMENTAL を有効化。元に戻すには再度 VACUUM が必要です): データベース {db_before} MB -> {db_after} MB, WAL {wal_before} MB -> {wal_after} MB, 解放 {reclaimed} MB。接続を更新するためプラグインの再読み込みを推奨します。"
     },
     "orphans": {
       "disabled": "グラフ記憶が有効ではないため、孤立グラフベクトルをプレビューできません。",

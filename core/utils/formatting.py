@@ -4,6 +4,7 @@
 """
 
 import json
+import math
 import re
 import time
 from datetime import datetime
@@ -12,9 +13,13 @@ from typing import Any
 from astrbot.api import logger
 
 from .memory_visibility import is_undisclosed_private
+from .number_utils import clamp_float, safe_float
 
 # 单条记忆注入内容上限，避免一条导入的超长记忆挤占整个注入预算
 _MAX_INJECTION_ENTRY_CHARS = 400
+# Reasonable epoch-second window for displayed memory timestamps (2000-01-01 ~ 2100-01-01).
+_MIN_PLAUSIBLE_TIMESTAMP = 946684800.0
+_MAX_PLAUSIBLE_TIMESTAMP = 4102444800.0
 
 
 def _compact_injection_text(text: Any, markers: tuple[str, ...]) -> str:
@@ -223,14 +228,39 @@ def format_memories_for_injection(
                 importance = metadata.get("importance", 0.5)
                 interaction_type = metadata.get("interaction_type", "Unknown")
 
-            # 格式化时间戳
+            importance = clamp_float(importance, default=0.5, minimum=0.0, maximum=1.0)
+            score = safe_float(score, default=0.0)
+
+            # Format plausible epoch timestamps; rescale ms/us inputs and omit
+            # placeholders (e.g. 1, 60, True, -1) instead of rendering 1970.
             time_str = ""
-            if timestamp:
-                try:
-                    dt = datetime.fromtimestamp(validate_timestamp(timestamp))
-                    time_str = dt.strftime("%Y-%m-%d %H:%M")
-                except Exception:
-                    pass
+            if timestamp is not None and not isinstance(timestamp, bool):
+                ts: float | None = None
+                if hasattr(timestamp, "timestamp"):
+                    try:
+                        ts = float(timestamp.timestamp())
+                    except Exception:
+                        ts = None
+                else:
+                    try:
+                        ts = float(timestamp)
+                    except (TypeError, ValueError):
+                        ts = None
+                if ts is not None and math.isfinite(ts) and ts > 0:
+                    for factor in (1e3, 1e6):
+                        if (
+                            ts > _MAX_PLAUSIBLE_TIMESTAMP
+                            and ts / factor <= _MAX_PLAUSIBLE_TIMESTAMP
+                        ):
+                            ts /= factor
+                            break
+                    if _MIN_PLAUSIBLE_TIMESTAMP <= ts <= _MAX_PLAUSIBLE_TIMESTAMP:
+                        try:
+                            time_str = datetime.fromtimestamp(ts).strftime(
+                                "%Y-%m-%d %H:%M"
+                            )
+                        except Exception:
+                            pass
 
             # 构建紧凑单语条目头：记忆编号 + 重要性 + 写入时间 + 话题。
             head_parts = [f"记忆 #{idx} · 重要性 {importance:.2f}"]
@@ -495,11 +525,16 @@ def validate_timestamp(timestamp: Any, default_time: float | None = None) -> flo
     if default_time is None:
         default_time = time.time()
 
+    if isinstance(timestamp, bool):
+        logger.warning(f"不支持的时间戳类型: {type(timestamp)}")
+        return default_time
     if isinstance(timestamp, (int, float)):
-        return float(timestamp)
+        parsed = float(timestamp)
+        return parsed if math.isfinite(parsed) else default_time
     elif isinstance(timestamp, str):
         try:
-            return float(timestamp)
+            parsed = float(timestamp)
+            return parsed if math.isfinite(parsed) else default_time
         except (ValueError, TypeError):
             logger.warning(f"无法解析时间戳字符串: {timestamp}")
             return default_time

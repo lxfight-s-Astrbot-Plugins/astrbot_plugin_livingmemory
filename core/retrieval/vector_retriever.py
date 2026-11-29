@@ -478,13 +478,55 @@ class VectorRetriever:
 
             vectors: list[np.ndarray] = []
             valid_ids: list[int] = []
+            id_to_pos: dict[int, int] | None = None
+            base_index: Any = None
+            reconstruct_unsupported = False
+
             for doc_id in unique_ids:
-                try:
-                    vectors.append(index.reconstruct(doc_id))
+                vec: np.ndarray | None = None
+                if not reconstruct_unsupported:
+                    try:
+                        vec = index.reconstruct(doc_id)
+                    except RuntimeError as exc:
+                        if (
+                            "not implemented" in str(exc).lower()
+                            and hasattr(index, "id_map")
+                            and hasattr(index, "index")
+                        ):
+                            import faiss
+
+                            reconstruct_unsupported = True
+                            id_map = faiss.vector_to_array(index.id_map)
+                            id_to_pos = {
+                                int(stored_id): pos
+                                for pos, stored_id in enumerate(id_map)
+                            }
+                            base_index = faiss.downcast_index(index.index)
+                        else:
+                            continue
+                    except Exception:
+                        # Skip documents whose vectors are missing or deleted.
+                        continue
+
+                if reconstruct_unsupported:
+                    pos = id_to_pos.get(doc_id) if id_to_pos is not None else None
+                    if pos is None or base_index is None:
+                        continue
+                    try:
+                        vec = base_index.reconstruct(pos)
+                    except Exception:
+                        continue
+
+                if vec is not None:
+                    vectors.append(vec)
                     valid_ids.append(doc_id)
-                except Exception:
-                    # 向量缺失（如从未写入或已删除）的文档跳过，不参与语义聚类
-                    continue
+
+            if not valid_ids:
+                _logger.warning(
+                    "[VectorRetriever] Semantic clustering reconstructed 0 vectors "
+                    f"(candidates={len(unique_ids)}, index_type={type(index).__name__})"
+                )
+                return []
 
             if len(valid_ids) < 2:
                 return []

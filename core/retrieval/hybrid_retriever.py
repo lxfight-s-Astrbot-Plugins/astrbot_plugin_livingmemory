@@ -315,15 +315,26 @@ class HybridRetriever:
         if provider is None:
             return fused_results[:k]
 
+        timeout = self.config.get("retrieval_timeout_seconds", 10.0)
+        started = time.perf_counter()
         try:
             rerank_results = await asyncio.wait_for(
                 provider.rerank(
                     query=query, documents=[r.content for r in fused_results]
                 ),
-                timeout=self.config.get("retrieval_timeout_seconds", 10.0),
+                timeout=timeout,
             )
+        except asyncio.TimeoutError:
+            elapsed = time.perf_counter() - started
+            logger.warning(
+                f"[hybrid_retriever] Rerank 超时降级，跳过重排序: "
+                f"elapsed={elapsed:.2f}s timeout={timeout}s"
+            )
+            return fused_results[:k]
         except Exception as e:
-            logger.warning(f"[hybrid_retriever] Rerank 调用失败，跳过重排序: {e}")
+            logger.warning(
+                f"[hybrid_retriever] Rerank 调用失败，跳过重排序: {type(e).__name__}: {e}"
+            )
             return fused_results[:k]
 
         if not rerank_results:

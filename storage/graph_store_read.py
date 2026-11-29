@@ -233,7 +233,7 @@ class GraphStoreReadMixin:
                     FROM livingmemory_graph_entries_fts
                     JOIN graph_entries ge ON ge.id = livingmemory_graph_entries_fts.entry_id
                     WHERE livingmemory_graph_entries_fts MATCH ? {where_clause}
-                    ORDER BY score ASC
+                    ORDER BY score ASC, ge.source_memory_id DESC, ge.content DESC
                     LIMIT ?
                     """,
                     (*params, limit),
@@ -353,7 +353,7 @@ class GraphStoreReadMixin:
                     SELECT id, node_key, node_type, node_value, canonical_value, metadata
                     FROM graph_nodes
                     WHERE ({" OR ".join(clauses)}) {ownership_filter} {archived_filter}
-                    ORDER BY LENGTH(canonical_value) ASC, id ASC
+                    ORDER BY LENGTH(canonical_value) ASC, node_key ASC
                     LIMIT ?
                     """,
                     (*params, *ownership_params, limit),
@@ -363,7 +363,7 @@ class GraphStoreReadMixin:
 
         rows = sorted(
             rows_by_id.values(),
-            key=lambda row: (len(str(row["canonical_value"])), int(row["id"])),
+            key=lambda row: (len(str(row["canonical_value"])), str(row["node_key"])),
         )[:limit]
         return [
             {
@@ -422,7 +422,7 @@ class GraphStoreReadMixin:
                 JOIN graph_entries ge ON ge.id = gen.entry_id
                 WHERE gen.node_id IN ({placeholders}) {where_clause}
                 GROUP BY ge.id
-                ORDER BY hit_count DESC, ge.id DESC
+                ORDER BY hit_count DESC, ge.source_memory_id DESC, ge.content DESC
                 LIMIT ?
                 """,
                 (*params, max(1, limit) * _EXPANSION_OVERFETCH),
@@ -457,7 +457,12 @@ class GraphStoreReadMixin:
                     "hub_penalty": round(penalty, 4),
                 }
             )
-        hits.sort(key=lambda hit: (hit["score"], hit["entry_id"]), reverse=True)
+        # Tie-break on source_memory_id and content instead of physical entry_id so
+        # retrieval does not depend on insertion order (#451).
+        hits.sort(
+            key=lambda hit: (hit["score"], hit["source_memory_id"], hit["content"]),
+            reverse=True,
+        )
         return hits[: max(1, limit)]
 
     async def get_neighbor_node_ids(
@@ -482,21 +487,25 @@ class GraphStoreReadMixin:
         async with self._read_connect() as db:
             cursor = await db.execute(
                 f"""
-                SELECT neighbor_id, SUM(edge_weight) AS total_weight
+                SELECT agg.neighbor_id, agg.total_weight, COALESCE(gn.node_key, '') AS node_key
                 FROM (
-                    SELECT target_node_id AS neighbor_id, weight AS edge_weight
-                    FROM graph_edges
-                    WHERE source_node_id IN ({placeholders})
-                      AND status = 'active' {owner_filter}
-                    UNION ALL
-                    SELECT source_node_id AS neighbor_id, weight AS edge_weight
-                    FROM graph_edges
-                    WHERE target_node_id IN ({placeholders})
-                      AND status = 'active' {owner_filter}
-                )
-                WHERE neighbor_id NOT IN ({placeholders})
-                GROUP BY neighbor_id
-                ORDER BY total_weight DESC, neighbor_id ASC
+                    SELECT neighbor_id, SUM(edge_weight) AS total_weight
+                    FROM (
+                        SELECT target_node_id AS neighbor_id, weight AS edge_weight
+                        FROM graph_edges
+                        WHERE source_node_id IN ({placeholders})
+                          AND status = 'active' {owner_filter}
+                        UNION ALL
+                        SELECT source_node_id AS neighbor_id, weight AS edge_weight
+                        FROM graph_edges
+                        WHERE target_node_id IN ({placeholders})
+                          AND status = 'active' {owner_filter}
+                    )
+                    WHERE neighbor_id NOT IN ({placeholders})
+                    GROUP BY neighbor_id
+                ) agg
+                LEFT JOIN graph_nodes gn ON gn.id = agg.neighbor_id
+                ORDER BY agg.total_weight DESC, node_key ASC, agg.neighbor_id ASC
                 LIMIT ?
                 """,
                 (
@@ -511,16 +520,20 @@ class GraphStoreReadMixin:
             rows = await cursor.fetchall()
             factors = await self._node_hub_factors(db, [int(row[0]) for row in rows])
 
-        # 按“边权 × hub 惩罚”重排：邻居本身是 hub 时扩展噪声大，
-        # 让更具体的邻居优先进入 limit，避免 24 条扩展名额被 hub 占满。
+        # Rank by edge weight * hub penalty, tie-breaking on stable node_key
+        # rather than physical node id so neighbor selection is order-independent.
         ranked = sorted(
             (
-                (float(row[1] or 0.0) * factors.get(int(row[0]), 1.0), int(row[0]))
+                (
+                    float(row[1] or 0.0) * factors.get(int(row[0]), 1.0),
+                    str(row[2] or ""),
+                    int(row[0]),
+                )
                 for row in rows
             ),
-            key=lambda item: (-item[0], item[1]),
+            key=lambda item: (-item[0], item[1], item[2]),
         )
-        return [neighbor_id for _, neighbor_id in ranked[: max(1, limit)]]
+        return [neighbor_id for _, _, neighbor_id in ranked[: max(1, limit)]]
 
     async def get_memory_entry_stats(self) -> dict[str, int]:
         """Return graph storage counts for status reporting."""
