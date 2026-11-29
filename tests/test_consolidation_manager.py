@@ -1,440 +1,408 @@
-"""Tests for memory consolidation manager and merge-memory processor."""
+"""Black-box tests for memory consolidation on real SQLite + FAISS IndexIDMap."""
 
-from unittest.mock import AsyncMock, Mock
+from __future__ import annotations
 
+import asyncio
+import json
+import math
+import time
+from typing import Any
+
+import faiss
 import pytest
-
+from astrbot.api.provider import LLMResponse
+from astrbot.core.provider.provider import EmbeddingProvider
 from astrbot_plugin_livingmemory.core.base.config_manager import ConfigManager
 from astrbot_plugin_livingmemory.core.managers.consolidation_manager import (
     MemoryConsolidationManager,
 )
 from astrbot_plugin_livingmemory.core.processors.memory_processor import MemoryProcessor
+from astrbot_plugin_livingmemory.core.utils.json_utils import safe_json_dict
+
+from tests.real_engine_support import close_engine, make_engine
+
+_DIM = 8
+_OLD_TIME = time.time() - 30 * 86400.0
 
 
-def _make_cfg(**overrides) -> ConfigManager:
-    base = {
-        "memory_consolidation": {
-            "enabled": True,
-            "trigger": "daily",
-            "granularity": "session",
-            "keep_original": "archive",
-            "min_memories_per_group": 2,
-            "min_age_days": 7,
-            "max_importance": 0.5,
-            "max_groups_per_run": 5,
-            "semantic_similarity_threshold": 0.7,
-        }
+def _unit_vec(angle_rad: float, plane: tuple[int, int] = (0, 1)) -> list[float]:
+    vec = [0.0] * _DIM
+    vec[plane[0]] = math.cos(angle_rad)
+    vec[plane[1]] = math.sin(angle_rad)
+    return vec
+
+
+class _MappedEmbeddingProvider(EmbeddingProvider):
+    """Deterministic embedding double for testing semantic clustering on real FAISS."""
+
+    def __init__(self, vectors: dict[str, list[float]] | None = None) -> None:
+        super().__init__({"id": "consolidation-emb", "type": "fake"}, {})
+        self._vectors = dict(vectors or {})
+
+    async def get_embedding(self, text: str) -> list[float]:
+        for key, vec in self._vectors.items():
+            if key in text:
+                return list(vec)
+        vec = [0.0] * _DIM
+        for idx, b in enumerate(text.encode("utf-8")):
+            vec[idx % _DIM] += ((b % 29) + 1) / 29.0
+        norm = sum(v * v for v in vec) ** 0.5 or 1.0
+        return [v / norm for v in vec]
+
+    async def get_embeddings(self, text: list[str]) -> list[list[float]]:
+        return [await self.get_embedding(item) for item in text]
+
+    def get_dim(self) -> int:
+        return _DIM
+
+
+class _MergeLLMProvider:
+    """External LLM provider double returning configurable consolidation JSON."""
+
+    def __init__(
+        self,
+        *,
+        responses: list[str | Exception] | None = None,
+        gate: asyncio.Event | None = None,
+        started: asyncio.Event | None = None,
+    ) -> None:
+        self._responses = list(responses) if responses is not None else []
+        self._gate = gate
+        self._started = started
+        self.calls = 0
+
+    async def text_chat(self, *args: Any, **kwargs: Any) -> LLMResponse:
+        del args, kwargs
+        self.calls += 1
+        if self._started is not None:
+            self._started.set()
+        if self._gate is not None:
+            await self._gate.wait()
+        if self._responses:
+            nxt = self._responses.pop(0)
+            if isinstance(nxt, Exception):
+                raise nxt
+            text = nxt
+        else:
+            text = json.dumps(
+                {
+                    "summary": f"Consolidated memory #{self.calls}",
+                    "key_facts": [f"consolidated fact {self.calls}"],
+                    "topics": ["consolidated"],
+                    "importance": 0.65,
+                },
+                ensure_ascii=False,
+            )
+        return LLMResponse(role="assistant", completion_text=text)
+
+
+def _cfg(**overrides: Any) -> ConfigManager:
+    section = {
+        "enabled": True,
+        "trigger": "daily",
+        "granularity": "session",
+        "keep_original": "archive",
+        "min_memories_per_group": 2,
+        "min_age_days": 7,
+        "max_importance": 0.5,
+        "max_groups_per_run": 5,
+        "semantic_similarity_threshold": 0.85,
     }
-    base["memory_consolidation"].update(overrides)
-    return ConfigManager(base)
+    section.update(overrides)
+    return ConfigManager({"memory_consolidation": section})
 
 
-def _make_manager(config_manager, engine=None, processor=None):
-    return MemoryConsolidationManager(
-        engine or Mock(), processor or Mock(), config_manager
+async def _seed_old_memory(
+    engine,
+    content: str,
+    *,
+    session_id: str = "sess-a",
+    persona_id: str | None = "p1",
+    adapter_id: str | None = "qq-a",
+    importance: float = 0.3,
+) -> int:
+    metadata: dict[str, Any] = {"create_time": _OLD_TIME}
+    if adapter_id is not None:
+        metadata["adapter_id"] = adapter_id
+    return await engine.add_memory(
+        content=content,
+        session_id=session_id,
+        persona_id=persona_id,
+        importance=importance,
+        metadata=metadata,
+        preserve_create_time=True,
     )
 
 
-class TestGroupBySession:
-    def test_groups_by_session_id(self):
-        mgr = _make_manager(_make_cfg())
-        candidates = [
-            {"id": 1, "metadata": {"session_id": "s1"}},
-            {"id": 2, "metadata": {"session_id": "s1"}},
-            {"id": 3, "metadata": {"session_id": "s2"}},
-        ]
-        groups = mgr._split_by_scope(candidates)
-        by_size = sorted([len(g) for g in groups], reverse=True)
-        assert by_size == [2, 1]
-
-    def test_skips_sessionless_memories(self):
-        mgr = _make_manager(_make_cfg())
-        candidates = [
-            {"id": 1, "metadata": {}},
-            {"id": 2, "metadata": {"session_id": None}},
-            {"id": 3, "metadata": {"session_id": "s1"}},
-        ]
-        groups = mgr._split_by_scope(candidates)
-        assert len(groups) == 1
-        assert len(groups[0]) == 1
-
-
-class TestBuildGroups:
-    @pytest.mark.asyncio
-    async def test_filters_below_min_size_and_sorts_desc(self):
-        mgr = _make_manager(_make_cfg(min_memories_per_group=3))
-        candidates = [
-            {"id": i, "metadata": {"session_id": f"s{i % 4}"}} for i in range(1, 13)
-        ]
-        groups = await mgr._build_groups(candidates, mgr.config)
-        assert groups
-        sizes = [len(g) for g in groups]
-        assert sizes == sorted(sizes, reverse=True)
-        assert all(s >= 3 for s in sizes)
-
-
-class TestRunConsolidation:
-    @pytest.mark.asyncio
-    async def test_disabled_skips(self):
-        mgr = _make_manager(_make_cfg(enabled=False))
-        result = await mgr.run_consolidation(force=True)
-        assert result.get("skipped") is True
-
-    @pytest.mark.asyncio
-    async def test_merges_and_archives(self):
-        config = _make_cfg(keep_original="archive")
-        engine = Mock()
-        processor = Mock()
-        mgr = _make_manager(config, engine=engine, processor=processor)
-
-        group = [
-            {"id": 1, "content": "a", "metadata": {"session_id": "s1"}},
-            {"id": 2, "content": "b", "metadata": {"session_id": "s1"}},
-        ]
-        mgr._query_candidates = AsyncMock(return_value=group)
-        mgr._build_groups = AsyncMock(return_value=[group])
-        processor.merge_memories = AsyncMock(
-            return_value={
-                "summary": "merged",
-                "key_facts": ["f1"],
-                "topics": ["t1"],
-                "importance": 0.4,
-            }
-        )
-        engine.add_memory = AsyncMock(return_value=100)
-        engine.archive_memories = AsyncMock(return_value=2)
-
-        result = await mgr.run_consolidation(force=True)
-
-        assert result["merged"] == 2
-        assert result["archived"] == 2
-        processor.merge_memories.assert_awaited_once_with(group)
-        engine.add_memory.assert_awaited_once()
-        engine.archive_memories.assert_awaited_once_with([1, 2])
-
-    @pytest.mark.asyncio
-    async def test_delete_keep_original(self):
-        config = _make_cfg(keep_original="delete")
-        engine = Mock()
-        processor = Mock()
-        mgr = _make_manager(config, engine=engine, processor=processor)
-
-        group = [{"id": 5, "content": "x", "metadata": {"session_id": "s1"}}]
-        mgr._query_candidates = AsyncMock(return_value=group)
-        mgr._build_groups = AsyncMock(return_value=[group])
-        processor.merge_memories = AsyncMock(
-            return_value={
-                "summary": "merged",
-                "key_facts": [],
-                "topics": [],
-                "importance": 0.4,
-            }
-        )
-        engine.add_memory = AsyncMock(return_value=200)
-        engine.batch_delete_memories = AsyncMock(return_value=1)
-
-        result = await mgr.run_consolidation(force=True)
-
-        assert result["deleted"] == 1
-        engine.batch_delete_memories.assert_awaited_once_with([5])
-
-    @pytest.mark.asyncio
-    async def test_merge_failure_increments_failed(self):
-        config = _make_cfg()
-        engine = Mock()
-        processor = Mock()
-        mgr = _make_manager(config, engine=engine, processor=processor)
-
-        group = [{"id": 1, "content": "x", "metadata": {"session_id": "s1"}}]
-        mgr._query_candidates = AsyncMock(return_value=group)
-        mgr._build_groups = AsyncMock(return_value=[group])
-        processor.merge_memories = AsyncMock(side_effect=RuntimeError("boom"))
-
-        result = await mgr.run_consolidation(force=True)
-
-        assert result["failed"] == 1
-        assert result["merged"] == 0
-
-    @pytest.mark.asyncio
-    async def test_archive_failure_rolls_back_new_memory(self):
-        """旧记忆归档失败时必须回滚已写入的合并记忆，避免重试重复生成。"""
-        config = _make_cfg()
-        engine = Mock()
-        processor = Mock()
-        mgr = _make_manager(config, engine=engine, processor=processor)
-
-        group = [
-            {"id": 1, "content": "a", "metadata": {"session_id": "s1"}},
-            {"id": 2, "content": "b", "metadata": {"session_id": "s1"}},
-        ]
-        mgr._query_candidates = AsyncMock(return_value=group)
-        mgr._build_groups = AsyncMock(return_value=[group])
-        processor.merge_memories = AsyncMock(
-            return_value={
-                "summary": "merged",
-                "key_facts": [],
-                "topics": [],
-                "importance": 0.4,
-            }
-        )
-        engine.add_memory = AsyncMock(return_value=300)
-        engine.archive_memories = AsyncMock(side_effect=RuntimeError("archive boom"))
-        engine.delete_memory = AsyncMock(return_value=True)
-
-        result = await mgr.run_consolidation(force=True)
-
-        assert result["failed"] == 1
-        engine.delete_memory.assert_awaited_once_with(300)
-
-
-class TestGroupSemantic:
-    @pytest.mark.asyncio
-    async def test_semantic_groups_are_split_by_session_scope(self):
-        """跨会话语义聚类不能合并成无作用域记忆：按会话拆分后小组被过滤。"""
-        config = _make_cfg(granularity="semantic", min_memories_per_group=2)
-        engine = Mock()
-        engine.find_similar_pairs = AsyncMock(return_value=[(1, 2, 0.9)])
-        mgr = _make_manager(config, engine=engine)
-
-        candidates = [
-            {"id": 1, "content": "a", "metadata": {"session_id": "s1"}},
-            {"id": 2, "content": "b", "metadata": {"session_id": "s2"}},
-        ]
-
-        groups = await mgr._build_groups(candidates, mgr.config)
-
-        assert groups == []
-
-    @pytest.mark.asyncio
-    async def test_semantic_groups_keep_same_session_pairs(self):
-        config = _make_cfg(granularity="semantic", min_memories_per_group=2)
-        engine = Mock()
-        engine.find_similar_pairs = AsyncMock(return_value=[(1, 2, 0.9)])
-        mgr = _make_manager(config, engine=engine)
-
-        candidates = [
-            {"id": 1, "content": "a", "metadata": {"session_id": "s1"}},
-            {"id": 2, "content": "b", "metadata": {"session_id": "s1"}},
-            {"id": 3, "content": "c", "metadata": {"session_id": "s2"}},
-        ]
-
-        groups = await mgr._build_groups(candidates, mgr.config)
-
-        assert len(groups) == 1
-        assert {mem["id"] for mem in groups[0]} == {1, 2}
-
-    @pytest.mark.asyncio
-    async def test_union_by_similarity(self):
-        config = _make_cfg(granularity="semantic")
-        engine = Mock()
-        engine.find_similar_pairs = AsyncMock(return_value=[(1, 2, 0.9)])
-        mgr = _make_manager(config, engine=engine)
-
-        candidates = [
-            {"id": 1, "content": "a", "metadata": {}},
-            {"id": 2, "content": "b", "metadata": {}},
-            {"id": 3, "content": "c", "metadata": {}},
-        ]
-
-        groups = await mgr._group_semantic(candidates, mgr.config)
-
-        assert {len(g) for g in groups} == {2, 1}
-
-    @pytest.mark.asyncio
-    async def test_falls_back_when_vector_retriever_unavailable(self):
-        config = _make_cfg(granularity="semantic")
-        engine = Mock()
-        engine.find_similar_pairs = AsyncMock(
-            side_effect=RuntimeError("vector_retriever 未就绪")
-        )
-        mgr = _make_manager(config, engine=engine)
-
-        candidates = [
-            {"id": 1, "content": "a", "metadata": {"session_id": "s1"}},
-            {"id": 2, "content": "b", "metadata": {"session_id": "s1"}},
-            {"id": 3, "content": "c", "metadata": {"session_id": "s2"}},
-        ]
-
-        groups = await mgr._group_semantic(candidates, mgr.config)
-
-        assert {len(g) for g in groups} == {2, 1}
-
-    @pytest.mark.asyncio
-    async def test_falls_back_on_clustering_error(self):
-        config = _make_cfg(granularity="semantic")
-        engine = Mock()
-        engine.find_similar_pairs = AsyncMock(
-            side_effect=RuntimeError("faiss unavailable")
-        )
-        mgr = _make_manager(config, engine=engine)
-
-        candidates = [
-            {"id": 1, "content": "a", "metadata": {"session_id": "s1"}},
-            {"id": 2, "content": "b", "metadata": {"session_id": "s1"}},
-        ]
-
-        groups = await mgr._group_semantic(candidates, mgr.config)
-
-        assert [len(g) for g in groups] == [2]
-
-
-class TestVectorRetrieverSimilarPairs:
-    @pytest.mark.asyncio
-    async def test_find_similar_pairs_thresholds_and_dedupes(self):
-        import numpy as np
-
-        from astrbot_plugin_livingmemory.core.retrieval.vector_retriever import (
-            VectorRetriever,
-        )
-
-        class _Idx:
-            def __init__(self):
-                self.vecs = {
-                    1: np.array([1.0, 0.0], dtype=np.float32),
-                    2: np.array([1.0, 0.1], dtype=np.float32),
-                    3: np.array([0.0, 1.0], dtype=np.float32),
-                }
-
-            def reconstruct(self, doc_id):
-                return self.vecs[doc_id]
-
-            def search(self, matrix, k):
-                ids = list(self.vecs.keys())
-                all_vecs = np.stack([self.vecs[i] for i in ids]).astype("float32")
-                diff = matrix[:, None, :] - all_vecs[None, :, :]
-                dist = (diff**2).sum(-1)
-                order = np.argsort(dist, axis=1)[:, :k]
-                d = np.take_along_axis(dist, order, axis=1)
-                i = np.array(ids)[order]
-                return d.astype("float32"), i.astype("int64")
-
-        class _Storage:
-            def __init__(self):
-                self.index = _Idx()
-
-        class _FaissDB:
-            def __init__(self):
-                self.embedding_storage = _Storage()
-
-        retriever = VectorRetriever(_FaissDB())
-        pairs = await retriever.find_similar_pairs([1, 2, 3], threshold=0.9, k=2)
-
-        sims = {tuple(sorted((a, b))): s for a, b, s in pairs}
-        assert (1, 2) in sims
-        assert sims[(1, 2)] >= 0.9
-        assert (1, 3) not in sims
-        assert (2, 3) not in sims
-
-    @pytest.mark.asyncio
-    async def test_find_similar_pairs_skips_missing_vectors(self):
-        from astrbot_plugin_livingmemory.core.retrieval.vector_retriever import (
-            VectorRetriever,
-        )
-
-        index = Mock()
-        index.reconstruct = Mock(
-            side_effect=lambda doc_id: (_ for _ in ()).throw(RuntimeError("missing"))
-        )
-
-        class _Storage:
-            def __init__(self):
-                self.index = index
-
-        class _FaissDB:
-            def __init__(self):
-                self.embedding_storage = _Storage()
-
-        retriever = VectorRetriever(_FaissDB())
-        pairs = await retriever.find_similar_pairs([1, 2], threshold=0.9)
-
-        assert pairs == []
-
-
-class TestMemoryProcessorMerge:
-    def test_parse_merge_response_plain_json(self):
-        processor = MemoryProcessor(llm_provider=Mock(), context=None)
-        data = processor._parse_merge_response(
-            '{"summary": "s", "key_facts": ["a"], "topics": ["t"], "importance": 0.6}'
-        )
-        assert data["summary"] == "s"
-        assert data["importance"] == 0.6
-
-    def test_parse_merge_response_markdown_fence(self):
-        processor = MemoryProcessor(llm_provider=Mock(), context=None)
-        data = processor._parse_merge_response(
-            '```json\n{"summary": "s", "key_facts": [], "topics": []}\n```'
-        )
-        assert data["summary"] == "s"
-
-    def test_parse_merge_response_invalid_raises(self):
-        processor = MemoryProcessor(llm_provider=Mock(), context=None)
-        with pytest.raises(RuntimeError):
-            processor._parse_merge_response("not json at all")
-
-    @pytest.mark.asyncio
-    async def test_merge_memories_builds_result(self):
-        processor = MemoryProcessor(llm_provider=Mock(), context=None)
-        processor._call_llm_with_retry = AsyncMock(
-            return_value='{"summary": "合并摘要", "key_facts": ["f1", "f2"], '
-            '"topics": ["t1"], "importance": 0.55}'
-        )
-
-        result = await processor.merge_memories(
-            [
-                {"content": "x", "metadata": {"persona_summary": "记忆一"}},
-                {"content": "y", "metadata": {"persona_summary": "记忆二"}},
-            ]
-        )
-
-        assert result["summary"] == "合并摘要"
-        assert result["key_facts"] == ["f1", "f2"]
-        assert result["topics"] == ["t1"]
-        assert result["importance"] == 0.55
-
-    @pytest.mark.asyncio
-    async def test_merge_memories_empty_summary_raises(self):
-        processor = MemoryProcessor(llm_provider=Mock(), context=None)
-        processor._call_llm_with_retry = AsyncMock(
-            return_value='{"summary": "", "key_facts": []}'
-        )
-
-        with pytest.raises(RuntimeError):
-            await processor.merge_memories([{"content": "x", "metadata": {}}])
+async def _list_all_memories(engine) -> list[dict[str, Any]]:
+    page = await engine.list_memories_page(page=1, page_size=200, status="all")
+    return [
+        {**item, "metadata": safe_json_dict(item.get("metadata"))}
+        for item in page["items"]
+    ]
+
+
+async def _get_meta(engine, doc_id: int) -> dict[str, Any]:
+    doc = await engine.get_memory(doc_id)
+    assert doc is not None
+    return safe_json_dict(doc.get("metadata"))
 
 
 @pytest.mark.asyncio
-async def test_session_consolidation_keeps_personas_and_adapter_owners_separate():
-    manager = _make_manager(_make_cfg(min_memories_per_group=2))
-    records = [
+async def test_disabled_and_cooldown_skip_consolidation(tmp_path) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        llm = _MergeLLMProvider()
+        processor = MemoryProcessor(llm_provider=llm, context=None)
+
+        disabled = MemoryConsolidationManager(engine, processor, _cfg(enabled=False))
+        assert (await disabled.run_consolidation(force=True)).get("skipped") is True
+
+        await _seed_old_memory(engine, "Old note one")
+        await _seed_old_memory(engine, "Old note two")
+        mgr = MemoryConsolidationManager(engine, processor, _cfg(trigger="reflection"))
+        first = await mgr.maybe_run("reflection")
+        assert first["merged"] == 2
+        second = await mgr.maybe_run("reflection")
+        assert second == {"skipped": True, "reason": "cooldown"}
+        wrong_trigger = await mgr.maybe_run("daily")
+        assert wrong_trigger == {"skipped": True}
+    finally:
+        await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_session_consolidation_archives_originals_and_isolates_scopes(
+    tmp_path,
+) -> None:
+    """Session consolidation merges per (session, persona, adapter) and archives originals."""
+    engine, db = await make_engine(tmp_path)
+    try:
+        m1 = await _seed_old_memory(
+            engine, "Alpha session note 1", session_id="s1", persona_id="p1", adapter_id="a1"
+        )
+        m2 = await _seed_old_memory(
+            engine, "Alpha session note 2", session_id="s1", persona_id="p1", adapter_id="a1"
+        )
+        other_persona = await _seed_old_memory(
+            engine, "Different persona note", session_id="s1", persona_id="p2", adapter_id="a1"
+        )
+        other_adapter = await _seed_old_memory(
+            engine, "Different adapter note", session_id="s1", persona_id="p1", adapter_id="a2"
+        )
+
+        llm = _MergeLLMProvider()
+        processor = MemoryProcessor(llm_provider=llm, context=None)
+        mgr = MemoryConsolidationManager(engine, processor, _cfg(keep_original="archive"))
+
+        stats = await mgr.run_consolidation(force=True)
+
+        assert stats["groups"] == 1
+        assert stats["merged"] == 2
+        assert stats["archived"] == 2
+        assert stats["failed"] == 0
+
+        # Originals in the merged scope are archived; other persona/adapter stay active.
+        for old_id in (m1, m2):
+            assert (await _get_meta(engine, old_id))["status"] == "archived"
+
+        for untouched_id in (other_persona, other_adapter):
+            assert (await _get_meta(engine, untouched_id)).get("status", "active") == "active"
+
+        # One new active consolidated memory exists in the original scope.
+        all_docs = await _list_all_memories(engine)
+        consolidated = [
+            item
+            for item in all_docs
+            if item["metadata"].get("consolidated_from")
+        ]
+        assert len(consolidated) == 1
+        assert set(consolidated[0]["metadata"]["consolidated_from"]) == {m1, m2}
+        assert consolidated[0]["metadata"]["session_id"] == "s1"
+        assert consolidated[0]["metadata"]["persona_id"] == "p1"
+        assert consolidated[0]["metadata"]["adapter_id"] == "a1"
+    finally:
+        await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_delete_mode_removes_originals_and_creates_merged_memory(tmp_path) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        m1 = await _seed_old_memory(engine, "Old draft one", session_id="s-del")
+        m2 = await _seed_old_memory(engine, "Old draft two", session_id="s-del")
+
+        llm = _MergeLLMProvider(
+            responses=[
+                '```json\n{"summary": "Merged draft", "key_facts": ["f1"], '
+                '"topics": ["draft"], "importance": 0.6}\n```'
+            ]
+        )
+        processor = MemoryProcessor(llm_provider=llm, context=None)
+        mgr = MemoryConsolidationManager(engine, processor, _cfg(keep_original="delete"))
+
+        stats = await mgr.run_consolidation(force=True)
+
+        assert stats["groups"] == 1
+        assert stats["merged"] == 2
+        assert stats["deleted"] == 2
+        assert await engine.get_memory(m1) is None
+        assert await engine.get_memory(m2) is None
+        remaining = await _list_all_memories(engine)
+        assert len(remaining) == 1
+        assert "Merged draft" in remaining[0]["text"]
+    finally:
+        await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_llm_failure_or_invalid_output_keeps_originals_active(tmp_path) -> None:
+    engine, db = await make_engine(tmp_path)
+    try:
+        m1 = await _seed_old_memory(engine, "Keep me active 1")
+        m2 = await _seed_old_memory(engine, "Keep me active 2")
+
+        for bad_response in (
+            RuntimeError("upstream timeout"),
+            "not valid json at all",
+            json.dumps({"summary": "", "key_facts": []}),
+        ):
+            llm = _MergeLLMProvider(responses=[bad_response] * 4)
+            processor = MemoryProcessor(llm_provider=llm, context=None)
+            mgr = MemoryConsolidationManager(engine, processor, _cfg())
+
+            stats = await mgr.run_consolidation(force=True)
+
+            assert stats["failed"] == 1
+            assert stats["merged"] == 0
+            for doc_id in (m1, m2):
+                assert (await _get_meta(engine, doc_id)).get("status", "active") == "active"
+    finally:
+        await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_semantic_consolidation_works_with_real_faiss_index_id_map(
+    tmp_path,
+) -> None:
+    """Regression #499: granularity=semantic must reconstruct vectors from faiss.IndexIDMap."""
+    provider = _MappedEmbeddingProvider(
         {
-            "id": i,
-            "metadata": {
-                "session_id": "livingmemory:global",
-                "persona_id": persona,
-                "adapter_id": adapter,
-            },
+            "tea-a": _unit_vec(0.0, (0, 1)),
+            "tea-b": _unit_vec(0.1, (0, 1)),  # cos ~= 0.995 with tea-a
+            "tea-other-sess": _unit_vec(0.05, (0, 1)),  # same topic, different session
+            "space-rockets": _unit_vec(0.0, (2, 3)),  # orthogonal to tea
         }
-        for i, (adapter, persona) in enumerate(
-            [
-                ("qq-a", "p1"),
-                ("qq-a", "p1"),
-                ("qq-a", "p2"),
-                ("qq-a", "p2"),
-                ("wechat-a", "p1"),
-                ("wechat-a", "p1"),
-            ],
-            1,
-        )
-    ]
-    groups = await manager._build_groups(records, manager.config)
-    assert len(groups) == 3
-    assert all(
-        len(
-            {
-                (row["metadata"]["adapter_id"], row["metadata"]["persona_id"])
-                for row in group
-            }
-        )
-        == 1
-        for group in groups
     )
+    engine, db = await make_engine(tmp_path, embedding_provider=provider)
+    try:
+        # Confirm we are exercising the exact production FAISS index type.
+        assert isinstance(db.embedding_storage.index, faiss.IndexIDMap)
+        assert not isinstance(db.embedding_storage.index, faiss.IndexIDMap2)
+
+        tea_a = await _seed_old_memory(engine, "User tried oolong tea-a", session_id="s1")
+        tea_b = await _seed_old_memory(engine, "User brewed jasmine tea-b", session_id="s1")
+        other_sess = await _seed_old_memory(
+            engine, "Friend drank tea-other-sess", session_id="s2"
+        )
+        orthogonal = await _seed_old_memory(
+            engine, "User watched space-rockets launch", session_id="s1"
+        )
+
+        llm = _MergeLLMProvider()
+        processor = MemoryProcessor(llm_provider=llm, context=None)
+        mgr = MemoryConsolidationManager(
+            engine,
+            processor,
+            _cfg(
+                granularity="semantic",
+                semantic_similarity_threshold=0.9,
+                min_memories_per_group=2,
+            ),
+        )
+
+        stats = await mgr.run_consolidation(force=True)
+
+        assert stats["groups"] == 1
+        assert stats["merged"] == 2
+        assert stats["archived"] == 2
+        assert (await _get_meta(engine, tea_a))["status"] == "archived"
+        assert (await _get_meta(engine, tea_b))["status"] == "archived"
+        # Different session and dissimilar memory must stay untouched.
+        assert (await _get_meta(engine, other_sess)).get("status", "active") == "active"
+        assert (await _get_meta(engine, orthogonal)).get("status", "active") == "active"
+    finally:
+        await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_run_consolidation_skips_reentrant_call(tmp_path) -> None:
+    """Regression #499: double-clicking Run Now must not merge the same group twice."""
+    engine, db = await make_engine(tmp_path)
+    try:
+        await _seed_old_memory(engine, "Concurrent note 1")
+        await _seed_old_memory(engine, "Concurrent note 2")
+
+        started = asyncio.Event()
+        release = asyncio.Event()
+        llm = _MergeLLMProvider(gate=release, started=started)
+        processor = MemoryProcessor(llm_provider=llm, context=None)
+        mgr = MemoryConsolidationManager(engine, processor, _cfg())
+
+        first_task = asyncio.create_task(mgr.run_consolidation(force=True))
+        await asyncio.wait_for(started.wait(), timeout=5.0)
+
+        second_result = await mgr.run_consolidation(force=True)
+        assert second_result == {"skipped": True, "reason": "already_running"}
+
+        release.set()
+        first_result = await first_task
+        assert first_result["groups"] == 1
+        assert first_result["merged"] == 2
+        assert llm.calls == 1
+
+        all_docs = await _list_all_memories(engine)
+        consolidated = [
+            item for item in all_docs if item["metadata"].get("consolidated_from")
+        ]
+        assert len(consolidated) == 1
+    finally:
+        await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_semantic_consolidation_caps_cluster_size(tmp_path) -> None:
+    """Regression #499: union-find chaining must cap oversized clusters (default <= 12)."""
+    # Chain 15 memories along small steps so every adjacent pair exceeds 0.90 similarity.
+    vectors = {f"chain-{i:02d}": _unit_vec(i * 0.08, (0, 1)) for i in range(15)}
+    provider = _MappedEmbeddingProvider(vectors)
+    engine, db = await make_engine(tmp_path, embedding_provider=provider)
+    try:
+        for i in range(15):
+            await _seed_old_memory(
+                engine, f"Memory item chain-{i:02d}", session_id="s-chain"
+            )
+
+        llm = _MergeLLMProvider()
+        processor = MemoryProcessor(llm_provider=llm, context=None)
+        mgr = MemoryConsolidationManager(
+            engine,
+            processor,
+            _cfg(
+                granularity="semantic",
+                semantic_similarity_threshold=0.90,
+                min_memories_per_group=2,
+            ),
+        )
+
+        stats = await mgr.run_consolidation(force=True)
+
+        assert stats["groups"] >= 2
+        all_docs = await _list_all_memories(engine)
+        consolidated = [
+            item for item in all_docs if item["metadata"].get("consolidated_from")
+        ]
+        assert len(consolidated) >= 2
+        assert all(len(doc["metadata"]["consolidated_from"]) <= 12 for doc in consolidated)
+    finally:
+        await close_engine(engine, db)

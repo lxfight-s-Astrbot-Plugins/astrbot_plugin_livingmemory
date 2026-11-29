@@ -1796,34 +1796,27 @@ class TestConsolidationHandler:
     @pytest.mark.asyncio
     async def test_get_status_returns_counts(self, tmp_path):
         from astrbot_plugin_livingmemory.core.base.config_manager import ConfigManager
-        from astrbot_plugin_livingmemory.core.managers.memory_engine import MemoryEngine
         from astrbot_plugin_livingmemory.core.page_api_modules.consolidation_handler import (
             ConsolidationHandler,
         )
         from astrbot_plugin_livingmemory.core.page_api_modules.utils import PageApiUtils
 
-        db_path = str(tmp_path / "cons.db")
-        engine = MemoryEngine.__new__(MemoryEngine)
-        engine.db_connection = await aiosqlite.connect(db_path)
-        engine.db_connection.row_factory = aiosqlite.Row
+        from tests.real_engine_support import close_engine, make_engine
+
+        engine, db = await make_engine(tmp_path)
         try:
-            await engine.db_connection.execute(
-                "CREATE TABLE documents (id INTEGER PRIMARY KEY, text TEXT, metadata TEXT)"
+            await engine.add_memory(
+                "Merged record",
+                session_id="s1",
+                metadata={"consolidated_from": [1, 2], "status": "active"},
             )
-            await engine.db_connection.execute(
-                "INSERT INTO documents(text, metadata) VALUES ('a', ?)",
-                (json.dumps({"consolidated_from": [1, 2], "status": "active"}),),
-            )
-            await engine.db_connection.execute(
-                "INSERT INTO documents(text, metadata) VALUES ('b', ?)",
-                (json.dumps({"status": "archived"}),),
-            )
-            await engine.db_connection.commit()
+            to_archive = await engine.add_memory("Old record", session_id="s1")
+            await engine.archive_memories([to_archive])
 
             handler = ConsolidationHandler(PageApiUtils())
             result = await handler.get_status(engine, None, ConfigManager())
         finally:
-            await engine.db_connection.close()
+            await close_engine(engine, db)
 
         assert result["status"] == "ok"
         assert result["data"]["consolidated_count"] == 1
