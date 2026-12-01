@@ -155,6 +155,32 @@ def parse_identity_aliases(value: Any) -> dict[str, str]:
     return aliases
 
 
+def parse_scope_platform_aliases(value: Any) -> dict[str, str]:
+    """Parse one ``source_platform=target_platform`` mapping per line.
+
+    Malformed sides are skipped instead of being written into the scope: a
+    platform name never contains ``:`` (``cron=foo:bar`` would add a fourth
+    segment), and a target with embedded whitespace cannot resolve to an
+    adapter platform.
+    """
+    aliases: dict[str, str] = {}
+    for line in str(value or "").splitlines():
+        source, separator, target = line.partition("=")
+        if not separator:
+            continue
+        source = source.strip().casefold()
+        target = target.strip().casefold()
+        if (
+            source
+            and target
+            and ":" not in source
+            and ":" not in target
+            and not any(ch.isspace() for ch in target)
+        ):
+            aliases[source] = target
+    return aliases
+
+
 def _event_value(event: Any, method_name: str, attribute_name: str = "") -> str:
     method = getattr(event, method_name, None)
     if callable(method):
@@ -496,11 +522,18 @@ def resolve_user_memory_scope(config: Any, event: Any) -> str:
 
     开启 ``user_scope_ignore_platform`` 后不再写入平台段，同一个人在不同适配器
     之间共享同一份记忆（#442）。旧格式作用域由 ``legacy_user_scopes`` 并联召回。
+
+    ``scope_platform_aliases`` 只在未开启 ``user_scope_ignore_platform`` 时生效，
+    仅替换命中的平台段；身份段仍由 ``resolve_event_identity`` 决定（#390）。
     """
     platform = _event_value(event, "get_platform_name", "platform").casefold()
     identity = resolve_event_identity(config, event).casefold()
     if user_scope_ignores_platform(config):
         return f"{PLATFORM_SCOPE_PREFIX}{identity}"
+    aliases = parse_scope_platform_aliases(
+        _config_get(config, "filtering_settings.scope_platform_aliases", "")
+    )
+    platform = aliases.get(platform, platform)
     return f"{PLATFORM_SCOPE_PREFIX}{platform or 'unknown'}:{identity}"
 
 
@@ -645,6 +678,7 @@ __all__ = [
     "is_group_blacklisted",
     "is_suspicious_session_id",
     "parse_identity_aliases",
+    "parse_scope_platform_aliases",
     "PLATFORM_SCOPE_PREFIX",
     "parse_value_list",
     "resolve_event_identity",

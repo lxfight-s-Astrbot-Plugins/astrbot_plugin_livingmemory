@@ -285,6 +285,10 @@
             "user_scope_ignore_platform": {
                 "description": "Share User Memory Across Adapters",
                 "hint": "Only applies in the user scope mode. When enabled, one identity shares memory across adapters and the scope no longer includes the platform segment; recall also matches legacy platform scopes, so existing memories need no migration. Identities rely on access_control.identity_aliases."
+            },
+            "scope_platform_aliases": {
+                "description": "Scope Platform Aliases",
+                "hint": "Only applies in the user scope mode with cross-adapter sharing disabled. Enter one source_platform=target_platform mapping per line, for example cron=aiocqhttp. Platforms not listed are kept as-is; the identity segment is not affected. Affects new writes only; memories stored under the old platform scope must be migrated first with /lmem migrate-scope."
             }
         },
         "reflection_engine": {

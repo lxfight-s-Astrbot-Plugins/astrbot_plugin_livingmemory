@@ -116,6 +116,7 @@ class FilteringConfig(BaseModel):
     shared_adapter_ids: list[str] | None = None
     group_blacklist: list[str] | None = None
     user_scope_ignore_platform: bool = False
+    scope_platform_aliases: str = ""
 
 
 class AccessControlConfig(BaseModel):
