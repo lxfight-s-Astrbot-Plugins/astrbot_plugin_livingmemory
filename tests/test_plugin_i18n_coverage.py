@@ -14,6 +14,7 @@ I18N_DIR = PROJECT_ROOT / ".astrbot-plugin" / "i18n"
 EXPECTED_OPTION_LABELS = {
     "en-US": {
         "bot_language": {
+            "auto": "Auto (Follow System)",
             "zh": "Chinese",
             "en": "English",
             "ru": "Russian",
@@ -60,6 +61,7 @@ EXPECTED_OPTION_LABELS = {
     },
     "ru-RU": {
         "bot_language": {
+            "auto": "Авто (язык системы)",
             "zh": "Китайский",
             "en": "Английский",
             "ru": "Русский",
@@ -106,6 +108,7 @@ EXPECTED_OPTION_LABELS = {
     },
     "zh-CN": {
         "bot_language": {
+            "auto": "跟随系统语言（自动）",
             "zh": "中文",
             "en": "English",
             "ru": "Русский",
@@ -152,6 +155,7 @@ EXPECTED_OPTION_LABELS = {
     },
     "ja-JP": {
         "bot_language": {
+            "auto": "自動（システム言語に追従）",
             "zh": "中国語",
             "en": "English",
             "ru": "Русский",

@@ -218,3 +218,26 @@ test("preferences and radio state stay synchronized across tabs, including stora
   assert.equal(root.dataset.style, "macos");
   assert.deepEqual(checked(inputs).filter(item => /^(style|mode)/.test(item)), ["style:macos", "mode:system"]);
 });
+
+test("AstrBot 4.30 host themeColors drives default accent without overriding explicit user selection", () => {
+  const { appearance, vars, input } = boot();
+  appearance.init();
+  appearance.setContext({ isDark: false, themeColors: { primary: "#6750A4", "on-primary": "#FFF" } });
+  assert.equal(vars["--accent"], "#6750a4");
+  assert.equal(vars["--on-accent"], "#ffffff");
+
+  // Explicit user accent takes precedence over host themeColors.
+  input("appearance-accent", "#007aff");
+  assert.equal(vars["--accent"], "#007aff");
+  appearance.setContext({ themeColors: { primary: "#0f9d58" } });
+  assert.equal(vars["--accent"], "#007aff");
+
+  // Clearing user accent restores host accent.
+  input("appearance-accent", "");
+  assert.equal(vars["--accent"], "#0f9d58");
+  assert.equal(vars["--on-accent"], "#ffffff");
+
+  // Invalid host colors are ignored safely.
+  appearance.setContext({ themeColors: { primary: "not-a-color" } });
+  assert.equal(vars["--accent"], undefined);
+});

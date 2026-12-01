@@ -26,11 +26,11 @@ from typing import Any
 
 
 def _row_checkpoint(row: dict[str, Any]) -> str | None:
-    """提取消息行的 checkpoint id（metadata.llm_checkpoint_id）。"""
+    """提取消息行的轮次标识（metadata.llm_checkpoint_id 或 metadata.turn_id）。"""
     metadata = row.get("metadata")
     if not isinstance(metadata, dict):
         return None
-    checkpoint = metadata.get("llm_checkpoint_id")
+    checkpoint = metadata.get("llm_checkpoint_id") or metadata.get("turn_id")
     return checkpoint if isinstance(checkpoint, str) and checkpoint else None
 
 

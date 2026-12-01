@@ -17,11 +17,12 @@ from astrbot.api.event.filter import PermissionType, permission_type
 from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
+from .core.astrbot_compat import resolve_session_locale
 from .core.base.config_manager import ConfigManager
 from .core.command_handler import CommandHandler
 from .core.event_handler import EventHandler
 from .core.i18n_backend import init as i18n_init
-from .core.i18n_backend import t
+from .core.i18n_backend import language_scope, normalize_astrbot_locale, t
 from .core.managers.backup_manager import BackupManager
 from .core.memory_scope import adapter_access
 from .core.page_api import PluginPageApi
@@ -362,12 +363,23 @@ class LivingMemoryPlugin(Star):
 
     async def _run_passive_group_capture(self, event: AstrMessageEvent) -> None:
         try:
-            if not await is_session_enabled(event.unified_msg_origin):
+            try:
+                group_id = str(event.get_group_id()).strip()
+            except Exception:
+                group_id = ""
+            if not await is_session_enabled(
+                event.unified_msg_origin,
+                context=self.context,
+                group_id=group_id,
+            ):
                 logger.debug(
                     f"[{event.unified_msg_origin}] 当前会话已关闭，跳过被动群聊消息捕获"
                 )
                 return
-            if not await is_plugin_enabled_for_session(event.unified_msg_origin):
+            if not await is_plugin_enabled_for_session(
+                event.unified_msg_origin,
+                context=self.context,
+            ):
                 logger.debug(
                     f"[{event.unified_msg_origin}] LivingMemory 已在当前会话禁用，"
                     "跳过被动群聊消息捕获"
@@ -448,26 +460,35 @@ class LivingMemoryPlugin(Star):
         Yields:
             处理方法产生的消息结果；未就绪时产生提示消息。
         """
-        ready, message = await self._ensure_plugin_ready()
-        if not ready:
-            yield event.plain_result(message)
-            return
-        if not self.command_handler:
-            yield event.plain_result(self._command_handler_not_ready_message())
-            return
-        handler = getattr(self.command_handler, handler_name)
-        messages = handler(event, *args, **kwargs)
-        try:
-            while True:
+        scoped_lang: str | None = None
+        if self.config_manager.get("bot_language", "zh") == "auto":
+            host_locale = await resolve_session_locale(
+                self.context, getattr(event, "unified_msg_origin", None)
+            )
+            if host_locale:
+                scoped_lang = normalize_astrbot_locale(host_locale)
+
+        with language_scope(scoped_lang):
+            ready, message = await self._ensure_plugin_ready()
+            if not ready:
+                yield event.plain_result(message)
+                return
+            if not self.command_handler:
+                yield event.plain_result(self._command_handler_not_ready_message())
+                return
+            handler = getattr(self.command_handler, handler_name)
+            messages = handler(event, *args, **kwargs)
+            try:
+                while True:
+                    with adapter_access(self.config_manager, event, write=write):
+                        try:
+                            item = await anext(messages)
+                        except StopAsyncIteration:
+                            return
+                    yield item
+            finally:
                 with adapter_access(self.config_manager, event, write=write):
-                    try:
-                        item = await anext(messages)
-                    except StopAsyncIteration:
-                        return
-                yield item
-        finally:
-            with adapter_access(self.config_manager, event, write=write):
-                await messages.aclose()
+                    await messages.aclose()
 
     # ==================== 事件钩子 ====================
 

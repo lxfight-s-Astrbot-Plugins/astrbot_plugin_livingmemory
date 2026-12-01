@@ -9,6 +9,7 @@ from astrbot.api import logger, sp
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.star import Context
 
+from ..astrbot_compat import get_conversations_manager, resolve_session_persona_id
 from .formatting import (
     attach_profile_to_memory_injection,
     format_memories_for_injection,
@@ -50,13 +51,24 @@ class OperationContext:
 
 async def get_persona_id(context: Context, event: AstrMessageEvent) -> str | None:
     """
-    获取当前会话的人格 ID，与 AstrBot 主流程保持完全一致的三级优先级：
-      1. session_service_config（最高，由 /persona 等命令写入）
-      2. conversation.persona_id（会话级绑定）
-      3. 全局默认人格（最低）
+    获取当前会话的人格 ID，与 AstrBot 主流程保持一致：
+      - AstrBot 4.30+：优先从有效会话配置（``agent`` + 会话覆盖）解析，避免被旧对话表中的
+        ``conversation.persona_id`` 遮蔽；
+      - AstrBot <4.30：沿用三级优先级：
+          1. session_service_config（最高，由 /persona 等命令写入）
+          2. conversation.persona_id（会话级绑定）
+          3. 全局默认人格（最低）
     """
     try:
         umo = event.unified_msg_origin
+
+        handled, resolved_persona_id = await resolve_session_persona_id(context, event)
+        if handled:
+            logger.debug(
+                f"[get_persona_id] [{umo}] 使用 4.30 有效会话配置人格: "
+                f"{resolved_persona_id or '无'}"
+            )
+            return resolved_persona_id
 
         # 优先级 1：session_service_config（与 _ensure_persona_and_skills 一致）
         session_persona_id: str | None = (
@@ -75,13 +87,16 @@ async def get_persona_id(context: Context, event: AstrMessageEvent) -> str | Non
             return session_persona_id
 
         # 优先级 2：conversation.persona_id
-        session_id = await context.conversation_manager.get_curr_conversation_id(umo)
+        conv_mgr = get_conversations_manager(context)
+        session_id = (
+            await conv_mgr.get_curr_conversation_id(umo)
+            if conv_mgr is not None
+            else None
+        )
         if session_id is None:
             logger.debug(f"[get_persona_id] [{umo}] 无当前会话，跳至默认人格")
         else:
-            conversation = await context.conversation_manager.get_conversation(
-                umo, session_id
-            )
+            conversation = await conv_mgr.get_conversation(umo, session_id)
             persona_id = conversation.persona_id if conversation else None
 
             logger.debug(

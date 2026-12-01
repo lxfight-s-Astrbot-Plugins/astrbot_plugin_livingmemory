@@ -1,9 +1,10 @@
 {
     "bot_language": {
         "description": "机器人回复语言",
-        "hint": "设置插件命令和状态回复的语言。zh=中文（默认），en=English，ru=Русский，ja=日本語。",
+        "hint": "设置插件命令和状态回复的语言。auto=跟随 AstrBot 会话系统语言（4.30+），zh=中文（默认），en=English，ru=Русский，ja=日本語。",
         "type": "string",
         "options": [
+            "auto",
             "zh",
             "en",
             "ru",

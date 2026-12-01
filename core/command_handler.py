@@ -12,6 +12,7 @@ from typing import Any
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
 
+from .astrbot_compat import get_conversations_manager
 from .base.config_manager import ConfigManager
 from .base.exceptions import LowQualityMemoryError
 from .base.usage_metrics import get_usage_snapshot
@@ -1050,22 +1051,19 @@ class CommandHandler(ExternalApiCommandMixin):
             yield event.plain_result(t("cleanup.starting", mode_text=mode_text))
 
             # 检查 context 是否可用
-            if not self.context:
+            conv_mgr = get_conversations_manager(self.context)
+            if not conv_mgr:
                 yield event.plain_result(t("cleanup.context_unavailable"))
                 return
 
             # 获取当前对话 ID
-            cid = await self.context.conversation_manager.get_curr_conversation_id(
-                session_id
-            )
+            cid = await conv_mgr.get_curr_conversation_id(session_id)
             if not cid:
                 yield event.plain_result(t("cleanup.no_history"))
                 return
 
             # 获取对话历史
-            conversation = await self.context.conversation_manager.get_conversation(
-                session_id, cid
-            )
+            conversation = await conv_mgr.get_conversation(session_id, cid)
             if not conversation or not conversation.history:
                 yield event.plain_result(t("cleanup.empty_history"))
                 return
@@ -1142,11 +1140,26 @@ class CommandHandler(ExternalApiCommandMixin):
 
             # 如果不是预演模式，更新数据库
             if not dry_run and (stats["cleaned"] > 0 or stats["deleted"] > 0):
-                await self.context.conversation_manager.update_conversation(
-                    unified_msg_origin=session_id,
-                    conversation_id=cid,
-                    history=cleaned_history,
-                )
+                try:
+                    await conv_mgr.update_conversation(
+                        unified_msg_origin=session_id,
+                        conversation_id=cid,
+                        history=cleaned_history,
+                    )
+                except Exception as update_exc:
+                    if type(update_exc).__name__ == "ConversationConflictError":
+                        logger.warning(
+                            f"[{session_id}] cleanup 更新对话历史遇到并发冲突，请稍后重试: {update_exc}"
+                        )
+                        yield event.plain_result(
+                            self._format_error_message(
+                                t("cleanup.action_name"),
+                                update_exc,
+                                t_list("error.suggestions.cleanup"),
+                            )
+                        )
+                        return
+                    raise
                 logger.info(
                     f"[{session_id}] cleanup 已更新 AstrBot 对话历史: "
                     f"清理={stats['cleaned']}, 删除={stats['deleted']}"

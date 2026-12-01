@@ -13,6 +13,7 @@ from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.provider import LLMResponse
 
+from ..astrbot_compat import get_event_turn_checkpoint, is_synthetic_wakeup_event
 from ..memory_scope import (
     is_event_memory_allowed,
     is_suspicious_session_id,
@@ -261,6 +262,10 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         工具调用轮次的助手文字由本方法单独写入会话库（不触发后台总结），
         因此这类轮次也返回 None。
         """
+        if is_synthetic_wakeup_event(event):
+            logger.debug("检测到合成唤醒/定时任务事件，跳过记忆反思")
+            return None
+
         if not is_event_memory_allowed(self.config_manager, event):
             logger.debug("当前事件不在记忆白名单中，跳过记忆反思")
             return None
@@ -346,15 +351,8 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         一轮回复之后）不属于被取代轮次；真正迟到的孤立回复由 on_llm_request
         对账在下次请求时清理。
         """
-        checkpoint_id = None
-        get_extra = getattr(event, "get_extra", None)
-        if callable(get_extra):
-            try:
-                checkpoint_id = get_extra("llm_checkpoint_id")
-            except Exception as exc:
-                checkpoint_id = None
-                logger.debug(f"Failed to read llm_checkpoint_id from event: {exc}")
-        if not (isinstance(checkpoint_id, str) and checkpoint_id):
+        checkpoint_id, _ = get_event_turn_checkpoint(event)
+        if not checkpoint_id:
             return False
 
         try:
@@ -366,7 +364,9 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             return False
 
         last_metadata = last_message.metadata or {}
-        last_checkpoint = last_metadata.get("llm_checkpoint_id")
+        last_checkpoint = last_metadata.get("llm_checkpoint_id") or last_metadata.get(
+            "turn_id"
+        )
         if not (isinstance(last_checkpoint, str) and last_checkpoint):
             return False
 

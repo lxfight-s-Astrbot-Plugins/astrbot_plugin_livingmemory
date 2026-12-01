@@ -93,7 +93,7 @@ class MessageUtils:
         若 AstrBot 已完成图片转述（req.extra_user_content_parts 中含 <image_caption> 标签），
         则按图片出现顺序依次替换，不会重复消费同一条转述。
         """
-        from astrbot.core.message.components import (
+        from astrbot.api.message_components import (
             At,
             AtAll,
             Face,

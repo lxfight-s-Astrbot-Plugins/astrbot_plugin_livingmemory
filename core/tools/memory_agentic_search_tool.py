@@ -11,10 +11,12 @@ from typing import Any
 
 from pydantic.dataclasses import dataclass
 
-from astrbot.core.agent.run_context import ContextWrapper
-from astrbot.core.agent.tool import FunctionTool, ToolExecResult
-from astrbot.core.astr_agent_context import AstrAgentContext
-
+from ..astrbot_compat import (
+    AstrAgentContext,
+    ContextWrapper,
+    FunctionTool,
+    ToolExecResult,
+)
 from ..base.config_manager import ConfigManager
 from ..memory_scope import adapter_access, resolve_memory_scope
 from ..retrieval.recall_trace import trace_request_context

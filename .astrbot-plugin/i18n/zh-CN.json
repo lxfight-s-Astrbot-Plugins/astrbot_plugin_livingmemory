@@ -7,14 +7,16 @@
     "config": {
         "bot_language": {
             "description": "机器人回复语言",
-            "hint": "设置插件命令和状态回复的语言。zh=中文（默认），en=English，ru=Русский，ja=日本語。",
+            "hint": "设置插件命令和状态回复的语言。auto=跟随 AstrBot 会话系统语言（4.30+），zh=中文（默认），en=English，ru=Русский，ja=日本語。",
             "options": {
+                "auto": "跟随系统语言（自动）",
                 "zh": "中文",
                 "en": "English",
                 "ru": "Русский",
                 "ja": "日本語"
             },
             "labels": [
+                "跟随系统语言（自动）",
                 "中文",
                 "English",
                 "Русский",
@@ -693,6 +695,12 @@
                 "description": "信任反向代理头",
                 "hint": "开启后审计日志使用 X-Forwarded-For 作为客户端地址；仅在请求确实经过可信反向代理时开启。"
             }
+        }
+    },
+    "views": {
+        "dashboard": {
+            "title": "记忆面板",
+            "description": "浏览、编辑与整理长期记忆。"
         }
     },
     "pages": {

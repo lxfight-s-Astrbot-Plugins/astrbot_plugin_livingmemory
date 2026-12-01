@@ -7,14 +7,16 @@
     "config": {
         "bot_language": {
             "description": "Bot Response Language",
-            "hint": "Set the language for plugin commands and status replies. zh=Chinese (default), en=English, ru=Russian, ja=Japanese.",
+            "hint": "Set the language for plugin commands and status replies. auto=Follow AstrBot session locale (4.30+), zh=Chinese (default), en=English, ru=Russian, ja=Japanese.",
             "options": {
+                "auto": "Auto (Follow System)",
                 "zh": "Chinese",
                 "en": "English",
                 "ru": "Russian",
                 "ja": "日本語"
             },
             "labels": [
+                "Auto (Follow System)",
                 "Chinese",
                 "English",
                 "Russian",
@@ -693,6 +695,12 @@
                 "description": "Trust proxy headers",
                 "hint": "Use X-Forwarded-For as the audit client address. Enable only behind a trusted reverse proxy."
             }
+        }
+    },
+    "views": {
+        "dashboard": {
+            "title": "Memory Dashboard",
+            "description": "Browse, edit, and curate long-term memories."
         }
     },
     "pages": {

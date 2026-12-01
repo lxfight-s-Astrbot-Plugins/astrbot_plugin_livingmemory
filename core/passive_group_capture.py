@@ -8,6 +8,7 @@ from astrbot.api.event import AstrMessageEvent
 from astrbot.api.event.filter import CustomFilter
 from astrbot.api.platform import MessageType
 
+from .astrbot_compat import get_session_config
 from .memory_scope import is_event_memory_allowed
 
 SESSION_PLUGIN_NAMES = ("LivingMemory", "astrbot_plugin_livingmemory")
@@ -26,8 +27,57 @@ def get_active_plugin() -> Any:
     return _ACTIVE_PLUGIN_REF()
 
 
-async def is_session_enabled(session_id: str) -> bool:
+def _is_session_blacklisted_in_config(
+    cfg: Any, session_id: str, group_id: str = ""
+) -> bool:
+    """Check AstrBot 4.30+ platform_settings.id_blacklist for a disabled session."""
+    if not isinstance(cfg, dict):
+        return False
+    platform_settings = cfg.get("platform_settings")
+    if not isinstance(platform_settings, dict):
+        return False
+    raw_blacklist = platform_settings.get("id_blacklist")
+    if not isinstance(raw_blacklist, list) or not raw_blacklist:
+        return False
+    blacklist = {str(item).strip() for item in raw_blacklist if str(item).strip()}
+    if session_id and session_id in blacklist:
+        return True
+    normalized_group = str(group_id).strip()
+    return bool(normalized_group and normalized_group in blacklist)
+
+
+def _is_plugin_disabled_in_config(cfg: Any) -> bool:
+    """Check AstrBot 4.30+ effective config disabled_plugins and plugin_set."""
+    if not isinstance(cfg, dict):
+        return False
+    disabled_plugins = cfg.get("disabled_plugins")
+    if isinstance(disabled_plugins, list) and any(
+        name in disabled_plugins for name in SESSION_PLUGIN_NAMES
+    ):
+        return True
+    plugin_set = cfg.get("plugin_set")
+    if isinstance(plugin_set, list) and "*" not in plugin_set:
+        if not any(name in plugin_set for name in SESSION_PLUGIN_NAMES):
+            return True
+    return False
+
+
+async def is_session_enabled(
+    session_id: str,
+    *,
+    context: Any = None,
+    cfg: Any = None,
+    group_id: str = "",
+) -> bool:
     """Mirror AstrBot's session-level shutdown check for passive capture."""
+    effective_cfg = (
+        cfg
+        if isinstance(cfg, dict)
+        else (get_session_config(context, session_id) if context is not None else {})
+    )
+    if _is_session_blacklisted_in_config(effective_cfg, session_id, group_id):
+        return False
+
     try:
         session_services = await sp.get_async(
             scope="umo",
@@ -45,8 +95,21 @@ async def is_session_enabled(session_id: str) -> bool:
     return True if session_enabled is None else bool(session_enabled)
 
 
-async def is_plugin_enabled_for_session(session_id: str) -> bool:
+async def is_plugin_enabled_for_session(
+    session_id: str,
+    *,
+    context: Any = None,
+    cfg: Any = None,
+) -> bool:
     """Mirror AstrBot session-level plugin disable checks for passive capture."""
+    effective_cfg = (
+        cfg
+        if isinstance(cfg, dict)
+        else (get_session_config(context, session_id) if context is not None else {})
+    )
+    if _is_plugin_disabled_in_config(effective_cfg):
+        return False
+
     try:
         session_plugin_config = await sp.get_async(
             scope="umo",
@@ -135,6 +198,15 @@ class PassiveGroupCaptureFilter(CustomFilter):
             return False
 
         if not self._passes_global_whitelist(event, cfg):
+            return False
+
+        try:
+            group_id = str(event.get_group_id()).strip()
+        except Exception:
+            group_id = ""
+        if _is_session_blacklisted_in_config(cfg, event.unified_msg_origin, group_id):
+            return False
+        if _is_plugin_disabled_in_config(cfg):
             return False
 
         if not is_event_memory_allowed(plugin.config_manager, event):

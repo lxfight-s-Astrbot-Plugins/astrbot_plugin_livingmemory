@@ -22,6 +22,7 @@ from astrbot.api import logger
 from astrbot.api.platform import MessageType
 
 from ...storage.conversation_store import ConversationStore
+from ..astrbot_compat import get_event_turn_checkpoint, is_synthetic_wakeup_event
 from ..memory_scope import resolve_sender_alias
 from ..models.conversation_models import Message, Session
 from ..utils.history_alignment import compute_revert_cutoff
@@ -147,7 +148,7 @@ class ConversationManager:
         # agent_wakeup 事件承载这类唤醒（platform 为目标会话平台），4.29.4 及
         # 更早的定时任务事件平台为 cron。写入会让反思窗口混入机器人的自主行动
         # 内容，并改变真实对话的总结节奏（#389）。
-        if getattr(event, "event_kind", "") == "agent_wakeup" or platform == "cron":
+        if is_synthetic_wakeup_event(event):
             logger.debug(
                 f"[add_message_from_event] 跳过合成唤醒事件消息: "
                 f"session={session_id}, platform={platform}"
@@ -207,17 +208,12 @@ class ConversationManager:
                 sender_name,
             )
 
-        # 记录 LLM 轮次标识（webchat 事件 extra 携带），用于 WebUI
-        # 编辑/重试后的对话历史对账（见 core/utils/history_alignment.py）
+        # 记录 LLM 轮次标识（webchat 事件 extra 携带：4.30 为 turn_id，旧版为
+        # llm_checkpoint_id），用于 WebUI 编辑/重试后的对话历史对账
+        # （见 core/utils/history_alignment.py）
         metadata: dict[str, Any] = {}
-        checkpoint_id = None
-        get_extra = getattr(event, "get_extra", None)
-        if callable(get_extra):
-            try:
-                checkpoint_id = get_extra("llm_checkpoint_id")
-            except Exception:
-                checkpoint_id = None
-        if isinstance(checkpoint_id, str) and checkpoint_id:
+        checkpoint_id, _ = get_event_turn_checkpoint(event)
+        if checkpoint_id:
             metadata["llm_checkpoint_id"] = checkpoint_id
 
         return await self.add_message(
