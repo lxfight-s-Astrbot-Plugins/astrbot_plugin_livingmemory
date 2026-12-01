@@ -15,6 +15,7 @@ import os
 import shutil
 import sqlite3
 import uuid
+from contextlib import closing
 from pathlib import Path
 
 import aiosqlite
@@ -25,6 +26,7 @@ JOURNAL_MODE_WAL = "WAL"
 JOURNAL_MODE_DELETE = "DELETE"
 
 BUSY_TIMEOUT_MS = 10000
+_LARGE_BACKUP_BYTES = 2 * 1024**3
 
 # 插件管理的 SQLite 库；判定不支持 WAL 时这些库都要转回 rollback journal。
 _PLUGIN_DB_FILES = (
@@ -305,15 +307,24 @@ def ensure_backup_disk_space(
         )
 
 
+def _prefer_page_copy(connection: sqlite3.Connection) -> bool:
+    # Logical page counts include committed WAL pages without counting old WAL frames.
+    pages = connection.execute("PRAGMA page_count").fetchone()[0]
+    page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+    if pages * page_size < _LARGE_BACKUP_BYTES:
+        return False
+    free_pages = connection.execute("PRAGMA freelist_count").fetchone()[0]
+    return free_pages * 20 < pages
+
+
 def backup_sqlite_file(
     src: Path, dest: Path, *, allow_online_backup_fallback: bool = True
 ) -> None:
     """Create a verified standalone SQLite snapshot atomically at *dest*.
 
-    Validates the SQLite header first, verifies available disk space, prefers
-    ``VACUUM INTO`` for compact output, and only falls back to SQLite's online
-    ``Connection.backup()`` (merging WAL consistently) when ``VACUUM INTO``
-    fails for non-corruption/non-disk-full reasons.
+    Use a page copy for databases of at least 2 GiB with less than 5% of pages
+    on the freelist. Otherwise compact with ``VACUUM INTO``. Disabling the
+    online fallback forces compaction, including for large databases.
     """
     src = Path(src)
     dest = Path(dest)
@@ -334,34 +345,41 @@ def backup_sqlite_file(
 
     tmp_dest = dest.with_name(f".{dest.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
     connection: sqlite3.Connection | None = None
-    backup_conn: sqlite3.Connection | None = None
     verify_conn: sqlite3.Connection | None = None
     try:
         connection = sqlite3.connect(str(src), timeout=10.0, isolation_level=None)
         connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
-        try:
-            connection.execute("VACUUM INTO ?", (str(tmp_dest),))
-        except (sqlite3.Error, OSError) as vacuum_exc:
-            if _is_disk_full_error(vacuum_exc):
-                free_mb = shutil.disk_usage(dest.parent).free / 1024 / 1024
-                raise OSError(
-                    errno.ENOSPC,
-                    f"磁盘空间不足，VACUUM INTO 备份 {src.name} 失败"
-                    f"（可用 {free_mb:.2f} MiB）: {vacuum_exc}",
-                ) from vacuum_exc
-            if not allow_online_backup_fallback:
-                raise
-            if tmp_dest.exists():
-                tmp_dest.unlink()
-            ensure_backup_disk_space(
-                dest.parent, estimated_bytes, label=f"SQLite 在线备份 ({src.name})"
-            )
-            logger.warning(
-                f"[SQLiteBackup] VACUUM INTO 失败，尝试 SQLite 在线备份 ({src.name}): {vacuum_exc}"
-            )
-            backup_conn = sqlite3.connect(str(tmp_dest), timeout=10.0)
+        use_online = allow_online_backup_fallback and _prefer_page_copy(connection)
+        if not use_online:
             try:
-                connection.backup(backup_conn)
+                connection.execute("VACUUM INTO ?", (str(tmp_dest),))
+            except (sqlite3.Error, OSError) as vacuum_exc:
+                if _is_disk_full_error(vacuum_exc):
+                    free_mb = shutil.disk_usage(dest.parent).free / 1024 / 1024
+                    raise OSError(
+                        errno.ENOSPC,
+                        f"磁盘空间不足，VACUUM INTO 备份 {src.name} 失败"
+                        f"（可用 {free_mb:.2f} MiB）: {vacuum_exc}",
+                    ) from vacuum_exc
+                if not allow_online_backup_fallback:
+                    raise
+                if tmp_dest.exists():
+                    tmp_dest.unlink()
+                ensure_backup_disk_space(
+                    dest.parent, estimated_bytes, label=f"SQLite 在线备份 ({src.name})"
+                )
+                logger.warning(
+                    f"[SQLiteBackup] VACUUM INTO 失败，尝试 SQLite 在线备份 ({src.name}): {vacuum_exc}"
+                )
+                use_online = True
+        if use_online:
+            try:
+                with closing(
+                    sqlite3.connect(str(tmp_dest), timeout=10.0)
+                ) as backup_conn:
+                    connection.backup(backup_conn)
+                    # Publish a standalone file even when the source uses WAL.
+                    backup_conn.execute("PRAGMA journal_mode = DELETE")
             except (sqlite3.Error, OSError) as online_exc:
                 if _is_disk_full_error(online_exc):
                     free_mb = shutil.disk_usage(dest.parent).free / 1024 / 1024
@@ -371,9 +389,6 @@ def backup_sqlite_file(
                         f"（可用 {free_mb:.2f} MiB）: {online_exc}",
                     ) from online_exc
                 raise
-            finally:
-                backup_conn.close()
-                backup_conn = None
 
         connection.close()
         connection = None
@@ -387,8 +402,6 @@ def backup_sqlite_file(
 
         os.replace(tmp_dest, dest)
     finally:
-        if backup_conn is not None:
-            backup_conn.close()
         if verify_conn is not None:
             verify_conn.close()
         if connection is not None:

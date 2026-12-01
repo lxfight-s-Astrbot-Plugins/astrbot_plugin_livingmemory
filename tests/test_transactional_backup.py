@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import shutil
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -302,3 +303,58 @@ def test_backup_sqlite_file_falls_back_to_online_backup_on_vacuum_error(
         assert rows == [("persisted-via-online-backup",)]
     finally:
         verify.close()
+
+
+@pytest.mark.parametrize(
+    ("size_offset", "deleted_rows", "allow_online", "keeps_free_pages"),
+    [
+        (0, 2, True, True),  # Large, few free pages; most pages are still in the WAL.
+        (1, 2, True, False),  # Just below the size threshold.
+        (0, 60, True, False),  # A large freelist makes compaction worthwhile.
+        (0, 2, False, False),  # Caller explicitly requires VACUUM INTO.
+    ],
+)
+def test_backup_selects_copy_or_compaction_for_a_live_wal(
+    tmp_path, monkeypatch, size_offset, deleted_rows, allow_online, keeps_free_pages
+):
+    src = tmp_path / "source.db"
+    dest = tmp_path / "snapshot.db"
+    writer = sqlite3.connect(src, isolation_level=None)
+    try:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("PRAGMA wal_autocheckpoint=0")
+        writer.execute("CREATE TABLE items (id INTEGER PRIMARY KEY, body BLOB)")
+        writer.execute("BEGIN")
+        writer.executemany(
+            "INSERT INTO items VALUES (?, zeroblob(3000))", [(i,) for i in range(200)]
+        )
+        writer.execute("DELETE FROM items WHERE id < ?", (deleted_rows,))
+        writer.commit()
+        pages = writer.execute("PRAGMA page_count").fetchone()[0]
+        page_size = writer.execute("PRAGMA page_size").fetchone()[0]
+        free = writer.execute("PRAGMA freelist_count").fetchone()[0]
+        assert free > 0 and src.stat().st_size < pages * page_size
+        # Exercise the real selection logic without creating GiB-sized test files.
+        monkeypatch.setattr(
+            sqlite_conn_mod,
+            "_LARGE_BACKUP_BYTES",
+            pages * page_size + size_offset,
+            raising=False,
+        )
+        writer.execute("BEGIN")
+        writer.execute("INSERT INTO items VALUES (1000, 'uncommitted')")
+        backup_sqlite_file(src, dest, allow_online_backup_fallback=allow_online)
+    finally:
+        writer.close()
+
+    with closing(
+        sqlite3.connect(dest.as_uri() + "?mode=ro&immutable=1", uri=True)
+    ) as snapshot:
+        assert snapshot.execute("PRAGMA quick_check").fetchone() == ("ok",)
+        assert snapshot.execute("SELECT COUNT(*), MAX(id) FROM items").fetchone() == (
+            200 - deleted_rows,
+            199,
+        )
+        assert snapshot.execute("PRAGMA freelist_count").fetchone()[0] == (
+            free if keeps_free_pages else 0
+        )
