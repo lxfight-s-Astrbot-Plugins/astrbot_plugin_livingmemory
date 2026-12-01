@@ -7,10 +7,13 @@ from typing import Any
 from pydantic.dataclasses import dataclass
 
 from astrbot.api import logger
-from astrbot.core.agent.run_context import ContextWrapper
-from astrbot.core.agent.tool import FunctionTool, ToolExecResult
-from astrbot.core.astr_agent_context import AstrAgentContext
 
+from ..astrbot_compat import (
+    AstrAgentContext,
+    ContextWrapper,
+    FunctionTool,
+    ToolExecResult,
+)
 from ..managers.profile_manager import (
     PROFILE_OPERATIONS,
     PROFILE_SECTIONS,

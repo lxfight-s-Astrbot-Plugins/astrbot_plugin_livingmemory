@@ -18,6 +18,8 @@
   let css = "";
   let image = "";
   let hostDark;
+  let hostAccent;
+  let hostOnAccent;
   let dialog;
   let cssElement;
   let panelStyles;
@@ -59,6 +61,21 @@
     } catch (error) {
       return null;
     }
+  }
+
+  function normalizeHexColor(value) {
+    if (typeof value !== "string") return undefined;
+    const trimmed = value.trim();
+    if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
+    if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
+      return (
+        "#" +
+        trimmed[1] + trimmed[1] +
+        trimmed[2] + trimmed[2] +
+        trimmed[3] + trimmed[3]
+      ).toLowerCase();
+    }
+    return undefined;
   }
 
   function onAccent(hex) {
@@ -119,8 +136,12 @@
     setAttr("wallpaper", custom.wallpaper);
     setAttr("font", custom.font);
     root.style.colorScheme = theme;
-    setVar("--accent", custom.accent);
-    setVar("--on-accent", custom.accent && onAccent(custom.accent));
+    const effectiveAccent = custom.accent || hostAccent;
+    const effectiveOnAccent = custom.accent
+      ? onAccent(custom.accent)
+      : hostOnAccent || (hostAccent && onAccent(hostAccent));
+    setVar("--accent", effectiveAccent);
+    setVar("--on-accent", effectiveOnAccent);
     setVar("--glass-strength", custom.glass);
     setVar("--radius-scale", RADIUS[custom.radius]);
     setVar("--density", DENSITY[custom.density]);
@@ -217,10 +238,22 @@
 
   window.LMAppearance = {
     setContext(context) {
-      if (context && typeof context.isDark === "boolean") {
+      if (!context || typeof context !== "object") return;
+      let changed = false;
+      if (typeof context.isDark === "boolean") {
         hostDark = context.isDark;
-        apply();
+        changed = true;
       }
+      if (context.themeColors && typeof context.themeColors === "object") {
+        const nextAccent = normalizeHexColor(context.themeColors.primary);
+        const nextOnAccent = normalizeHexColor(context.themeColors["on-primary"]);
+        if (nextAccent !== hostAccent || nextOnAccent !== hostOnAccent) {
+          hostAccent = nextAccent;
+          hostOnAccent = nextOnAccent;
+          changed = true;
+        }
+      }
+      if (changed) apply();
     },
     init() {
       dialog = document.getElementById("appearance-dialog");

@@ -12,8 +12,8 @@ from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.platform import MessageType
 from astrbot.api.provider import ProviderRequest
-from astrbot.core.agent.message import TextPart
 
+from ..astrbot_compat import TextPart, get_event_turn_checkpoint
 from ..memory_scope import (
     is_event_memory_allowed,
     is_suspicious_session_id,
@@ -166,12 +166,22 @@ class MemoryRecall:
                         )
                     if not message_to_store:
                         message_to_store = actual_query.strip()
-                    await self.conversation_manager.add_message_from_event(
-                        event=event,
-                        role="user",
-                        content=message_to_store,
-                    )
-                    await self.message_utils.enforce_message_limit(session_id)
+                    if not await self._should_skip_duplicate_user_turn(
+                        event, session_id, message_to_store
+                    ):
+                        stored_msg = (
+                            await self.conversation_manager.add_message_from_event(
+                                event=event,
+                                role="user",
+                                content=message_to_store,
+                            )
+                        )
+                        if stored_msg is not None:
+                            try:
+                                event._lm_stored_user_content = message_to_store
+                            except Exception:
+                                pass
+                        await self.message_utils.enforce_message_limit(session_id)
 
                 # Beta 自主回忆规则：独立于自动召回是否命中；即使 top_k=0
                 # 也可为当前请求可用的主动工具提供规则说明。
@@ -555,43 +565,167 @@ class MemoryRecall:
         except Exception as e:
             logger.warning(f"[{session_id}] 注入自主回忆规则失败: {e}")
 
+    async def _should_skip_duplicate_user_turn(
+        self, event: AstrMessageEvent, session_id: str, message_to_store: str
+    ) -> bool:
+        """避免 AstrBot 4.30 Steering 重试同一轮请求时重复写入相同的用户消息。"""
+        if getattr(event, "_lm_stored_user_content", None) == message_to_store:
+            logger.debug(
+                f"[{session_id}] 检测到同一事件重复召回（Steering/重试），跳过重复入库"
+            )
+            return True
+
+        checkpoint_id, _ = get_event_turn_checkpoint(event)
+        if not checkpoint_id:
+            return False
+        try:
+            last_message = await self.conversation_manager.get_last_message(session_id)
+        except Exception:
+            return False
+        if last_message is None or last_message.role != "user":
+            return False
+        last_metadata = last_message.metadata or {}
+        last_checkpoint = last_metadata.get("llm_checkpoint_id") or last_metadata.get(
+            "turn_id"
+        )
+        if (
+            last_checkpoint == checkpoint_id
+            and (last_message.content or "").strip() == message_to_store.strip()
+        ):
+            logger.debug(
+                f"[{session_id}] 检测到同轮次重复用户消息（turn={checkpoint_id}），跳过重复入库"
+            )
+            return True
+        return False
+
+    async def _extract_active_turn_ids(
+        self, event: AstrMessageEvent, current_turn_id: str
+    ) -> list[str] | None:
+        """读取 AstrBot 4.30 WebChat 活跃历史中截至当前 turn（含当前）的有序 turn_id 列表。
+
+        将 ``current_turn_id`` 一并纳入活跃序列，既可准确清理被回滚的旧尾部，又能确保
+        Steering 同一轮次重入 ``on_llm_request`` 时不会误删当前轮已入库的用户消息。
+        仅当活跃历史里明确存在 ``current_turn_id`` 时才返回结果；未命中（如分页截断、
+        历史桶不匹配或测试桩未提供管理器）时返回 ``None`` 保守跳过对账。
+        """
+        history_mgr = getattr(self.context, "message_history_manager", None)
+        getter = getattr(history_mgr, "get", None)
+        if not callable(getter):
+            return None
+
+        session_key = ""
+        get_session_id = getattr(event, "get_session_id", None)
+        if callable(get_session_id):
+            try:
+                session_key = str(get_session_id() or "").strip()
+            except Exception:
+                session_key = ""
+        if not session_key:
+            umo = str(getattr(event, "unified_msg_origin", "") or "")
+            parts = umo.split(":", 2)
+            session_key = parts[2].strip() if len(parts) == 3 else ""
+        if not session_key:
+            return None
+
+        platform_id = ""
+        get_platform_id = getattr(event, "get_platform_id", None)
+        if callable(get_platform_id):
+            try:
+                platform_id = str(get_platform_id() or "").strip()
+            except Exception:
+                platform_id = ""
+        platform_name = ""
+        get_platform_name = getattr(event, "get_platform_name", None)
+        if callable(get_platform_name):
+            try:
+                platform_name = str(get_platform_name() or "").strip()
+            except Exception:
+                platform_name = ""
+
+        buckets: list[str] = [platform_id or "webchat"]
+        if (platform_name == "webchat" or buckets[0] == "webchat") and (
+            "webchat_thread" not in buckets
+        ):
+            buckets.append("webchat_thread")
+
+        for bucket in buckets:
+            try:
+                rows = await getter(bucket, session_key, page=1, page_size=200)
+            except Exception as exc:
+                logger.debug(
+                    f"读取 AstrBot 活跃历史失败 (bucket={bucket}, session={session_key}): {exc}"
+                )
+                continue
+            if not isinstance(rows, list) or not rows:
+                continue
+
+            current_index = None
+            for idx, row in enumerate(rows):
+                row_turn_id = getattr(row, "turn_id", None)
+                if row_turn_id is None and isinstance(row, dict):
+                    row_turn_id = row.get("turn_id")
+                if row_turn_id == current_turn_id:
+                    current_index = idx
+                    break
+            if current_index is None:
+                continue
+
+            active_turn_ids: list[str] = []
+            seen: set[str] = set()
+            for row in rows[: current_index + 1]:
+                row_turn_id = getattr(row, "turn_id", None)
+                if row_turn_id is None and isinstance(row, dict):
+                    row_turn_id = row.get("turn_id")
+                if (
+                    isinstance(row_turn_id, str)
+                    and row_turn_id
+                    and row_turn_id not in seen
+                ):
+                    seen.add(row_turn_id)
+                    active_turn_ids.append(row_turn_id)
+            return active_turn_ids
+
+        return None
+
     async def _reconcile_with_llm_context(
         self, event: AstrMessageEvent, session_id: str, req: ProviderRequest
     ) -> None:
-        """以 LLM 请求上下文为锚点，对账插件会话库的尾部轮次。
+        """以 LLM 请求上下文或 4.30 活跃历史为锚点，对账插件会话库的尾部轮次。
 
         WebUI 的「编辑上一条消息并重新请求」「换模型重试上一条对话」只作用于
-        AstrBot 侧会话历史，插件无感知；此处从 req.contexts 提取 ``_checkpoint``
-        段并清理会话库中已被撤销的轮次（见 core/utils/history_alignment.py）。
-
-        前置门槛：仅当事件携带 webchat 的 ``llm_checkpoint_id`` extra 时才执行
-        （非 webchat 平台与旧版 AstrBot 无此标记，库内也不会有 checkpoint 行，
-        直接跳过，避免每个私聊请求都读取全量会话库）。任何异常都不影响召回
-        主流程。
+        AstrBot 侧会话历史，插件无感知；
+        - AstrBot <4.30：事件携带 ``llm_checkpoint_id``，从 ``req.contexts`` 提取
+          ``_checkpoint`` 段；
+        - AstrBot 4.30+：事件携带 ``turn_id``，从 ``message_history_manager`` 活跃
+          历史提取截至当前轮次的 ``turn_id`` 序列。
+        任何异常都不影响召回主流程。
         """
-        checkpoint_id = None
-        get_extra = getattr(event, "get_extra", None)
-        if callable(get_extra):
-            try:
-                checkpoint_id = get_extra("llm_checkpoint_id")
-            except Exception:
-                checkpoint_id = None
-        if not (isinstance(checkpoint_id, str) and checkpoint_id):
+        checkpoint_id, checkpoint_source = get_event_turn_checkpoint(event)
+        if not checkpoint_id:
+            return
+        if getattr(event, "_lm_reconciled_turn_id", None) == checkpoint_id:
             return
 
-        contexts = getattr(req, "contexts", None)
-        if not isinstance(contexts, list):
-            return
-        ctx_checkpoints: list[str] = []
-        for message in contexts:
-            if not isinstance(message, dict):
-                continue
-            if message.get("role") != "_checkpoint":
-                continue
-            content = message.get("content")
-            checkpoint_id = content.get("id") if isinstance(content, dict) else None
-            if isinstance(checkpoint_id, str) and checkpoint_id:
-                ctx_checkpoints.append(checkpoint_id)
+        ctx_checkpoints: list[str] | None = None
+        if checkpoint_source == "turn_id":
+            ctx_checkpoints = await self._extract_active_turn_ids(event, checkpoint_id)
+            if ctx_checkpoints is None:
+                return
+        else:
+            contexts = getattr(req, "contexts", None)
+            if not isinstance(contexts, list):
+                return
+            ctx_checkpoints = []
+            for message in contexts:
+                if not isinstance(message, dict):
+                    continue
+                if message.get("role") != "_checkpoint":
+                    continue
+                content = message.get("content")
+                cp_id = content.get("id") if isinstance(content, dict) else None
+                if isinstance(cp_id, str) and cp_id:
+                    ctx_checkpoints.append(cp_id)
+
         try:
             deleted = await self.conversation_manager.reconcile_session_tail(
                 session_id, ctx_checkpoints
@@ -599,6 +733,10 @@ class MemoryRecall:
         except Exception as exc:
             logger.warning(f"[{session_id}] 对话历史对账调用失败（已跳过）: {exc}")
             return
+        try:
+            event._lm_reconciled_turn_id = checkpoint_id
+        except Exception:
+            pass
         if deleted > 0:
             # 已确认发生回滚：取消进行中的总结任务，避免它继续用旧范围调用 LLM
             # 并写入过期内容（修订号校验是最终防线，取消负责尽早止损）
