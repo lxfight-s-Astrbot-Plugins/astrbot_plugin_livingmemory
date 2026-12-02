@@ -45,7 +45,7 @@ flowchart LR
 
 ## 2.15.2 已发布
 
-2.15.2 全面适配 AstrBot 4.30 统一会话配置覆盖、有效配置人格解析、WebChat `turn_id` 回滚对账、Steering 去重、公共 `astrbot.api.*` 导出、`bot_language: auto` 会话语言跟随与 Dashboard 宿主 `themeColors` 主题色同步，并保持 `>=4.24.2,<5` 向下兼容。下载与升级步骤见[版本与升级](/releases)。
+2.15.2 全面适配 AstrBot 4.30 统一会话配置覆盖、有效 `agent` 配置人格解析、WebChat `turn_id` 回滚对账、Steering 去重、公共 `astrbot.api.*` 导出、`bot_language: auto` 会话语言跟随与 Dashboard 宿主 `themeColors` 主题色同步，并保持 `>=4.24.2,<5` 向下兼容。下载与升级步骤见[版本与升级](/releases)。
 
 ## 这份文档适合谁？
 
