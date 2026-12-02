@@ -1,5 +1,21 @@
 # Releases and Upgrades
 
+## 2.15.2 · December 2, 2026
+
+2.15.2 is an AstrBot 4.30 compatibility and experience upgrade covering unified session config overrides, effective `agent` persona resolution, WebChat `turn_id` rewind reconciliation, Steering deduplication, public `astrbot.api.*` imports, `bot_language: auto` session locale following, and host `themeColors` accent synchronization, while retaining backward compatibility with AstrBot `>=4.24.2,<5`. [Download 2.15.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.2)
+
+### What changed
+
+- Update passive group capture (`is_session_enabled()`, `is_plugin_enabled_for_session()`, `PassiveGroupCaptureFilter`) to honor AstrBot 4.30 `platform_settings.id_blacklist`, `disabled_plugins`, and `plugin_set` overrides while preserving `<4.30` fallbacks. ([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- Resolve session personas from AstrBot 4.30 effective `agent` configuration so stale `conversation.persona_id` values no longer shadow session overrides. ([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- Adapt WebChat edit/retry reconciliation to AstrBot 4.30 `turn_id` + active `message_history_manager` records (including `webchat` and `webchat_thread` buckets), add Steering re-entry deduplication, and short-circuit `agent_wakeup` / `cron` events before reflection. ([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- Prefer `context.conversations` in `/lmem cleanup` with graceful `ConversationConflictError` handling, and consolidate plugin tool/event imports onto public `astrbot.api.*` wrappers in `core/astrbot_compat.py`. ([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- Add `category: ai_context` to `metadata.yaml`, add `views.dashboard` i18n keys, introduce `bot_language: auto` backed by `context.get_locale()`, and sync Dashboard default accents with host `themeColors`. ([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+
+### Install and upgrade
+
+Update to 2.15.2 and reload LivingMemory. No database migration is required; compatible with AstrBot `4.24.2` through `4.30+`.
+
 ## 2.15.1 · November 29, 2026
 
 2.15.1 is a stability and reliability patch release fixing SQLite connection leaks on failed setup, silent failures of semantic consolidation on `faiss.IndexIDMap`, memory injection timestamp/importance handling, write-order-dependent graph retrieval, WebUI config hot-reload and filtered settings resets, legacy unknown `atom_type` fallback, and Beta evidence-read channel scope alignment. [Download 2.15.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.1)

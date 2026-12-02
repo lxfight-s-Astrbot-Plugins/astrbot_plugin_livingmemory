@@ -7,6 +7,31 @@
 
 ## [Unreleased]
 
+## [2.15.2] - 2026-12-02
+
+2.15.2 为 AstrBot 4.30 兼容与体验升级版本，全面适配 AstrBot 4.30 统一会话配置覆盖、有效配置人格解析、事件溯源 `turn_id` 历史回滚对账、Steering 去重、公共 `astrbot.api.*` 导出、会话系统语言自动跟随与前端宿主主题色同步，同时完整保持 `astrbot_version: ">=4.24.2,<5"` 向下兼容。[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)
+
+### AstrBot 4.30 适配与修复
+
+- **被动群聊捕获适配 4.30 统一会话配置覆盖**（[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)）：`is_session_enabled()`、`is_plugin_enabled_for_session()` 与 `PassiveGroupCaptureFilter` 优先校验 4.30 有效配置中的 `platform_settings.id_blacklist`、`disabled_plugins` 与 `plugin_set`，同时保留 `<4.30` 的 `session_service_config` / `session_plugin_config` 兼容回退。
+- **人格解析适配 4.30 有效会话配置**（[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)）：`get_persona_id()` 在 AstrBot 4.30（存在 `cfg["agent"]`）下直接从有效会话配置解析人格，避免被旧对话表中过时的 `conversation.persona_id` 遮蔽；`<4.30` 保留原有三级优先级。
+- **WebChat 编辑/重试回滚对账适配 4.30 `turn_id`**（[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)）：同时兼容 `<4.30`（`llm_checkpoint_id` + `req.contexts` `_checkpoint`）与 `4.30+`（`turn_id` + `message_history_manager.get()` 活跃历史，支持 `webchat` 主桶与 `webchat_thread` 侧栏线程桶），并增加活跃命中校验以防止误删。
+- **唤醒事件短路、Steering 去重与 `/lmem cleanup` 冲突兜底**（[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)）：`_reflection_precheck()` 直接跳过 `agent_wakeup` / `cron` 合成事件；`handle_memory_recall()` 对 Steering 同轮重入做用户消息去重与防重复对账；`/lmem cleanup` 优先使用 `context.conversations` 并妥善捕获 4.30 并发写入时的 `ConversationConflictError`。
+
+### 新增与优化
+
+- **公共 API 收口与市场元数据**（[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)）：在 `core/astrbot_compat.py` 统一封装 `astrbot.api` / `astrbot.api.agents` / `astrbot.api.message_components` 公共导入（保留旧版回退）；`metadata.yaml` 新增 `category: ai_context`；4 语种 `.astrbot-plugin/i18n/*.json` 增补 `views.dashboard`（兼容保留 `pages.dashboard`）。
+- **机器人回复语言自动跟随会话系统语言**（[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)）：`bot_language` 新增 `auto` 选项（默认仍为 `zh`），通过任务局部 `language_scope` 调用 4.30 的 `await context.get_locale(umo)` 动态切换回复语言。
+- **Dashboard 跟随 4.30 宿主主题强调色**（[#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507)）：`pages/dashboard/appearance.js` 消费 Bridge `context.themeColors`（`primary` / `on-primary`）作为默认强调色，并始终尊重用户显式自定义颜色。
+
+### 验证
+
+- 本地与 GitHub Actions CI 全绿：后端 1,625 项测试（含 10 项 AstrBot 4.30 专项回归测试）、Ruff 检查与格式化、前端 215 项测试、Dashboard 首屏体积门禁（80,685 B / 81,920 B）与 VitePress 文档构建全部通过。
+
+### 行为变化与升级注意
+
+1. 更新到 2.15.2 后重载 LivingMemory 即可生效，无需数据库迁移；兼容 AstrBot `4.24.2` 至 `4.30+`。
+
 ## [2.15.1] - 2026-11-29
 
 2.15.1 为稳定性与可靠性补丁版本，集中修复 SQLite 连接泄漏、语义聚类整合在 `faiss.IndexIDMap` 上静默失效、记忆注入时间戳与脏 `importance` 异常、图谱检索写入顺序依赖、WebUI 配置热重载失败与筛选重置丢包、旧版未知 `atom_type` 清空 atoms 检索路由以及 Beta 证据深读频道作用域未对齐等问题，并完成残留白盒测试的黑盒化清理。[#493](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/493) [#495](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/495) [#497](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/497) [#501](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/501) [#504](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/504)

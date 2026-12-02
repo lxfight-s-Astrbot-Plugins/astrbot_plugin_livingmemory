@@ -1,5 +1,21 @@
 # 版本与升级
 
+## 2.15.2 · 2026-12-02
+
+2.15.2 为 AstrBot 4.30 兼容与体验升级版本，全面适配 AstrBot 4.30 统一会话配置覆盖、有效配置人格解析、WebChat `turn_id` 历史回滚对账、Steering 去重、公共 `astrbot.api.*` 导出、`bot_language: auto` 会话语言跟随与前端宿主 `themeColors` 主题色同步，并保持 `>=4.24.2,<5` 向下兼容。 [下载 2.15.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.2)
+
+### 本次更新
+
+- 被动群聊捕获适配 AstrBot 4.30 有效配置的 `platform_settings.id_blacklist`、`disabled_plugins` 与 `plugin_set`，同时保留 `<4.30` 兼容回退。([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- 人格解析适配 4.30 有效会话配置（`cfg["agent"]`），避免被旧对话表过时的 `conversation.persona_id` 遮蔽。([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- WebChat 编辑/重试回滚对账适配 4.30 的 `turn_id` 与 `message_history_manager` 活跃历史（支持 `webchat` 与 `webchat_thread` 桶），并新增 Steering 同轮重入去重与 `agent_wakeup` 反思短路。([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- `/lmem cleanup` 优先使用 `context.conversations` 并兜底捕获 `ConversationConflictError`；工具与事件模块统一迁移至公共 `astrbot.api.*` 导入兼容层。([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+- `metadata.yaml` 新增 `category: ai_context`，i18n 补充 `views.dashboard`；`bot_language` 新增 `auto` 选项跟随 4.30 会话系统语言；Dashboard 外观系统接入宿主 `themeColors`。([#507](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/507))
+
+### 安装与升级
+
+更新到 2.15.2 后重载 LivingMemory 即可生效，无需数据库迁移；同时兼容 AstrBot `4.24.2` 至 `4.30+`。
+
 ## 2.15.1 · 2026-11-29
 
 2.15.1 为稳定性与可靠性补丁版本，修复 SQLite 连接泄漏、语义聚类整合在 `faiss.IndexIDMap` 上静默失效、记忆注入时间戳与脏 `importance` 异常、图谱检索写入顺序依赖、WebUI 配置热重载失败与筛选重置丢包、旧版未知 `atom_type` 清空 atoms 路由以及 Beta 证据读取频道作用域未对齐等问题。 [下载 2.15.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.1)
