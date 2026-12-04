@@ -575,6 +575,7 @@ class MemoryEngineRecallMixin:
         self,
         *,
         session_id: str | None = None,
+        persona_id: str | None = None,
         keyword: str = "",
         status: str = "all",
         memory_type: str | None = None,
@@ -620,6 +621,19 @@ class MemoryEngineRecallMixin:
         if session_id:
             where_clauses.append("json_extract(metadata, '$.session_id') = ?")
             params.append(session_id)
+
+        if persona_id and persona_id.lower() != "all":
+            if persona_id == "default":
+                where_clauses.append(
+                    "("
+                    "json_extract(metadata, '$.persona_id') = 'default' "
+                    "OR json_extract(metadata, '$.persona_id') IS NULL "
+                    "OR json_extract(metadata, '$.persona_id') = ''"
+                    ")"
+                )
+            else:
+                where_clauses.append("json_extract(metadata, '$.persona_id') = ?")
+                params.append(persona_id)
 
         if status and status != "all":
             where_clauses.append(
@@ -734,6 +748,29 @@ class MemoryEngineRecallMixin:
             "has_more": (offset + page_size) < total,
             "sort": sort_key,
         }
+
+    async def list_available_personas(self) -> list[str]:
+        """列出当前适配器可见范围内非删除记忆所包含的去重 persona_id 列表。"""
+        if self.db_connection is None:
+            raise RuntimeError("数据库连接未初始化")
+
+        ownership, ownership_params = adapter_sql("metadata")
+        cursor = await self.db_connection.execute(
+            f"""
+            SELECT DISTINCT json_extract(metadata, '$.persona_id') AS persona_id
+            FROM documents
+            WHERE {ownership}
+              AND COALESCE(json_extract(metadata, '$.status'), 'active') != 'deleted'
+            """,
+            ownership_params,
+        )
+        rows = await cursor.fetchall()
+        personas: set[str] = set()
+        for row in rows:
+            raw = row[0]
+            cleaned = str(raw).strip() if raw is not None else ""
+            personas.add(cleaned or "default")
+        return sorted(personas)
 
     async def find_similar_pairs(
         self, memory_ids: list[int], threshold: float
