@@ -34,6 +34,39 @@ from ..utils.number_utils import clamp_float
 from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
 
 
+def _clone_json_value(value: Any) -> Any:
+    """Fast recursive clone for JSON-like metadata values without copy.deepcopy overhead."""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {k: _clone_json_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clone_json_value(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_clone_json_value(item) for item in value)
+    if isinstance(value, set):
+        return {_clone_json_value(item) for item in value}
+    return copy.deepcopy(value)
+
+
+def _clone_hybrid_results(results: list[HybridResult]) -> list[HybridResult]:
+    """Clone HybridResult lists for search cache isolation at lower cost than deepcopy."""
+    cloned: list[HybridResult] = []
+    for item in results:
+        cloned.append(
+            replace(
+                item,
+                metadata=_clone_json_value(item.metadata)
+                if isinstance(item.metadata, dict)
+                else item.metadata,
+                score_breakdown=dict(item.score_breakdown)
+                if isinstance(item.score_breakdown, dict)
+                else item.score_breakdown,
+            )
+        )
+    return cloned
+
+
 class MemoryEngineRecallMixin:
     """MemoryEngine 的 MemoryEngineRecallMixin 分组。
 
@@ -1244,7 +1277,7 @@ class MemoryEngineRecallMixin:
             return None
 
         self._search_cache.move_to_end(cache_key)
-        return copy.deepcopy(results)
+        return _clone_hybrid_results(results)
 
     def _set_cached_search_results(
         self,
@@ -1258,7 +1291,7 @@ class MemoryEngineRecallMixin:
         ):
             return
 
-        self._search_cache[cache_key] = (time.time(), copy.deepcopy(results))
+        self._search_cache[cache_key] = (time.time(), _clone_hybrid_results(results))
         self._search_cache.move_to_end(cache_key)
         while len(self._search_cache) > self._search_cache_max_size:
             self._search_cache.popitem(last=False)

@@ -10,12 +10,11 @@ from typing import Any
 
 from astrbot.api import logger
 from astrbot.api.star import Context
-from astrbot.core.provider.provider import EmbeddingProvider, Provider
 
 from ..storage.conversation_store import ConversationStore
 from ..storage.db_migration import DBMigration
 from ..storage.sqlite_connection import resolve_journal_mode
-from .astrbot_compat import get_using_provider
+from .astrbot_compat import EmbeddingProvider, Provider, get_using_provider
 from .base.config_manager import ConfigManager
 from .base.exceptions import InitializationError, ProviderNotReadyError
 from .faiss_async_persist import install_async_persist

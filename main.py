@@ -88,17 +88,9 @@ def _detect_astrbot_version() -> str | None:
         except Exception as exc:
             logger.debug(f"读取 AstrBot 分发版本失败 ({distribution_name}): {exc}")
 
-    for module_name in ("astrbot.core.config.default", "astrbot.core.config"):
-        try:
-            module = __import__(module_name, fromlist=["VERSION"])
-            version_value = getattr(module, "VERSION", None)
-        except Exception as exc:
-            logger.debug(f"读取 AstrBot 模块版本失败 ({module_name}): {exc}")
-            continue
-        if version_value:
-            return str(version_value)
+    from .core.astrbot_compat import get_astrbot_module_version
 
-    return None
+    return get_astrbot_module_version()
 
 
 _CURRENT_ASTRBOT_VERSION = _detect_astrbot_version()

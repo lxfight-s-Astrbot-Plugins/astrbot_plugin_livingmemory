@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import inspect
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from astrbot.core.db.vec_db.faiss_impl.vec_db import FaissVecDB as FaissVecDB
 
 # Public API imports introduced in AstrBot 4.30, with fallback to internal paths
 # for AstrBot 4.24.2 - 4.29.x compatibility.
@@ -18,6 +21,36 @@ except ImportError:  # pragma: no cover - AstrBot < 4.30
     from astrbot.core.agent.message import TextPart
     from astrbot.core.agent.run_context import ContextWrapper
     from astrbot.core.astr_agent_context import AstrAgentContext
+
+
+try:
+    from astrbot.api.provider import EmbeddingProvider, Provider
+except ImportError:  # pragma: no cover - AstrBot < 4.30
+    from astrbot.core.provider.provider import EmbeddingProvider, Provider
+
+
+def load_faiss_vec_db() -> Any:
+    """Lazily load AstrBot's internal FaissVecDB implementation.
+
+    Kept lazy so importing this module does not trigger ``faiss`` C++ extension
+    loading before the Windows ASCII path bridge is installed.
+    """
+    from astrbot.core.db.vec_db.faiss_impl.vec_db import FaissVecDB
+
+    return FaissVecDB
+
+
+def get_astrbot_module_version() -> str | None:
+    """Read AstrBot's VERSION constant from host config modules when package metadata is absent."""
+    for module_name in ("astrbot.core.config.default", "astrbot.core.config"):
+        try:
+            module = __import__(module_name, fromlist=["VERSION"])
+            version_value = getattr(module, "VERSION", None)
+        except Exception:
+            continue
+        if version_value:
+            return str(version_value)
+    return None
 
 
 async def get_using_provider(context: Any, umo: str | None = None):
@@ -178,14 +211,18 @@ async def resolve_session_locale(context: Any, umo: str | None = None) -> str | 
 __all__ = [
     "AstrAgentContext",
     "ContextWrapper",
+    "EmbeddingProvider",
     "FunctionTool",
+    "Provider",
     "TextPart",
     "ToolExecResult",
+    "get_astrbot_module_version",
     "get_conversations_manager",
     "get_event_turn_checkpoint",
     "get_session_config",
     "get_using_provider",
     "is_synthetic_wakeup_event",
+    "load_faiss_vec_db",
     "resolve_session_locale",
     "resolve_session_persona_id",
 ]

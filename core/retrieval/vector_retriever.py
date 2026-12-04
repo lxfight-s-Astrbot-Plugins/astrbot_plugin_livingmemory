@@ -14,7 +14,7 @@ from ..memory_scope import normalize_memory_scopes
 from .vector_search import retrieve_vectors
 
 if TYPE_CHECKING:
-    from astrbot.core.db.vec_db.faiss_impl.vec_db import FaissVecDB
+    from ..astrbot_compat import FaissVecDB
 
 _TRUNCATED_CONTENT_MARKER = "\n...[中间内容已截断]...\n"
 
