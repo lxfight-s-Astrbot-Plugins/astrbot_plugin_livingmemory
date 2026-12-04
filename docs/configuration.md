@@ -126,6 +126,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | `filtering_settings.use_session_filtering` | `true` | 仅在 `legacy` 模式下控制会话过滤 |
 | `filtering_settings.isolated_sessions` | 空 | 始终强制隔离的完整会话 ID，每行一个 |
 | `filtering_settings.user_scope_ignore_platform` | `false` | 仅在 `user` 模式下生效：开启后同一身份在不同适配器之间共享记忆，作用域不含平台段；检索会并联旧格式作用域，历史记忆无需迁移 |
+| `filtering_settings.scope_platform_aliases` | 空 | 仅在 `user` 模式且 `user_scope_ignore_platform=false` 时生效：`源平台=目标平台` 每行一条（如 `cron=aiocqhttp`），只替换命中的平台段；未列出的平台原样保留，身份段仍由 `access_control.identity_aliases` 决定 |
 | `filtering_settings.group_blacklist` | 空 | 群聊记忆黑名单，在设置页从已记录的群聊中勾选；命中的群聊不写入、不总结、不召回记忆 |
 | `access_control.whitelist_enabled` | `false` | 仅允许名单内身份使用长期记忆 |
 | `access_control.allowed_ids` | 空 | 用户 ID、`平台:用户 ID`、群组 ID 或完整会话 ID |
@@ -134,6 +135,14 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 `user` 模式让同一平台用户在不同群聊和私聊共享记忆；`global` 模式让所有非例外会话共享。`isolated_sessions` 的优先级最高；在 `legacy` 模式关闭会话过滤并配置例外后，非例外会话也会进入专用全局作用域，避免读取例外会话。开启白名单但名单为空会拒绝所有自动捕获、总结、召回和 Agent 记忆工具。
 
 身份别名按 `平台:用户 ID`、用户 ID、当前用户名的顺序匹配，并在对话总结前替换显示名称。作用域配置只影响升级后新写入的记忆，现有记忆不会自动迁移或重新生成向量。
+
+`user_scope_ignore_platform` 优先于 `scope_platform_aliases`：开启后作用域不含平台段，平台别名不参与拼接；仅在 `user` 模式下、且未开启跨适配器共享时替换平台段。
+
+- 别名只替换平台段。cron 目标为群聊时，事件身份段是群 ID（不是群成员用户 ID），生成 `livingmemory:user:<目标平台>:<群ID>`，不会与群成员的个人作用域重合。
+- 身份段仍由 `resolve_event_identity` 决定，并按事件原平台解析。身份别名请使用裸用户 ID、用户名或 `cron:<用户ID>` 形式；写成 `aiocqhttp:<用户ID>=<名字>` 时 cron 事件不会命中，cron 与私聊作用域仍会不一致。
+- 接入控制（白名单/黑名单）仍按事件原平台判定，不随别名改写。
+- 重复的源平台以后一条为准；映射只做一跳，不递归（`cron=aiocqhttp` + `aiocqhttp=telegram` 不会让 cron 落到 telegram）。
+- 启用后只影响新写入；此前写在源平台作用域（如 `livingmemory:user:cron:<身份>`）的旧记忆不会进入并联召回。需要继续召回时，先运行 `/lmem migrate-scope user` 预览，再运行 `/lmem migrate-scope user apply all` 执行（或把旧作用域作为 source）。
 
 ## 频道公共记忆
 

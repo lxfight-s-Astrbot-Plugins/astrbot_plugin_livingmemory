@@ -128,6 +128,7 @@ Memories may carry optional `visibility` (`public` / `private`) and `disclosed` 
 | `filtering_settings.use_session_filtering` | `true` | Controls session filtering only in `legacy` mode |
 | `filtering_settings.isolated_sessions` | Empty | Full session IDs that must always remain isolated, one per line |
 | `filtering_settings.user_scope_ignore_platform` | `false` | Only in `user` mode: one identity shares memory across adapters, with no platform segment in the scope; recall also matches legacy scopes, so existing memories need no migration |
+| `filtering_settings.scope_platform_aliases` | Empty | Only in `user` mode with `user_scope_ignore_platform=false`: one `source platform=target platform` mapping per line (e.g. `cron=aiocqhttp`); only matched platform segments are replaced, unlisted platforms stay as-is, and the identity segment is still resolved by `access_control.identity_aliases` |
 | `filtering_settings.group_blacklist` | Empty | Group memory blacklist, picked from recorded groups in the settings page; blocked groups skip capture, reflection and recall |
 | `access_control.whitelist_enabled` | `false` | Allow only listed identities to use long-term memory |
 | `access_control.allowed_ids` | Empty | User ID, `platform:user ID`, group ID, or full session ID |
@@ -136,6 +137,14 @@ Memories may carry optional `visibility` (`public` / `private`) and `disclosed` 
 `user` shares memory across private and group chats for the same platform user. `global` shares memory across every non-isolated session. `isolated_sessions` always takes precedence. In `legacy` mode with session filtering disabled, configuring any isolated session moves non-isolated writes into the dedicated global scope so they cannot read isolated data. Enabling the allowlist with an empty list denies automatic capture, summarization, recall, and Agent memory tools.
 
 Aliases are matched in this order: `platform:user ID`, user ID, then current username. The mapped display name is applied before summarization. Scope changes affect newly written memories only; existing memories are not migrated or re-embedded automatically.
+
+`user_scope_ignore_platform` takes precedence over `scope_platform_aliases`: when true, the scope has no platform segment and aliases are not applied.
+
+- Only the platform segment is replaced. When a cron target is a group chat, the event identity segment is the group ID (not a member user ID), producing `livingmemory:user:<target platform>:<group ID>`, which never overlaps a member's personal scope.
+- The identity segment is still decided by `resolve_event_identity`, resolved against the event's original platform. Use a bare user ID, a username or the `cron:<user ID>` form for identity aliases; writing `aiocqhttp:<user ID>=<name>` never matches cron events, so cron and private-chat scopes stay inconsistent.
+- Access control (whitelist/blacklist) still evaluates the event's original platform and is not rewritten by aliases.
+- A duplicated source platform keeps the last entry, and mappings are single-hop, not recursive (`cron=aiocqhttp` + `aiocqhttp=telegram` does not move cron to telegram).
+- Enabling it affects new writes only; memories already stored under the source platform scope (e.g. `livingmemory:user:cron:<identity>`) are not included in merged recall. To recall them, preview with `/lmem migrate-scope user`, then apply with `/lmem migrate-scope user apply all` (or use the old scope as source).
 
 ## Channel memory
 
