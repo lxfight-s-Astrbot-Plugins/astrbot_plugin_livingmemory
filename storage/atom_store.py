@@ -399,43 +399,59 @@ class AtomStore:
         if not tokens:
             return []
         escaped = [token.replace('"', '""') for token in tokens]
-        fts_query = " OR ".join(f'"{token}"' for token in escaped)
+        fts_and_query = " ".join(f'"{token}"' for token in escaped)
+        fts_or_query = " OR ".join(f'"{token}"' for token in escaped)
 
         filters = (
             ["ma.status = 'active'", "ma.expires_at > ?"] if not include_expired else []
         )
-        params: list[Any] = [fts_query]
+        filter_params: list[Any] = []
         if not include_expired:
-            params.append(time.time())
+            filter_params.append(time.time())
         scope_clause, scope_params = memory_scope_sql("ma.session_id", session_id)
         if scope_clause:
             filters.append(scope_clause)
-            params.extend(scope_params)
+            filter_params.extend(scope_params)
         if persona_id is not None:
             filters.append("ma.persona_id = ?")
-            params.append(persona_id)
+            filter_params.append(persona_id)
         ownership, ownership_params = adapter_sql("ma.metadata")
         filters.append(ownership)
-        params.extend(ownership_params)
+        filter_params.extend(ownership_params)
 
         where_clause = f"AND {' AND '.join(filters)}" if filters else ""
+        fts_sql = f"""
+            SELECT ma.*, memory_atoms_fts.rank AS bm25_score
+            FROM memory_atoms_fts
+            JOIN memory_atoms ma ON ma.id = memory_atoms_fts.atom_id
+            WHERE memory_atoms_fts MATCH ? {where_clause}
+            ORDER BY memory_atoms_fts.rank ASC
+            LIMIT ?
+        """
 
         async with self._read_connect() as db:
             db.row_factory = aiosqlite.Row
             fts_failed = False
             try:
+                # 多词查询先走 FTS5 隐式 AND 交集，避开高频单字在 OR 下扫全表；
+                # 只有命中不足 limit 时才回补 OR 候选，兼顾召回率与延迟。
                 cursor = await db.execute(
-                    f"""
-                    SELECT ma.*, bm25(memory_atoms_fts) AS bm25_score
-                    FROM memory_atoms_fts
-                    JOIN memory_atoms ma ON ma.id = memory_atoms_fts.atom_id
-                    WHERE memory_atoms_fts MATCH ? {where_clause}
-                    ORDER BY bm25_score ASC
-                    LIMIT ?
-                    """,
-                    (*params, limit),
+                    fts_sql, (fts_and_query, *filter_params, limit)
                 )
-                rows = await cursor.fetchall()
+                rows = list(await cursor.fetchall())
+                if len(escaped) > 1 and len(rows) < limit:
+                    cursor = await db.execute(
+                        fts_sql, (fts_or_query, *filter_params, limit)
+                    )
+                    or_rows = await cursor.fetchall()
+                    seen_ids = {int(row["id"]) for row in rows}
+                    for row in or_rows:
+                        row_id = int(row["id"])
+                        if row_id not in seen_ids:
+                            seen_ids.add(row_id)
+                            rows.append(row)
+                            if len(rows) >= limit:
+                                break
             except Exception:
                 fts_failed = True
                 rows = []

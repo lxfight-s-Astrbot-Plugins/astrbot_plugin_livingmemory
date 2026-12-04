@@ -434,6 +434,7 @@ async def test_trim_keeps_inflight_summary_memory(tmp_path):
     from unittest.mock import AsyncMock
 
     engine = AsyncMock()
+    engine.find_similar_memory = AsyncMock(return_value=None)
     engine.add_memory = AsyncMock(return_value=4242)
     engine.delete_memory = AsyncMock(return_value=True)
     handler, manager, store = await _make_real_handler(tmp_path, memory_engine=engine)
@@ -513,6 +514,7 @@ async def test_cancel_after_memory_write_compensates(tmp_path):
     from unittest.mock import AsyncMock
 
     engine = AsyncMock()
+    engine.find_similar_memory = AsyncMock(return_value=None)
     engine.add_memory = AsyncMock(return_value=4242)
     engine.delete_memory = AsyncMock(return_value=True)
     handler, manager, store = await _make_real_handler(tmp_path, memory_engine=engine)
@@ -591,6 +593,7 @@ async def test_rollback_during_memory_write_compensates(tmp_path):
     from unittest.mock import AsyncMock
 
     engine = AsyncMock()
+    engine.find_similar_memory = AsyncMock(return_value=None)
     engine.add_memory = AsyncMock(return_value=4242)
     engine.delete_memory = AsyncMock(return_value=True)
     handler, manager, store = await _make_real_handler(tmp_path, memory_engine=engine)

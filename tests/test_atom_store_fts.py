@@ -173,3 +173,34 @@ async def test_read_connection_is_reused_until_closed(
     await store.search_fts("咖啡", limit=5)
     assert len(opened) == 2
     await store.close()
+
+
+@pytest.mark.asyncio
+async def test_search_fts_prefers_and_matches_and_backfills_or_without_duplicates(
+    tmp_path,
+):
+    store = AtomStore(
+        str(tmp_path / "atoms_and_or.db"),
+        cache_reads=True,
+        text_processor=TextProcessor(None, tokenizer="builtin"),
+    )
+    await store.initialize()
+    try:
+        # 1 条同时命中全部词元，2 条只命中部分词元
+        await _insert_atom(store, "关于话题42的完整记录", parent_memory_id=101)
+        await _insert_atom(store, "关于话题99的普通记录", parent_memory_id=102)
+        await _insert_atom(store, "关于话题88的普通记录", parent_memory_id=103)
+
+        # limit=1 时仅靠 AND 即可满足，直接命中全部词元条目
+        exact_only = await store.search_fts("话题42", limit=1)
+        assert len(exact_only) == 1
+        assert exact_only[0].parent_memory_id == 101
+
+        # limit=3 时 AND 不足 3 条，自动用 OR 回补且无重复 id
+        backfilled = await store.search_fts("话题42", limit=3)
+        parent_ids = [atom.parent_memory_id for atom in backfilled]
+        assert len(backfilled) == 3
+        assert len(set(parent_ids)) == 3
+        assert 101 in parent_ids
+    finally:
+        await store.close()
