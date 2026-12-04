@@ -43,23 +43,17 @@ from ..retrieval.rrf_fusion import RRFFusion
 from ..retrieval.vector_retriever import VectorRetriever
 from ..retrieval.vector_search import retrieve_documents
 from .adapter_migrator import AdapterMigrator
-from .memory_engine_agentic import MemoryEngineAgenticMixin
-from .memory_engine_batch import MemoryEngineBatchMixin
-from .memory_engine_crud import MemoryEngineCrudMixin
-from .memory_engine_queries import MemoryEngineQueryMixin
-from .memory_engine_recall import MemoryEngineRecallMixin
-from .memory_engine_stats import MemoryEngineStatsMixin
+from .engine_context import EngineService, RecallCache
+from .memory_engine_agentic import AgenticRecallService
+from .memory_engine_batch import MemoryBatchService
+from .memory_engine_crud import MemoryCrudService
+from .memory_engine_queries import MemoryQueryService
+from .memory_engine_recall import MemoryRecallService
+from .memory_engine_stats import MemoryStatsService
 from .profile_manager import ProfileManager
 
 
-class MemoryEngine(
-    MemoryEngineRecallMixin,
-    MemoryEngineQueryMixin,
-    MemoryEngineCrudMixin,
-    MemoryEngineBatchMixin,
-    MemoryEngineStatsMixin,
-    MemoryEngineAgenticMixin,
-):
+class MemoryEngine:
     """
     统一记忆引擎
 
@@ -181,15 +175,11 @@ class MemoryEngine(
         self.profile_manager: ProfileManager | None = None
         self.db_connection = None
         self._db_write_lock = asyncio.Lock()
-        self._search_cache_enabled = bool(self.config.get("search_cache_enabled", True))
-        self._search_cache_ttl = float(
-            self.config.get("search_cache_ttl_seconds", 45.0)
+        self.recall_cache = RecallCache(
+            enabled=bool(self.config.get("search_cache_enabled", True)),
+            ttl=float(self.config.get("search_cache_ttl_seconds", 45.0)),
+            max_size=int(self.config.get("search_cache_max_size", 256)),
         )
-        self._search_cache_max_size = int(self.config.get("search_cache_max_size", 256))
-        self._search_cache_generation = 0
-        self._search_cache: OrderedDict[
-            tuple[Any, ...], tuple[float, list[HybridResult]]
-        ] = OrderedDict()
         # 访问统计合并写：同一时间窗口内多次召回只落一次库
         self._access_update_pending: set[int] = set()
         self._access_atom_update_pending: set[int] = set()
@@ -206,6 +196,79 @@ class MemoryEngine(
         self.trace_recorder = RecallTraceRecorder(
             self.config.get("trace_settings"),
             trace_dir=Path(db_path).parent / TRACE_DIR_NAME,
+        )
+
+        # 组合式领域服务：以当前引擎实例为显式上下文，替代多重 Mixin 继承。
+        self.recall_service = MemoryRecallService(self)
+        self.query_service = MemoryQueryService(self)
+        self.crud_service = MemoryCrudService(self)
+        self.batch_service = MemoryBatchService(self)
+        self.stats_service = MemoryStatsService(self)
+        self.agentic_service = AgenticRecallService(self)
+        self._services: tuple[EngineService, ...] = (
+            self.recall_service,
+            self.query_service,
+            self.crud_service,
+            self.batch_service,
+            self.stats_service,
+            self.agentic_service,
+        )
+
+    @property
+    def _search_cache(
+        self,
+    ) -> OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]:
+        return self.recall_cache.entries
+
+    @_search_cache.setter
+    def _search_cache(
+        self, value: OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]
+    ) -> None:
+        self.recall_cache.entries = value
+
+    @property
+    def _search_cache_enabled(self) -> bool:
+        return self.recall_cache.enabled
+
+    @_search_cache_enabled.setter
+    def _search_cache_enabled(self, value: bool) -> None:
+        self.recall_cache.enabled = bool(value)
+
+    @property
+    def _search_cache_ttl(self) -> float:
+        return self.recall_cache.ttl
+
+    @_search_cache_ttl.setter
+    def _search_cache_ttl(self, value: float) -> None:
+        self.recall_cache.ttl = float(value)
+
+    @property
+    def _search_cache_max_size(self) -> int:
+        return self.recall_cache.max_size
+
+    @_search_cache_max_size.setter
+    def _search_cache_max_size(self, value: int) -> None:
+        self.recall_cache.max_size = int(value)
+
+    @property
+    def _search_cache_generation(self) -> int:
+        return self.recall_cache.generation
+
+    @_search_cache_generation.setter
+    def _search_cache_generation(self, value: int) -> None:
+        self.recall_cache.generation = int(value)
+
+    def __getattr__(self, name: str) -> Any:
+        services = self.__dict__.get("_services")
+        if services is not None:
+            for service in services:
+                for cls in type(service).__mro__:
+                    if cls is EngineService or cls is object:
+                        break
+                    if name in cls.__dict__:
+                        return getattr(service, name)
+        raise AttributeError(
+            f"'{type(self).__name__}' object has no attribute '{name}'"
         )
 
     async def initialize(self):

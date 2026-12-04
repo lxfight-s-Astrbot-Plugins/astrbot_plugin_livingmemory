@@ -69,3 +69,33 @@ def test_clone_hybrid_results_isolates_nested_metadata_and_breakdown() -> None:
     assert original[0].metadata["topics"] == ["饮食"]
     assert original[0].metadata["nested"]["count"] == 1
     assert original[0].score_breakdown == {"bm25": 0.8, "vector": 0.9}
+
+
+def test_memory_engine_uses_service_composition_instead_of_mixins(tmp_path) -> None:
+    """MemoryEngine must compose domain services + RecallCache rather than inheriting mixins."""
+    from astrbot_plugin_livingmemory.core.managers.engine_context import (
+        EngineService,
+        RecallCache,
+    )
+    from astrbot_plugin_livingmemory.core.managers.memory_engine import MemoryEngine
+
+    assert MemoryEngine.__bases__ == (object,)
+
+    engine = MemoryEngine(str(tmp_path / "engine.db"), faiss_db=None)
+    assert isinstance(engine.recall_cache, RecallCache)
+    for attr in (
+        "recall_service",
+        "query_service",
+        "crud_service",
+        "batch_service",
+        "stats_service",
+        "agentic_service",
+    ):
+        assert isinstance(getattr(engine, attr), EngineService), attr
+    # 属性不存在时立即抛 AttributeError，不得陷入委托递归
+    try:
+        _ = engine.nonexistent_service_attribute_xyz
+    except AttributeError:
+        pass
+    else:
+        raise AssertionError("expected AttributeError for unknown engine attribute")

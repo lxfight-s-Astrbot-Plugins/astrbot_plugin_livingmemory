@@ -23,7 +23,10 @@ from ..utils.number_utils import clamp_float, safe_float
 from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
 
 
-class MemoryEngineBatchMixin:
+from .engine_context import EngineService
+
+
+class MemoryBatchService(EngineService):
     """MemoryEngine 的 MemoryEngineBatchMixin 分组。
 
     宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
@@ -934,3 +937,6 @@ class MemoryEngineBatchMixin:
                 exc_info=True,
             )
             return False
+
+
+MemoryEngineBatchMixin = MemoryBatchService
