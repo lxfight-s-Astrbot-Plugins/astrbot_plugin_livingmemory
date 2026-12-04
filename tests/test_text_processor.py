@@ -166,3 +166,32 @@ def test_builtin_tokenizer_still_segments_ascii_words():
         "deadline",
         "tomorrow",
     ]
+
+
+@pytest.mark.asyncio
+async def test_async_init_warms_up_jieba_only_for_jieba_tokenizer(monkeypatch):
+    from types import SimpleNamespace
+
+    from astrbot_plugin_livingmemory.core.processors import text_processor as tp_mod
+
+    init_calls = []
+    fake_jieba = SimpleNamespace(
+        dt=SimpleNamespace(initialized=False),
+        initialize=lambda: init_calls.append("init"),
+    )
+    monkeypatch.setattr(tp_mod, "jieba", fake_jieba)
+    monkeypatch.setattr(tp_mod, "JIEBA_AVAILABLE", True)
+    monkeypatch.setattr(tp_mod, "JIEBA_RUNTIME_DISABLED", False)
+
+    builtin_tp = TextProcessor(tokenizer="builtin")
+    await builtin_tp.async_init()
+    assert init_calls == []
+
+    jieba_tp = TextProcessor(tokenizer="jieba")
+    await jieba_tp.async_init()
+    assert init_calls == ["init"]
+
+    # 词典已初始化后不再重复触发
+    fake_jieba.dt.initialized = True
+    await jieba_tp.async_init()
+    assert init_calls == ["init"]

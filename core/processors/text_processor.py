@@ -98,9 +98,28 @@ class TextProcessor:
     def _invalidate_token_cache(self) -> None:
         self._token_cache.clear()
 
+    async def warmup_async(self) -> None:
+        """在后台线程预热 jieba 前缀词典，避免首条消息召回时阻塞事件循环。"""
+        if (
+            self.tokenizer != "jieba"
+            or JIEBA_RUNTIME_DISABLED
+            or not _load_jieba()
+            or jieba is None
+        ):
+            return
+        if getattr(getattr(jieba, "dt", None), "initialized", False):
+            return
+        import asyncio
+
+        try:
+            await asyncio.to_thread(jieba.initialize)
+        except Exception:
+            # 预热失败不阻断初始化；真正分词时仍按既有降级路径处理。
+            pass
+
     async def async_init(self) -> None:
         """
-        异步初始化，加载停用词文件
+        异步初始化，加载停用词文件并预热分词词典
 
         如果提供了 stopwords_dir，则使用 StopwordsManager 下载停用词
         """
@@ -112,6 +131,8 @@ class TextProcessor:
             if stopwords:
                 self.stopwords.update(stopwords)
                 self._invalidate_token_cache()
+
+        await self.warmup_async()
 
     def tokenize(self, text: str, remove_stopwords: bool = True) -> list[str]:
         """
