@@ -208,6 +208,7 @@ class MemoryStatsService(EngineService):
             SELECT id, text, metadata
             FROM documents
             WHERE {ownership} AND COALESCE(json_extract(metadata, '$.status'), 'active') = 'active'
+              AND COALESCE(json_extract(metadata, '$.scope_kind'), '') != 'group_personal'
               AND CAST(COALESCE(json_extract(metadata, '$.importance'), '0.5') AS REAL) < ?
               AND CAST(COALESCE(json_extract(metadata, '$.create_time'), '0') AS REAL) < ?
             ORDER BY id

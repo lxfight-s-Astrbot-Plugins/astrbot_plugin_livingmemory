@@ -10,11 +10,16 @@ from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.platform import MessageType
 
-from ..memory_scope import is_event_memory_allowed, is_suspicious_session_id
+from ..memory_scope import (
+    group_personal_enabled,
+    is_event_memory_allowed,
+    is_suspicious_session_id,
+)
 
 if TYPE_CHECKING:
     from ..base.config_manager import ConfigManager
     from ..managers.conversation_manager import ConversationManager
+    from ..models.conversation_models import Message
     from .message_utils import MessageUtils
 
 
@@ -39,7 +44,9 @@ class GroupCapture:
         self.conversation_manager = conversation_manager
         self.message_utils = message_utils
 
-    async def handle_all_group_messages(self, event: AstrMessageEvent):
+    async def handle_all_group_messages(
+        self, event: AstrMessageEvent
+    ) -> "Message | None":
         """Capture all group messages for memory storage"""
         # 检查配置
         if not self.config_manager.get(
@@ -74,6 +81,8 @@ class GroupCapture:
             dedup_key = await self.message_utils.build_dedup_key(
                 event, session_id, content
             )
+            if dedup_key and group_personal_enabled(self.config_manager):
+                dedup_key = f"{session_id}:{event.get_sender_id()}:{dedup_key}"
 
             # 消息去重
             if dedup_key and await self.message_utils.is_duplicate_message(dedup_key):
@@ -81,7 +90,7 @@ class GroupCapture:
                 return
 
             # 存储消息到数据库（群聊用户消息，role 固定为 user）
-            await self.conversation_manager.add_message_from_event(
+            captured = await self.conversation_manager.add_message_from_event(
                 event=event,
                 role="user",
                 content=content,
@@ -97,6 +106,7 @@ class GroupCapture:
                 f"sender={event.get_sender_name()}({event.get_sender_id()}), "
                 f"content={content[:50]}..."
             )
+            return captured
 
         except asyncio.CancelledError:
             raise

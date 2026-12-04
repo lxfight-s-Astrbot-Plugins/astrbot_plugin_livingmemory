@@ -10,7 +10,7 @@ import aiosqlite
 
 from astrbot.api import logger
 
-from ..memory_scope import adapter_sql, adapter_visible, current_adapter_access
+from ..memory_scope import adapter_sql, adapter_visible
 from ..memory_transfer import memory_import_key
 from ..retrieval.vector_search import query_embeddings, retrieve_documents
 from ..utils.json_utils import safe_json_dict
@@ -399,10 +399,7 @@ class MemoryQueryService(EngineService):
 
     async def get_memory_source(self, memory_id: int) -> list[dict[str, Any]]:
         """Return structured source messages for one memory."""
-        if (
-            current_adapter_access.get() is not None
-            and await self.get_memory(memory_id) is None
-        ):
+        if await self.get_memory(memory_id) is None:
             return []
         if self.db_connection is None:
             return []

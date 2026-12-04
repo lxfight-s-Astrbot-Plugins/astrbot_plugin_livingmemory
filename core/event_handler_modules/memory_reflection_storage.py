@@ -7,6 +7,7 @@ from typing import Any
 from astrbot.api import logger
 
 from ..base.exceptions import LowQualityMemoryError, MemoryParseError
+from ..group_personal import GroupPersonalWindow, NoPersonalEvidence
 from ..memory_scope import channel_scope_parts, is_channel_scope
 from ..memory_source import serialize_source_messages
 from ..models.conversation_models import Message
@@ -73,7 +74,7 @@ class MemoryReflectionStorageMixin:
 
             # 去重检测算过的查询向量直接复用给写入路径，避免同一文本二次 embedding
             embedding: list[float] | None = None
-            if enabled:
+            if enabled and not metadata.get("group_personal_window"):
                 try:
                     similar = await engine.find_similar_memory(
                         content,
@@ -258,6 +259,7 @@ class MemoryReflectionStorageMixin:
         retry_count: int,
         memory_scope: str | None | object = _DEFAULT_MEMORY_SCOPE,
         expected_revision: int | None = None,
+        personal_window: GroupPersonalWindow | None = None,
     ) -> bool:
         """总结并提交一个窗口片段；返回是否成功推进总结游标。"""
         from ..utils import OperationContext
@@ -339,8 +341,9 @@ class MemoryReflectionStorageMixin:
                         importance,
                     ) = await self.memory_processor.process_conversation(
                         messages=history_messages,
-                        is_group_chat=is_group_chat,
+                        is_group_chat=is_group_chat and personal_window is None,
                         persona_id=persona_id,
+                        **({"group_personal": True} if personal_window else {}),
                     )
 
                     atoms = self.memory_processor.classify_atoms_from_metadata(
@@ -358,6 +361,17 @@ class MemoryReflectionStorageMixin:
                         "message_count": end_index - start_index,
                     }
                     metadata["source_session_id"] = session_id
+                    if personal_window is not None:
+                        metadata["scope_kind"] = "group_personal"
+                        metadata["group_personal_window"] = personal_window.key
+                        metadata["group_personal_source_session"] = (
+                            personal_window.origin_session_id
+                        )
+                        metadata["group_personal_evidence_ids"] = [
+                            message.metadata["channel_message_id"]
+                            for message in history_messages
+                            if message.content in metadata["key_facts"]
+                        ]
                     if is_channel_scope(memory_scope):
                         channel_platform, channel_id = channel_scope_parts(memory_scope)
                         metadata["scope_kind"] = "channel"
@@ -371,6 +385,10 @@ class MemoryReflectionStorageMixin:
                         f"重要性={importance:.2f}"
                     )
 
+                except NoPersonalEvidence:
+                    return await self.conversation_manager.commit_summary_cursor(
+                        session_id, history_messages[-1], expected_revision
+                    )
                 except (MemoryParseError, LowQualityMemoryError) as e:
                     # 解析失败/低质量总结：不落库，保留窗口按现有 pending retry
                     # 机制重试；达到上限后由 _build_reflection_plan_for_cursor
@@ -421,7 +439,15 @@ class MemoryReflectionStorageMixin:
                         )
                     )
                     source_messages = (
-                        serialize_source_messages(history_messages)
+                        serialize_source_messages(
+                            [
+                                m
+                                for m in history_messages
+                                if m.content in metadata["key_facts"]
+                            ]
+                            if personal_window is not None
+                            else history_messages
+                        )
                         if importance >= source_threshold
                         else None
                     )
