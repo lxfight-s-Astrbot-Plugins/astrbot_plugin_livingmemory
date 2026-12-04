@@ -171,3 +171,31 @@ async def test_engine_close_releases_reusable_read_connection(tmp_path: Path):
     finally:
         await engine.close()
     assert engine.bm25_retriever._read_conn is None
+
+
+@pytest.mark.asyncio
+async def test_graph_edges_neighbor_query_uses_source_and_target_indexes(
+    tmp_path: Path,
+):
+    """邻居扩展和 hub 度统计必须在 source/target 两侧均命中复合索引，避免扫 status 索引。"""
+    from astrbot_plugin_livingmemory.storage.graph_store import GraphStore
+
+    store = GraphStore(str(tmp_path / "graph_idx.db"))
+    await store.initialize()
+    async with store._connect() as db:
+        cursor = await db.execute(
+            """
+            EXPLAIN QUERY PLAN
+            SELECT target_node_id AS neighbor_id, weight AS edge_weight
+            FROM graph_edges
+            WHERE status = 'active' AND source_node_id IN (1, 2, 3)
+            UNION ALL
+            SELECT source_node_id AS neighbor_id, weight AS edge_weight
+            FROM graph_edges
+            WHERE status = 'active' AND target_node_id IN (1, 2, 3)
+            """
+        )
+        plan = "\n".join(str(row[3]) for row in await cursor.fetchall())
+    assert "idx_graph_edges_source" in plan, plan
+    assert "idx_graph_edges_target" in plan, plan
+    assert "idx_graph_edges_status_weight" not in plan, plan

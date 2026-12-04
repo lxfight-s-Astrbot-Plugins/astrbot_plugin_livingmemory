@@ -41,6 +41,29 @@ class GraphStoreWriteMixin:
         node: GraphNode,
         now: str,
     ) -> int:
+        # 已存在节点不改 canonical_value，走轻量 UPDATE 并跳过冗余 bigram FTS 重写。
+        existing_cursor = await db.execute(
+            "SELECT id FROM graph_nodes WHERE node_key = ?",
+            (node.node_key,),
+        )
+        existing_row = await existing_cursor.fetchone()
+        if existing_row is not None:
+            node_id = int(existing_row[0])
+            await db.execute(
+                """
+                UPDATE graph_nodes
+                SET node_value = ?, metadata = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    node.value,
+                    self._to_json(node.metadata),
+                    now,
+                    node_id,
+                ),
+            )
+            return node_id
+
         cursor = await db.execute(
             """
             INSERT INTO graph_nodes(
@@ -51,6 +74,7 @@ class GraphStoreWriteMixin:
                 node_value = excluded.node_value,
                 metadata = excluded.metadata,
                 updated_at = excluded.updated_at
+            RETURNING id
             """,
             (
                 node.node_key,
@@ -62,13 +86,9 @@ class GraphStoreWriteMixin:
                 now,
             ),
         )
-        cursor = await db.execute(
-            "SELECT id FROM graph_nodes WHERE node_key = ?",
-            (node.node_key,),
-        )
         row = await cursor.fetchone()
         node_id = int(row[0])
-        # bigram FTS 没有触发器（内容需要 Python 侧展开），在这里同步维护。
+        # bigram FTS 没有触发器（内容需要 Python 侧展开），新节点写入时同步维护。
         await db.execute(
             "DELETE FROM livingmemory_graph_nodes_bigram_fts WHERE rowid = ?",
             (node_id,),
@@ -205,6 +225,7 @@ class GraphStoreWriteMixin:
                 status = excluded.status,
                 metadata = excluded.metadata,
                 updated_at = excluded.updated_at
+            RETURNING id
             """,
             (
                 edge.edge_key,
@@ -219,10 +240,6 @@ class GraphStoreWriteMixin:
                 now,
                 now,
             ),
-        )
-        cursor = await db.execute(
-            "SELECT id FROM graph_edges WHERE edge_key = ?",
-            (edge.edge_key,),
         )
         row = await cursor.fetchone()
         return int(row[0])
