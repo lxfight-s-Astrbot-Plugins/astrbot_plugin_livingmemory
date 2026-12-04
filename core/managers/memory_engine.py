@@ -46,6 +46,7 @@ from .adapter_migrator import AdapterMigrator
 from .memory_engine_agentic import MemoryEngineAgenticMixin
 from .memory_engine_batch import MemoryEngineBatchMixin
 from .memory_engine_crud import MemoryEngineCrudMixin
+from .memory_engine_queries import MemoryEngineQueryMixin
 from .memory_engine_recall import MemoryEngineRecallMixin
 from .memory_engine_stats import MemoryEngineStatsMixin
 from .profile_manager import ProfileManager
@@ -53,6 +54,7 @@ from .profile_manager import ProfileManager
 
 class MemoryEngine(
     MemoryEngineRecallMixin,
+    MemoryEngineQueryMixin,
     MemoryEngineCrudMixin,
     MemoryEngineBatchMixin,
     MemoryEngineStatsMixin,
