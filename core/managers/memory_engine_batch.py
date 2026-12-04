@@ -21,9 +21,10 @@ from ..retrieval.vector_search import retrieve_documents
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float, safe_float
 from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
+from .engine_context import EngineService
 
 
-class MemoryEngineBatchMixin:
+class MemoryBatchService(EngineService):
     """MemoryEngine 的 MemoryEngineBatchMixin 分组。
 
     宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
@@ -934,3 +935,6 @@ class MemoryEngineBatchMixin:
                 exc_info=True,
             )
             return False
+
+
+MemoryEngineBatchMixin = MemoryBatchService

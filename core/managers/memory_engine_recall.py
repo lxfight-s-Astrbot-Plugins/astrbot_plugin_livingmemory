@@ -1,7 +1,6 @@
 """检索召回、缓存与读取接口。"""
 
 import asyncio
-import copy
 import time
 from collections import OrderedDict
 from dataclasses import replace
@@ -29,46 +28,13 @@ from ..retrieval.vector_search import retrieve_documents
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float
 from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
+from .engine_context import EngineService, clone_hybrid_results
+
+_clone_hybrid_results = clone_hybrid_results
 
 
-def _clone_json_value(value: Any) -> Any:
-    """Fast recursive clone for JSON-like metadata values without copy.deepcopy overhead."""
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, dict):
-        return {k: _clone_json_value(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_clone_json_value(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_clone_json_value(item) for item in value)
-    if isinstance(value, set):
-        return {_clone_json_value(item) for item in value}
-    return copy.deepcopy(value)
-
-
-def _clone_hybrid_results(results: list[HybridResult]) -> list[HybridResult]:
-    """Clone HybridResult lists for search cache isolation at lower cost than deepcopy."""
-    cloned: list[HybridResult] = []
-    for item in results:
-        cloned.append(
-            replace(
-                item,
-                metadata=_clone_json_value(item.metadata)
-                if isinstance(item.metadata, dict)
-                else item.metadata,
-                score_breakdown=dict(item.score_breakdown)
-                if isinstance(item.score_breakdown, dict)
-                else item.score_breakdown,
-            )
-        )
-    return cloned
-
-
-class MemoryEngineRecallMixin:
-    """MemoryEngine 的 MemoryEngineRecallMixin 分组。
-
-    宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
-    """
+class MemoryRecallService(EngineService):
+    """MemoryEngine 的检索召回、缓存与策略过滤服务。"""
 
     # 宿主共享状态契约（由 MemoryEngine.__init__ / initialize 赋值）
     db_connection: aiosqlite.Connection | None
@@ -796,46 +762,20 @@ class MemoryEngineRecallMixin:
         return isinstance(breakdown, dict) and "recent_memory" in breakdown
 
     def _get_cached_search_results(
-        self,
-        cache_key: tuple[Any, ...],
+        self, cache_key: tuple[Any, ...]
     ) -> list[HybridResult] | None:
-        if (
-            not self._search_cache_enabled
-            or self._search_cache_ttl <= 0
-            or self._search_cache_max_size <= 0
-        ):
-            return None
-
-        cached = self._search_cache.get(cache_key)
-        if cached is None:
-            return None
-
-        cached_at, results = cached
-        if time.time() - cached_at > self._search_cache_ttl:
-            self._search_cache.pop(cache_key, None)
-            return None
-
-        self._search_cache.move_to_end(cache_key)
-        return _clone_hybrid_results(results)
+        return self.recall_cache.get(cache_key)
 
     def _set_cached_search_results(
         self,
         cache_key: tuple[Any, ...],
         results: list[HybridResult],
     ) -> None:
-        if (
-            not self._search_cache_enabled
-            or self._search_cache_ttl <= 0
-            or self._search_cache_max_size <= 0
-        ):
-            return
-
-        self._search_cache[cache_key] = (time.time(), _clone_hybrid_results(results))
-        self._search_cache.move_to_end(cache_key)
-        while len(self._search_cache) > self._search_cache_max_size:
-            self._search_cache.popitem(last=False)
+        self.recall_cache.set(cache_key, results)
 
     def _invalidate_search_cache(self) -> None:
         """Invalidate cached retrieval results after memory writes."""
-        self._search_cache_generation += 1
-        self._search_cache.clear()
+        self.recall_cache.invalidate()
+
+
+MemoryEngineRecallMixin = MemoryRecallService

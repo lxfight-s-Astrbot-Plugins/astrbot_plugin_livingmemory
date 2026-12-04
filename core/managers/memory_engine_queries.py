@@ -15,13 +15,11 @@ from ..memory_transfer import memory_import_key
 from ..retrieval.vector_search import query_embeddings, retrieve_documents
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float
+from .engine_context import EngineService
 
 
-class MemoryEngineQueryMixin:
-    """MemoryEngine 的读取、分页、相似查重与导出查询分组。
-
-    宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
-    """
+class MemoryQueryService(EngineService):
+    """MemoryEngine 的读取、分页、相似查重与导出查询服务。"""
 
     db_connection: aiosqlite.Connection | None
     config: dict[str, Any]
@@ -523,3 +521,6 @@ class MemoryEngineQueryMixin:
             }
 
         return await asyncio.to_thread(_compute_keys)
+
+
+MemoryEngineQueryMixin = MemoryQueryService

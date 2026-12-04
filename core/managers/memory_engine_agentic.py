@@ -34,6 +34,7 @@ from .agentic_recall_types import (
     parse_source_timestamp,
     participant_time,
 )
+from .engine_context import EngineService
 
 _CANDIDATE_LIMIT = 120
 _PARTICIPANT_PAGE_SIZE = 200
@@ -43,7 +44,7 @@ _TIME_SQL = (
 )
 
 
-class MemoryEngineAgenticMixin:
+class AgenticRecallService(EngineService):
     async def search_memories_agentic(
         self,
         *,
@@ -748,3 +749,6 @@ class MemoryEngineAgenticMixin:
             "text": str(document.get("text") or ""),
             "metadata": safe_json_dict(document.get("metadata")),
         }
+
+
+MemoryEngineAgenticMixin = AgenticRecallService

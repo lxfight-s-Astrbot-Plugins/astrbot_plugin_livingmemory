@@ -22,6 +22,7 @@ from ..utils.json_utils import safe_json_dict
 from ..utils.memory_visibility import normalize_disclosed, normalize_visibility
 from ..utils.number_utils import clamp_float
 from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
+from .engine_context import EngineService
 
 # 合并后的正文上限：两段摘要拼接后的长度上限，超过则只保留更完整的一段，
 # 避免同一记忆在多轮合并后无限膨胀（会放大 embedding/FTS 写入成本）。
@@ -30,7 +31,7 @@ _MERGED_CONTENT_MAX_CHARS = 1200
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[。！？!?；;\n])")
 
 
-class MemoryEngineCrudMixin:
+class MemoryCrudService(EngineService):
     """MemoryEngine 的 MemoryEngineCrudMixin 分组。
 
     宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
@@ -932,3 +933,6 @@ class MemoryEngineCrudMixin:
             trigger_name = row[0]
             await connection.execute(f'DROP TRIGGER IF EXISTS "{trigger_name}"')
             logger.warning(f"已清理旧 LivingMemory FTS 触发器: {trigger_name}")
+
+
+MemoryEngineCrudMixin = MemoryCrudService
