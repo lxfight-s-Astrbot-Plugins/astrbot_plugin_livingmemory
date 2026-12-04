@@ -43,6 +43,9 @@ export class MemoryPage {
     if (this.state.memory.type && this.state.memory.type !== "all") {
       params.type = this.state.memory.type;
     }
+    if (this.state.memory.persona && this.state.memory.persona !== "all") {
+      params.persona_id = this.state.memory.persona;
+    }
     if (this.state.memory.sort) {
       params.sort = this.state.memory.sort;
     }
@@ -61,6 +64,9 @@ export class MemoryPage {
 
       this.state.memory.total = total;
       this.state.memory.hasMore = data.has_more || false;
+      if (Array.isArray(data.personas)) {
+        this.updatePersonaOptions(data.personas);
+      }
 
       this.state.memory.items = (Array.isArray(data.items) ? data.items : []).map(item => ({
         memory_id: item.id,
@@ -107,6 +113,26 @@ export class MemoryPage {
         this.updateFeedback();
       }
     }
+  }
+
+  updatePersonaOptions(personas) {
+    const doc = globalThis.document;
+    if (!doc) return;
+    const select = doc.getElementById("mem-persona");
+    if (!select) return;
+    const current = this.state.memory.persona || select.value || "all";
+    const list = [...new Set(personas.map(p => String(p || "").trim()).filter(Boolean))];
+    if (current && current !== "all" && !list.includes(current)) {
+      list.push(current);
+    }
+    const allLabel = window.t("filter.allPersonas");
+    const defaultLabel = window.t("filter.defaultPersona");
+    select.innerHTML =
+      `<option value="all">${esc(allLabel)}</option>` +
+      list
+        .map(p => `<option value="${esc(p)}">${esc(p === "default" ? defaultLabel : p)}</option>`)
+        .join("");
+    select.value = current;
   }
 
   updateFeedback() {
@@ -562,10 +588,14 @@ export class MemoryPage {
   applyFilters({ reset = false, defer = false } = {}) {
     clearTimeout(this._filterTimer);
     this._fetchGeneration++;
-    const fields = { keyword: "mem-keyword", session: "mem-session", status: "mem-status", type: "mem-type", sort: "mem-sort" };
-    const defaults = { keyword: "", session: "", status: "all", type: "all", sort: "created_desc" };
+    const fields = { keyword: "mem-keyword", session: "mem-session", status: "mem-status", type: "mem-type", persona: "mem-persona", sort: "mem-sort" };
+    const defaults = { keyword: "", session: "", status: "all", type: "all", persona: "all", sort: "created_desc" };
     for (const [key, id] of Object.entries(fields)) {
       const input = document.getElementById(id);
+      if (!input) {
+        if (reset) this.state.memory[key] = defaults[key];
+        continue;
+      }
       if (reset) input.value = defaults[key];
       this.state.memory[key] = input.value.trim();
     }
@@ -685,8 +715,8 @@ export class MemoryPage {
       });
       input.addEventListener("compositionend", () => this.applyFilters({ defer: true }));
     }
-    for (const id of ["mem-status", "mem-type", "mem-sort", "mem-page-size"]) {
-      document.getElementById(id).addEventListener("change", () => this.applyFilters());
+    for (const id of ["mem-status", "mem-type", "mem-persona", "mem-sort", "mem-page-size"]) {
+      document.getElementById(id)?.addEventListener("change", () => this.applyFilters());
     }
     document.getElementById("mem-reset-filters").addEventListener("click", () => this.applyFilters({ reset: true }));
     document.getElementById("mem-refresh").addEventListener("click", () => this.fetch());

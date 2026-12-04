@@ -116,6 +116,9 @@ class MemoryHandler(MemoryHandlerUpdateMixin, MemoryHandlerIoMixin):
             type_filter = None
         scope_filter = self.utils.optional_text(query.get("scope"))
         channel_filter = self.utils.optional_text(query.get("channel_id"))
+        persona_filter = self.utils.optional_text(query.get("persona_id"))
+        if persona_filter and persona_filter.lower() == "all":
+            persona_filter = None
         sort_key = str(query.get("sort", "created_desc")).strip().lower()
 
         try:
@@ -125,16 +128,24 @@ class MemoryHandler(MemoryHandlerUpdateMixin, MemoryHandlerIoMixin):
             return self.utils.error("分页参数无效")
 
         try:
-            page_data = await memory_engine.list_memories_page(
-                session_id=session_id,
-                keyword=keyword,
-                status=status_filter,
-                memory_type=type_filter,
-                scope=scope_filter,
-                channel_id=channel_filter,
-                sort_key=sort_key,
-                page=page,
-                page_size=page_size,
+            list_kwargs: dict[str, Any] = {
+                "session_id": session_id,
+                "keyword": keyword,
+                "status": status_filter,
+                "memory_type": type_filter,
+                "scope": scope_filter,
+                "channel_id": channel_filter,
+                "sort_key": sort_key,
+                "page": page,
+                "page_size": page_size,
+            }
+            if persona_filter is not None:
+                list_kwargs["persona_id"] = persona_filter
+            page_data = await memory_engine.list_memories_page(**list_kwargs)
+            personas = (
+                await memory_engine.list_available_personas()
+                if hasattr(memory_engine, "list_available_personas")
+                else []
             )
         except Exception as exc:
             logger.error(f"[PageAPI] 获取记忆列表失败: {exc}", exc_info=True)
@@ -180,8 +191,10 @@ class MemoryHandler(MemoryHandlerUpdateMixin, MemoryHandlerIoMixin):
                 "page": page,
                 "page_size": page_size,
                 "has_more": page_data["has_more"],
+                "personas": personas,
                 "filters": {
                     "session_id": session_id,
+                    "persona_id": persona_filter,
                     "scope": scope_filter,
                     "channel_id": channel_filter,
                     "keyword": keyword,
