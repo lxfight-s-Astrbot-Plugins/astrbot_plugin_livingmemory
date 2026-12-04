@@ -252,21 +252,29 @@ class PluginInitializer(
 
         # 数据目录可能位于 Docker Desktop 共享挂载等不支持 WAL 共享内存的
         # 文件系统上；必须在建立任何 SQLite 连接前确定 journal 策略。
-        await resolve_journal_mode(data_dir_path)
+        # FAISS 运行时探测（subprocess）不访问业务库，可与 WAL 探测并行。
+        _, faiss_vec_db_cls = await asyncio.gather(
+            resolve_journal_mode(data_dir_path),
+            asyncio.to_thread(self._load_faiss_vec_db_class),
+        )
 
-        # FAISS 运行时探测（subprocess）与整索引读取都是同步阻塞 I/O，
-        # 放到线程池执行，避免阻塞 AstrBot 事件循环。
-        faiss_vec_db_cls = await asyncio.to_thread(self._load_faiss_vec_db_class)
-
-        self.db, _ = await self._open_faiss_db(faiss_vec_db_cls, db_path, index_path)
-        self.graph_db = None
+        # 主库与图谱向量库是两个独立的 SQLite + FAISS 文件，并行加载缩短启动耗时。
         if graph_memory_enabled:
             (
-                self.graph_db,
-                self._graph_index_requires_rebuild,
-            ) = await self._open_faiss_db(
-                faiss_vec_db_cls, graph_doc_path, graph_index_path
+                (self.db, _),
+                (
+                    self.graph_db,
+                    self._graph_index_requires_rebuild,
+                ),
+            ) = await asyncio.gather(
+                self._open_faiss_db(faiss_vec_db_cls, db_path, index_path),
+                self._open_faiss_db(faiss_vec_db_cls, graph_doc_path, graph_index_path),
             )
+        else:
+            self.db, _ = await self._open_faiss_db(
+                faiss_vec_db_cls, db_path, index_path
+            )
+            self.graph_db = None
         logger.info(f"数据库已初始化。数据目录: {self.data_dir}")
 
         # 实例级替换 save_index：变更锁 + 线程内直写 + 防抖合并，

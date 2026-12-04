@@ -278,14 +278,16 @@ class MemoryEngine(
             stopwords_path,
             tokenizer=str(self.config.get("tokenizer", "jieba")),
         )
-        await self.text_processor.async_init()
-
         self.rrf_fusion = RRFFusion(k=self.config.get("rrf_k", 60))
 
         self.bm25_retriever = BM25Retriever(
             self.db_path, self.text_processor, self.config, cache_reads=True
         )
-        await self.bm25_retriever.initialize()
+        # 停用词/jieba 后台预热与 BM25 建表互不依赖，并行初始化缩短冷启动。
+        await asyncio.gather(
+            self.text_processor.async_init(),
+            self.bm25_retriever.initialize(),
+        )
         self.vector_retriever = VectorRetriever(self.faiss_db, self.config)
         self.hybrid_retriever = HybridRetriever(
             self.bm25_retriever,
