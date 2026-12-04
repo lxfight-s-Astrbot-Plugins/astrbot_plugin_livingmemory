@@ -115,3 +115,48 @@ test("lmRegisterMessages continues to support lazy page dictionaries across lang
   sandbox.window.setLanguage("en");
   assert.equal(sandbox.window.t("custom.hello"), "Hello");
 });
+
+test("positional placeholders work in both source i18n.js and built base.min.js", () => {
+  const { sandbox } = bootI18n();
+  assert.equal(sandbox.window.t("common.page", 1, 5, 42), "第 1 / 5 页 · 共 42 条");
+  assert.equal(sandbox.window.t("table.openMemory", 7), "查看记忆 7");
+  assert.equal(sandbox.window.t("flow.importReading", "$1_demo.json"), "正在读取 $1_demo.json…");
+
+  // 直接执行构建产物 assets/base.min.js，确保压缩后不会出现未转义正则回归
+  const builtSandbox = {
+    window: {
+      location: { search: "", href: "https://host.local/pages/livingmemory/index.html" },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      addEventListener() {},
+      dispatchEvent() {},
+    },
+    document: {
+      baseURI: "https://host.local/pages/livingmemory/index.html",
+      documentElement: {
+        dataset: {},
+        setAttribute() {},
+        removeAttribute() {},
+        style: { setProperty() {}, removeProperty() {} },
+      },
+      body: { style: { setProperty() {}, removeProperty() {} } },
+      head: { appendChild() {}, insertBefore() {} },
+      createElement: () => ({ id: "", style: {} }),
+      getElementById: () => null,
+      addEventListener() {},
+      querySelectorAll: () => [],
+    },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    navigator: { language: "zh-CN" },
+    URL,
+    URLSearchParams,
+    CustomEvent: class {
+      constructor(type, opts) {
+        this.type = type;
+        this.detail = opts?.detail;
+      }
+    },
+  };
+  vm.runInNewContext(read("assets/base.min.js"), builtSandbox);
+  assert.equal(builtSandbox.window.t("common.page", 2, 10, 199), "第 2 / 10 页 · 共 199 条");
+  assert.equal(builtSandbox.window.t("table.openMemory", 42), "查看记忆 42");
+});

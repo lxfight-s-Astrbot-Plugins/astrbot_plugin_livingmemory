@@ -499,7 +499,7 @@
       MSG_ZH[key] ||
       key;
     args.forEach((arg, i) => {
-      template = template.replace(new RegExp("\{" + i + "\}", "g"), String(arg ?? ""));
+      template = template.replaceAll("{" + i + "}", String(arg ?? ""));
     });
     return template;
   };

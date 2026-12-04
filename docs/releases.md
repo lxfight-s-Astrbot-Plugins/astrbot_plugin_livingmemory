@@ -1,5 +1,17 @@
 # 版本与升级
 
+## 2.16.1 · 2026-12-04
+
+2.16.1 为紧急热修版本，修复 2.16.0 中 Dashboard `i18n.js` / `assets/base.min.js` 占位符替换抛出 `Invalid regular expression: /{0}/g: Nothing to repeat` 导致分页与带参数文案渲染中断的问题。 [下载 2.16.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.1)
+
+### 本次更新
+
+- 将 `pages/dashboard/i18n.js` 的 `window.t()` 占位符替换从 `new RegExp(...)` 改为 `String.prototype.replaceAll("{" + i + "}", String(arg ?? ""))` 并重新构建 `assets/base.min.js`，补充针对构建产物的回归测试。
+
+### 安装与升级
+
+更新到 2.16.1 后重载插件并强制刷新 Dashboard 页面（`Ctrl+F5`）即可生效，无需数据库迁移。
+
 ## 2.16.0 · 2026-12-04
 
 2.16.0 为性能、架构与功能综合升级版本，新增作用域平台别名与 WebUI 按 `persona_id` 筛选记忆，落地大库 SQLite 页复制备份、启动并行化、召回热路径与索引优化、Dashboard 非默认语言包按需加载瘦身，并完成 `MemoryEngine` 组合式架构与 7 个超大模块的模块化重构。 [下载 2.16.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.0)
