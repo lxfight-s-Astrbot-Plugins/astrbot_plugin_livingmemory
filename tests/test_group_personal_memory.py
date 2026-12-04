@@ -215,9 +215,7 @@ async def test_extra_call_limit_includes_failures_and_survives_reopen(
 ):
     (handler, manager, store, _, _), provider = personal_bundle
     hour = int(time.time()) // 3600
-    monkeypatch.setattr(
-        memory_reflection, "time", SimpleNamespace(time=lambda: hour * 3600)
-    )
+    monkeypatch.setattr(memory_reflection, "time", lambda: hour * 3600)
     handler.config_manager.get_section("channel_memory")["personal_calls_per_hour"] = 1
     provider.fail = True
     await _capture(handler, "alice", _ALICE)

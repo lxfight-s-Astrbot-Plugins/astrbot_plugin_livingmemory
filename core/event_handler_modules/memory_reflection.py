@@ -5,20 +5,19 @@
 
 import asyncio
 import math
-import time
 from dataclasses import dataclass
 from datetime import datetime
+from time import time
 from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.provider import LLMResponse
 
+from .. import memory_scope
 from ..astrbot_compat import get_event_turn_checkpoint, is_synthetic_wakeup_event
 from ..group_personal import GroupPersonalWindow
 from ..memory_scope import (
-    group_personal_enabled,
-    group_personal_target,
     is_event_memory_allowed,
     is_suspicious_session_id,
     resolve_event_memory_access,
@@ -618,13 +617,15 @@ class MemoryReflection(MemoryReflectionStorageMixin):
                 await self._run_group_personal_window(plan)
 
     async def _run_group_personal_window(self, plan: _ReflectionPlan) -> None:
-        if self._shutting_down or not group_personal_enabled(self.config_manager):
+        if self._shutting_down or not memory_scope.group_personal_enabled(
+            self.config_manager
+        ):
             return
         window = plan.personal_window
         manager = self.conversation_manager
         if (
             window is None
-            or group_personal_target(self.config_manager, window.event)
+            or memory_scope.group_personal_target(self.config_manager, window.event)
             != plan.memory_scope
             or not await self._revision_still_valid(
                 plan.session_id, plan.expected_revision
@@ -651,7 +652,7 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             )
             return
         if not await manager.store.reserve_group_personal_call(
-            int(time.time()) // 3600,
+            int(time()) // 3600,
             self.config_manager.get("channel_memory.personal_calls_per_hour", 6),
         ):
             return
@@ -719,14 +720,14 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         if committed_any:
             self._schedule_consolidation()
 
-    async def _schedule_reflection(self, plan: _ReflectionPlan) -> asyncio.Task | None:
+    async def _schedule_reflection(self, plan: _ReflectionPlan) -> None:
         """创建并跟踪后台总结任务；同一会话已有任务在跑时跳过。"""
         if self._shutting_down:
-            return None
+            return
         async with self._storage_state_lock:
             if plan.session_id in self._storage_sessions_inflight:
                 logger.info(f"[{plan.session_id}] 已有记忆反思任务在执行，跳过本次触发")
-                return None
+                return
             self._storage_sessions_inflight.add(plan.session_id)
 
         try:
@@ -740,7 +741,6 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         task.add_done_callback(
             lambda t, sid=plan.session_id: self._on_storage_task_done(t, sid)
         )
-        return task
 
     def set_shutting_down(self, value: bool):
         """设置关闭状态"""

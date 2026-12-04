@@ -151,11 +151,12 @@ class GroupPersonalCapture:
                     str(plan.history_messages[0].id),
                     str(plan.history_messages[-1].id),
                 )
-                task = await reflection._schedule_reflection(
+                await reflection._schedule_reflection(
                     replace(
                         plan, personal_window=GroupPersonalWindow(origin, key, event)
                     )
                 )
-                if task is not None:
+                task = reflection._storage_session_tasks.get(session_id)
+                if task is not None and task not in self._tasks:
                     self._tasks.add(task)
                     task.add_done_callback(self._tasks.discard)
