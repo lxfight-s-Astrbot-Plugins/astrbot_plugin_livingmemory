@@ -5,7 +5,11 @@
 
 import asyncio
 import json
+import os
+import sqlite3
+import tempfile
 import time
+from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,6 +19,8 @@ from astrbot.api import logger
 if TYPE_CHECKING:
     from ...storage.db_migration import DBMigration
     from ..managers.memory_engine import MemoryEngine
+
+_BACKUP_RETRY_SECONDS = 15 * 60
 
 
 class DecayScheduler:
@@ -67,6 +73,7 @@ class DecayScheduler:
         self._state_file = self.data_dir / "decay_state.json"
         self._task: asyncio.Task | None = None
         self._running = False
+        self._backup_retry_date: str | None = None
 
     async def _load_state(self) -> dict:
         """加载状态文件"""
@@ -89,23 +96,28 @@ class DecayScheduler:
             return {}
 
     async def _save_state(self, state: dict) -> None:
-        """保存状态文件"""
+        """Publish the scheduler state without exposing partially written JSON."""
+        await asyncio.to_thread(self._write_state, state)
+
+    def _write_state(self, state: dict) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        staged: Path | None = None
         try:
-            self.data_dir.mkdir(parents=True, exist_ok=True)
-            content = json.dumps(state, ensure_ascii=False)
-            try:
-                import aiofiles
-            except ImportError:
-                await asyncio.to_thread(
-                    self._state_file.write_text,
-                    content,
-                    encoding="utf-8",
-                )
-            else:
-                async with aiofiles.open(self._state_file, "w", encoding="utf-8") as f:
-                    await f.write(content)
-        except OSError as e:
-            logger.error(f"[衰减调度] 保存状态文件失败: {e}")
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.data_dir,
+                prefix=".decay_state.",
+                delete=False,
+            ) as output:
+                staged = Path(output.name)
+                json.dump(state, output, ensure_ascii=False)
+                output.flush()
+                os.fsync(output.fileno())
+            os.replace(staged, self._state_file)
+        finally:
+            if staged is not None:
+                staged.unlink(missing_ok=True)
 
     async def _get_last_decay_date(self) -> str | None:
         """获取上次衰减日期 (格式: YYYY-MM-DD)"""
@@ -200,8 +212,7 @@ class DecayScheduler:
                     )
 
             # 每日执行备份
-            if self.backup_enabled and self.db_migration:
-                await self._run_backup()
+            await self._ensure_daily_backup(self._get_today_str())
 
             try:
                 maintenance_result = await self.memory_engine.maintain_storage()
@@ -226,12 +237,13 @@ class DecayScheduler:
             return False
 
     async def _check_and_execute(self) -> None:
-        """检查并执行衰减（启动时调用）"""
+        """Run today's maintenance or recover its backup if decay already ran."""
         today_str = self._get_today_str()
         last_date_str = await self._get_last_decay_date()
 
         if last_date_str == today_str:
             logger.debug("[衰减调度] 今日已执行过衰减，跳过")
+            await self._ensure_daily_backup(today_str)
             return
 
         missed_days = await self._calculate_missed_days()
@@ -242,19 +254,89 @@ class DecayScheduler:
 
         await self._execute_decay(total_days)
 
-    async def _run_backup(self) -> None:
+    @staticmethod
+    def _find_daily_backup(db_path: Path, day: str) -> Path | None:
+        directory = db_path.parent / "backups"
+        stamp = day.replace("-", "")
+        pattern = f"{db_path.stem}_backup_{stamp}_" + "[0-9]" * 6 + db_path.suffix
+        for path in sorted(directory.glob(pattern), reverse=True):
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                uri = path.resolve(strict=True).as_uri() + "?mode=ro"
+                with closing(sqlite3.connect(uri, uri=True, timeout=5)) as backup:
+                    has_documents = backup.execute(
+                        "SELECT 1 FROM sqlite_master "
+                        "WHERE type = 'table' AND name = 'documents'"
+                    ).fetchone()
+                    if has_documents and backup.execute(
+                        "PRAGMA quick_check(1)"
+                    ).fetchone() == ("ok",):
+                        return path
+            except (OSError, sqlite3.Error) as error:
+                logger.warning(f"[衰减调度] 无法验证既有日备份 {path.name}: {error}")
+        return None
+
+    async def _backup_for_day(self, day: str, db_path: Path) -> bool:
+        state = await self._load_state()
+        recorded_name = state.get("last_backup_file")
+        if (
+            state.get("last_backup_date") == day
+            and isinstance(recorded_name, str)
+            and Path(recorded_name).name == recorded_name
+        ):
+            recorded = db_path.parent / "backups" / recorded_name
+            if recorded.is_file() and not recorded.is_symlink():
+                return True
+
+        # A previous process may have published the snapshot before writing state.
+        path = await asyncio.to_thread(self._find_daily_backup, db_path, day)
+        if path is None:
+            backup_path = await self._run_backup()
+            if backup_path is None:
+                return False
+            path = Path(backup_path)
+        else:
+            logger.info(f"[衰减调度] 复用已验证的每日备份: {path.name}")
+
+        state.update(last_backup_date=day, last_backup_file=path.name)
+        await self._save_state(state)
+        return True
+
+    async def _ensure_daily_backup(self, day: str) -> None:
+        if not self.backup_enabled or self.db_migration is None:
+            self._backup_retry_date = None
+            return
+        self._backup_retry_date = day
+        backup = asyncio.create_task(
+            self._backup_for_day(day, Path(self.db_migration.db_path))
+        )
+        try:
+            if await asyncio.shield(backup):
+                self._backup_retry_date = None
+        except asyncio.CancelledError:
+            # SQLite continues copying in its worker thread. Drain it before
+            # a graceful reload can start another backup for the same day.
+            await asyncio.gather(backup, return_exceptions=True)
+            raise
+        except OSError as error:
+            logger.error(f"[衰减调度] 无法确认或保存每日备份状态: {error}")
+
+    async def _run_backup(self) -> str | None:
         """执行数据库备份并清理过期备份"""
         if not self.db_migration:
-            return
+            return None
         try:
             backup_path = await self.db_migration.create_backup()
             if backup_path:
                 logger.info(f"[衰减调度] 每日备份完成: {backup_path}")
                 await self._cleanup_old_backups()
+                return backup_path
             else:
                 logger.warning("[衰减调度] 每日备份失败")
         except Exception as e:
             logger.error(f"[衰减调度] 备份异常: {e}", exc_info=True)
+        return None
 
     async def _cleanup_old_backups(self) -> None:
         """Prune expired backups and enforce total backup size budget."""
@@ -302,19 +384,36 @@ class DecayScheduler:
 
         return (target - now).total_seconds()
 
-    async def _scheduler_loop(self) -> None:
+    async def _scheduler_loop(self, *, check_now: bool = False) -> None:
         """调度器主循环"""
         while self._running:
             try:
-                wait_seconds = self._seconds_until_next_run()
-                logger.debug(f"[衰减调度] 下次执行在 {wait_seconds / 3600:.1f} 小时后")
+                if not check_now:
+                    daily_wait = self._seconds_until_next_run()
+                    clock = asyncio.get_running_loop()
+                    daily_deadline = clock.time() + daily_wait
+                    retry_date = self._backup_retry_date
+                    wait = (
+                        min(daily_wait, _BACKUP_RETRY_SECONDS)
+                        if retry_date
+                        else daily_wait
+                    )
+                    await asyncio.sleep(wait)
+                    if not self._running:
+                        break
+                    if (
+                        retry_date
+                        and wait < daily_wait
+                        and clock.time() < daily_deadline
+                    ):
+                        if retry_date == self._get_today_str():
+                            await self._ensure_daily_backup(retry_date)
+                        else:
+                            self._backup_retry_date = None
+                        continue
 
-                await asyncio.sleep(wait_seconds)
-
-                if not self._running:
-                    break
-
-                await self._execute_decay(1)
+                check_now = False
+                await self._check_and_execute()
 
             except asyncio.CancelledError:
                 logger.info("[衰减调度] 调度器被取消")
@@ -331,9 +430,16 @@ class DecayScheduler:
 
         self._running = True
 
-        await self._check_and_execute()
+        try:
+            decay_done = await self._get_last_decay_date() == self._get_today_str()
+            if not decay_done:
+                await self._check_and_execute()
+        except BaseException:
+            self._running = False
+            raise
 
-        self._task = asyncio.create_task(self._scheduler_loop())
+        # Revalidating a large snapshot must not delay readiness after a reload.
+        self._task = asyncio.create_task(self._scheduler_loop(check_now=decay_done))
         logger.info(
             f"[衰减调度] 调度器已启动 (衰减率: {self.decay_rate}, "
             f"执行时间: {self.check_hour:02d}:{self.check_minute:02d})"
