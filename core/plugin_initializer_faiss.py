@@ -177,9 +177,9 @@ class InitializerFaissMixin:
             _patched_read_index.__lmem_ascii_bridge__ = True
             _patched_write_index.__lmem_ascii_bridge__ = True
 
-            from astrbot.core.db.vec_db.faiss_impl.vec_db import (
-                FaissVecDB as LoadedFaissVecDB,
-            )
+            from .astrbot_compat import load_faiss_vec_db
+
+            LoadedFaissVecDB = load_faiss_vec_db()
         except (ImportError, ModuleNotFoundError, SystemError, OSError) as exc:
             raise InitializationError(
                 "FAISS 初始化失败，无法加载 AstrBot FaissVecDB。"

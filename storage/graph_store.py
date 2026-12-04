@@ -14,6 +14,7 @@ import aiosqlite
 from astrbot.api import logger
 
 from .graph_store_read import GraphStoreReadMixin
+from .graph_store_snapshot import GraphStoreSnapshotMixin
 from .graph_store_write import GraphStoreWriteMixin
 from .schema import GRAPH_SCHEMA_STATEMENTS
 from .sqlite_connection import open_connection
@@ -23,7 +24,11 @@ from .sqlite_connection import open_connection
 _CJK_RUN = re.compile(r"[一-鿿]+")
 
 
-class GraphStore(GraphStoreWriteMixin, GraphStoreReadMixin):
+class GraphStore(
+    GraphStoreWriteMixin,
+    GraphStoreReadMixin,
+    GraphStoreSnapshotMixin,
+):
     """Persist graph nodes, edges, and searchable entries."""
 
     _SQLITE_BATCH_SIZE = 500
