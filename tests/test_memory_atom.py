@@ -664,11 +664,11 @@ async def test_atom_retriever_touch(tmp_path: Path) -> None:
     assert updated.last_accessed_at > 1000.0
 
 
-# ---------- Graph store semantic edge merge ----------
+# ---------- Graph store edge ownership ----------
 
 
 @pytest.mark.asyncio
-async def test_graph_store_semantic_edge_merge(tmp_path: Path) -> None:
+async def test_graph_store_keeps_edge_evidence_per_source(tmp_path: Path) -> None:
     from astrbot_plugin_livingmemory.core.models.graph_models import (
         GraphEdge,
         GraphNode,
@@ -709,26 +709,23 @@ async def test_graph_store_semantic_edge_merge(tmp_path: Path) -> None:
     )
     e2_id = await store.add_edge(edge2, node_map)
 
-    # Should merge: same id returned
-    assert e1_id == e2_id
-
-    # Verify EMA-updated confidence: 0.8 * 0.7 + 0.9 * 0.3 = 0.56 + 0.27 = 0.83
+    assert e1_id != e2_id
     async with store._connect() as db:
-        cursor = await db.execute(
-            "SELECT confidence, weight FROM graph_edges WHERE id = ?", (e1_id,)
-        )
-        row = await cursor.fetchone()
-    assert row is not None
-    assert 0.8 < float(row[0]) <= 0.9  # confidence between old and new
-    assert float(row[1]) > 1.0  # weight accumulated
+        async with db.execute(
+            "SELECT source_memory_id, confidence FROM graph_edges ORDER BY source_memory_id"
+        ) as cursor:
+            assert await cursor.fetchall() == [(1, 0.8), (2, 0.9)]
 
     await store.delete_memory(1)
-    await store.delete_memory(2)
+    async with store._connect() as db:
+        async with db.execute("SELECT id FROM graph_edges") as cursor:
+            assert await cursor.fetchall() == [(e2_id,)]
 
 
 @pytest.mark.asyncio
-async def test_graph_store_semantic_merge_factors_edge_weight(tmp_path: Path) -> None:
-    """语义合并的权重累积应按 incoming edge.weight 缩放，而非固定 +0.15。"""
+async def test_graph_store_updates_edge_weight_within_one_source(
+    tmp_path: Path,
+) -> None:
     from astrbot_plugin_livingmemory.core.models.graph_models import (
         GraphEdge,
         GraphNode,
@@ -750,15 +747,15 @@ async def test_graph_store_semantic_merge_factors_edge_weight(tmp_path: Path) ->
         source_memory_id=1,
         weight=1.0,
     )
-    edge2 = GraphEdge(
+    updated_edge = GraphEdge(
         source_key=node_a.node_key,
         target_key=node_b.node_key,
         relation_type="describes",
-        source_memory_id=2,
+        source_memory_id=1,
         weight=3.0,
     )
     e1_id = await store.add_edge(edge1, node_map)
-    e2_id = await store.add_edge(edge2, node_map)
+    e2_id = await store.add_edge(updated_edge, node_map)
     assert e1_id == e2_id
 
     async with store._connect() as db:
@@ -767,8 +764,7 @@ async def test_graph_store_semantic_merge_factors_edge_weight(tmp_path: Path) ->
         )
         row = await cursor.fetchone()
 
-    # 1.0 + 3.0 * 0.15 = 1.45
-    assert float(row[0]) == pytest.approx(1.45)
+    assert float(row[0]) == pytest.approx(3.0)
 
 
 @pytest.mark.asyncio
