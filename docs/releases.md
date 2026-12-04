@@ -1,5 +1,22 @@
 # 版本与升级
 
+## 2.16.0 · 2026-12-04
+
+2.16.0 为性能、架构与功能综合升级版本，新增作用域平台别名与 WebUI 按 `persona_id` 筛选记忆，落地大库 SQLite 页复制备份、启动并行化、召回热路径与索引优化、Dashboard 非默认语言包按需加载瘦身，并完成 `MemoryEngine` 组合式架构与 7 个超大模块的模块化重构。 [下载 2.16.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.0)
+
+### 本次更新
+
+- 新增 `filtering_settings.scope_platform_aliases` 配置项，支持在 `user` 作用域模式下将 `cron` 等非交互平台映射到目标平台作用域。([#506](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/506))
+- WebUI 记忆分页列表支持按 `persona_id` 筛选（`list_memories_page()` 命中 `idx_doc_persona_metadata` 索引，新增 `list_available_personas()` 与前端人设筛选下拉框）。([#509](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/509) / [#514](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/514))
+- SQLite 逻辑大小达到 `2 GiB` 且空闲页低于 5% 时直接使用 SQLite Backup API 复制页面以缩短大库备份耗时。([#508](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/508))
+- `TextProcessor.async_init()` 后台预热 `jieba` 词典，`AtomStore.search_fts()` 改为 AND 优先 + OR 回补（20k atoms 命中中位数 `-91.2%`），补齐 `idx_graph_edges_source` 复合索引，优化图谱写入与召回缓存克隆，并并行化启动期 WAL/FAISS/BM25 初始化。([#510](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/510) / [#512](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/512) / [#518](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/518) / [#519](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/519))
+- Dashboard 非默认语言包（`en` / `ru` / `ja`）改为按需加载并移除未使用的 `studio.css`，首屏资源 gzip 降至 `67,240 B`（82.1%）。([#511](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/511))
+- 将全部 `astrbot.core.*` 导入收口至 `core/astrbot_compat.py`，将 `MemoryEngine` 重构为 `EngineService` + `RecallCache` 组合式架构，并按职责拆分 7 个超大前后端模块。([#512](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/512) / [#513](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/513) / [#515](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/515) / [#516](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/516) / [#517](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/517) / [#520](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/520) / [#521](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/521))
+
+### 安装与升级
+
+更新到 2.16.0 后重载 LivingMemory 即可生效；新增的 `idx_graph_edges_source` 索引会在启动时自动幂等创建，无需手动迁移数据库；兼容 AstrBot `4.24.2` 至 `4.30+`。
+
 ## 2.15.2 · 2026-12-02
 
 2.15.2 为 AstrBot 4.30 兼容与体验升级版本，全面适配 AstrBot 4.30 统一会话配置覆盖、有效 `agent` 配置人格解析、WebChat `turn_id` 历史回滚对账、Steering 去重、公共 `astrbot.api.*` 导出、`bot_language: auto` 会话语言跟随与前端宿主 `themeColors` 主题色同步，并保持 `>=4.24.2,<5` 向下兼容。 [下载 2.15.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.2)
