@@ -18,8 +18,6 @@ from ..retrieval.hybrid_retriever import HybridResult
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float, safe_float
 from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
-
-
 from .engine_context import EngineService
 
 
