@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from ..group_personal import is_group_personal_scope
 from ..models.graph_models import ExtractedGraph, GraphEdge, GraphEntry, GraphNode
 from .entity_resolver import EntityResolver
 
@@ -30,6 +31,9 @@ class GraphExtractor:
         When atoms are provided, each atom independently contributes nodes
         and edges with per-atom confidence scores instead of hardcoded values.
         """
+        # Shared graph nodes and edges have no per-speaker audience boundary.
+        if is_group_personal_scope((metadata or {}).get("session_id")):
+            return ExtractedGraph()
         graph = (
             self._extract_from_atoms(source_memory_id, atoms, metadata)
             if atoms

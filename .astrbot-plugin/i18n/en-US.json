@@ -443,6 +443,23 @@
                 "description": "Enable channel memory",
                 "hint": "Group summaries are stored under livingmemory:channel:<platform>:<group id>; personal memories (private summaries and explicit writes) keep their own scopes."
             },
+            "personal_capture_enabled": {
+                "description": "Personal memory by group speaker",
+                "hint": "Extract a speaker's own preferences and habits. Requires channel memory, full group capture, and user memory scope."
+            },
+            "personal_audience": {
+                "labels": ["Source group and private chats","Include other groups"],
+                "description": "Visibility of group-derived personal memories",
+                "hint": "source_group lets the speaker recall them in the source group and in private chats. user_scope also allows recall in other groups, where responses may reveal them publicly."
+            },
+            "personal_min_messages": {
+                "description": "Minimum statements per personal summary",
+                "hint": "Number of pending statements from the same speaker in one source group before an extra summary can be queued."
+            },
+            "personal_calls_per_hour": {
+                "description": "Hourly personal summary call limit",
+                "hint": "Limits model calls for personal summaries across all groups in each UTC hour. Reloads retain used quota."
+            },
             "min_user_slots": {
                 "description": "Minimum personal slots",
                 "hint": "Personal/session results kept at minimum during merged recall; channel results fill any gap. (Allowed: 0-5)"

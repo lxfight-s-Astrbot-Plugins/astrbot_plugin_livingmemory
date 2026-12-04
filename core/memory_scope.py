@@ -9,6 +9,13 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
+from .group_personal import (
+    GROUP_PERSONAL_SCOPE,
+    is_group_personal_scope,
+    personal_scope_matches,
+    stable_group_key,
+)
+
 GLOBAL_MEMORY_SCOPE = "livingmemory:global"
 CHANNEL_SCOPE_PREFIX = "livingmemory:channel"
 PLATFORM_SCOPE_PREFIX = "livingmemory:user:"
@@ -23,6 +30,7 @@ class AdapterAccess:
 
     adapter_id: str
     adapter_ids: tuple[str, ...] | None
+    group_personal_scope: str | None = None
 
 
 current_adapter_access: ContextVar[AdapterAccess | None] = ContextVar(
@@ -51,7 +59,10 @@ def adapter_access(config: Any, event: Any, *, write: bool = False):
         members = parse_value_list(shared)
         if members:
             allowed = tuple(sorted(members)) if adapter_id in members else (adapter_id,)
-    token = current_adapter_access.set(AdapterAccess(adapter_id, allowed))
+    personal = (
+        None if isinstance(event, str) else resolve_group_personal_access(config, event)
+    )
+    token = current_adapter_access.set(AdapterAccess(adapter_id, allowed, personal))
     try:
         yield
     finally:
@@ -61,18 +72,32 @@ def adapter_access(config: Any, event: Any, *, write: bool = False):
 def adapter_sql(metadata: str) -> tuple[str, list[str]]:
     """Build a parameterized ownership predicate for an internal SQL expression."""
     access = current_adapter_access.get()
-    if access is None or access.adapter_ids is None:
-        return "1", []
-    values = list(access.adapter_ids)
-    return (
-        f"json_extract({metadata}, '$.adapter_id') IN ({','.join('?' for _ in values)})",
-        values,
+    column = (
+        f"COALESCE(CASE WHEN json_valid({metadata}) "
+        f"THEN json_extract({metadata}, '$.session_id') END, '')"
     )
+    conditions = [f"{column} NOT GLOB '{GROUP_PERSONAL_SCOPE}*'"]
+    params: list[str] = []
+    if access is not None and access.group_personal_scope:
+        conditions[0] = f"({conditions[0]} OR {column} GLOB ?)"
+        params.append(access.group_personal_scope)
+    if access is not None and access.adapter_ids is not None:
+        values = list(access.adapter_ids)
+        conditions.append(
+            f"json_extract({metadata}, '$.adapter_id') IN ({','.join('?' for _ in values)})"
+        )
+        params.extend(values)
+    return " AND ".join(conditions), params
 
 
 def adapter_visible(metadata: dict[str, Any]) -> bool:
     """Apply the current adapter boundary to a loaded memory."""
     access = current_adapter_access.get()
+    scope = metadata.get("session_id")
+    if is_group_personal_scope(scope) and not personal_scope_matches(
+        scope, access.group_personal_scope if access is not None else None
+    ):
+        return False
     return (
         access is None
         or access.adapter_ids is None
@@ -83,7 +108,9 @@ def adapter_visible(metadata: dict[str, Any]) -> bool:
 def adapter_cache_key() -> tuple[str, ...] | None:
     """Return the adapter dimension for request-independent retrieval caches."""
     access = current_adapter_access.get()
-    return access.adapter_ids if access is not None else None
+    if access is None or access.group_personal_scope is None:
+        return access.adapter_ids if access is not None else None
+    return (*(access.adapter_ids or ()), access.group_personal_scope)
 
 
 def infer_adapter_id(
@@ -247,12 +274,15 @@ class EventMemoryAccess:
     channel_scope: str | None = None
     recall_persona_id: str | None = None
     legacy_scopes: tuple[str, ...] = ()
+    group_personal_scope: str | None = None
 
     @property
     def extra_read_scopes(self) -> list[str]:
         """检索时并联的附加作用域（频道公共记忆 + 旧格式用户作用域）。"""
         scopes = [self.channel_scope] if self.channel_scope else []
         scopes.extend(self.legacy_scopes)
+        if self.group_personal_scope:
+            scopes.append(self.group_personal_scope)
         return scopes
 
 
@@ -292,6 +322,7 @@ async def resolve_event_memory_access(
             if user_scope_ignores_platform(config)
             else ()
         ),
+        group_personal_scope=resolve_group_personal_access(config, event),
     )
 
 
@@ -377,6 +408,62 @@ def _scope_mode(config: Any) -> str:
     ).casefold()
 
 
+def group_personal_enabled(config: Any) -> bool:
+    return (
+        bool(_config_get(config, "channel_memory.enabled", False))
+        and bool(_config_get(config, "channel_memory.personal_capture_enabled", False))
+        and bool(_config_get(config, "session_manager.enable_full_group_capture", True))
+        and _scope_mode(config) == "user"
+    )
+
+
+def _group_personal_prefix(config: Any, event: Any) -> str | None:
+    if not group_personal_enabled(config) or not is_event_memory_allowed(config, event):
+        return None
+    sender = _event_value(event, "get_sender_id", "sender_id")
+    adapter = _event_value(event, "get_platform_id")
+    bot = _event_value(event, "get_self_id")
+    if not sender or not adapter or not bot or sender == bot:
+        return None
+    return f"{GROUP_PERSONAL_SCOPE}{stable_group_key(adapter, bot, sender)}:"
+
+
+def group_personal_target(config: Any, event: Any) -> str | None:
+    """Scope for one authenticated speaker's evidence from one source group."""
+    prefix = _group_personal_prefix(config, event)
+    group_id = _event_value(event, "get_group_id", "group_id")
+    if prefix and group_id and resolve_channel_memory_scope(config, event):
+        return prefix + stable_group_key(group_id)
+    return None
+
+
+def resolve_group_personal_access(config: Any, event: Any) -> str | None:
+    prefix = _group_personal_prefix(config, event)
+    if not prefix:
+        return None
+    if _is_group_event(event):
+        if not resolve_channel_memory_scope(config, event) or not _event_value(
+            event, "get_group_id", "group_id"
+        ):
+            return None
+        if (
+            _config_get(config, "channel_memory.personal_audience", "source_group")
+            == "user_scope"
+        ):
+            return prefix + "*"
+        return prefix + stable_group_key(
+            _event_value(event, "get_group_id", "group_id")
+        )
+    # Only an actual private message can opt into all of the speaker's source groups.
+    message_type = _event_value(event, "get_message_type")
+    origin = _event_value(event, "unified_msg_origin")
+    if message_type.rsplit(".", 1)[-1].casefold() == "friend_message" or (
+        origin.split(":", 2)[1:2] == ["FriendMessage"]
+    ):
+        return prefix + "*"
+    return None
+
+
 def normalize_memory_scopes(scopes: MemoryScopeFilter) -> list[str] | None:
     """Normalize one scope or a scope sequence into a unique ordered list.
 
@@ -430,6 +517,29 @@ def memory_scope_sql(
     scopes = normalize_memory_scopes(scope_filter)
     if not scopes:
         return "", []
+    access = current_adapter_access.get()
+    selector = access.group_personal_scope if access is not None else None
+    if any(is_group_personal_scope(scope) for scope in scopes):
+        exact = [
+            scope
+            for scope in scopes
+            if not is_group_personal_scope(scope)
+            or (not scope.endswith("*") and personal_scope_matches(scope, selector))
+        ]
+        wildcard = (
+            selector
+            if selector and selector.endswith("*") and selector in scopes
+            else None
+        )
+        clauses = []
+        if exact:
+            clauses.append(f"{column} IN ({','.join('?' for _ in exact)})")
+        if wildcard:
+            clauses.append(f"{column} GLOB ?")
+        return (
+            "(" + " OR ".join(clauses) + ")" if clauses else "0",
+            exact + ([wildcard] if wildcard else []),
+        )
     if len(scopes) == 1:
         return f"{column} = ?", scopes
     placeholders = ",".join("?" for _ in scopes)
@@ -441,7 +551,14 @@ def memory_scope_visible(
 ) -> bool:
     """Check loaded metadata against a scope filter."""
     scopes = normalize_memory_scopes(scope_filter)
-    return scopes is None or metadata.get("session_id") in scopes
+    scope = metadata.get("session_id")
+    if is_group_personal_scope(scope):
+        access = current_adapter_access.get()
+        selector = access.group_personal_scope if access is not None else None
+        return personal_scope_matches(scope, selector) and (
+            scopes is None or scope in scopes or selector in scopes
+        )
+    return scopes is None or scope in scopes
 
 
 def is_group_blacklisted(config: Any, event: Any) -> bool:
