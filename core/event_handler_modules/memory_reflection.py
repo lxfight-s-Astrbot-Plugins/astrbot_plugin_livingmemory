@@ -5,6 +5,7 @@
 
 import asyncio
 import math
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -15,9 +16,16 @@ from astrbot.api.provider import LLMResponse
 
 from ..astrbot_compat import get_event_turn_checkpoint, is_synthetic_wakeup_event
 from ..memory_scope import (
+    adapter_access,
     is_event_memory_allowed,
     is_suspicious_session_id,
     resolve_event_memory_access,
+)
+from .idle_summary import (
+    IDLE_SUMMARY_ORIGIN_KEY,
+    capture_idle_summary_origin,
+    idle_summary_cutoff,
+    read_idle_summary_origin,
 )
 from .memory_reflection_storage import MemoryReflectionStorageMixin
 
@@ -389,11 +397,18 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         self, event: AstrMessageEvent, session_id: str, response_text: str
     ) -> _ReflectionPlan | None:
         """写入助手消息、判断触发条件并计算本次总结窗口。"""
-        await self.conversation_manager.add_message_from_event(
-            event=event,
-            role="assistant",
-            content=response_text,
-        )
+        reply: dict[str, Any] = {
+            "event": event,
+            "role": "assistant",
+            "content": response_text,
+        }
+        if self.config_manager.get(
+            "reflection_engine.background_idle_summary_enabled", False
+        ):
+            origin = capture_idle_summary_origin(event)
+            if origin is not None:
+                reply["metadata"] = {IDLE_SUMMARY_ORIGIN_KEY: origin}
+        await self.conversation_manager.add_message_from_event(**reply)
         logger.debug(f"[DEBUG-Reflection] [{session_id}] 已添加助手响应消息")
 
         await self.message_utils.enforce_message_limit(session_id)
@@ -603,11 +618,15 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         async with self._reflection_semaphore:
             await self._consume_reflection_segments(plan)
 
-    async def _consume_reflection_segments(self, plan: _ReflectionPlan) -> None:
+    async def _consume_reflection_segments(
+        self, plan: _ReflectionPlan, *, segment_limit: int | None = None
+    ) -> None:
         """在同一后台任务内逐段消费积压，直到清空或达到单次片段预算。"""
         committed_any = False
-        max_segments = self.config_manager.get(
-            "reflection_engine.max_segments_per_run", 10
+        max_segments = (
+            segment_limit
+            if segment_limit is not None
+            else self.config_manager.get("reflection_engine.max_segments_per_run", 10)
         )
         for segment_index in range(max_segments):
             committed = await self._storage_task(
@@ -657,25 +676,70 @@ class MemoryReflection(MemoryReflectionStorageMixin):
 
     async def _schedule_reflection(self, plan: _ReflectionPlan) -> None:
         """创建并跟踪后台总结任务；同一会话已有任务在跑时跳过。"""
-        if self._shutting_down:
-            return
-        async with self._storage_state_lock:
-            if plan.session_id in self._storage_sessions_inflight:
-                logger.info(f"[{plan.session_id}] 已有记忆反思任务在执行，跳过本次触发")
-                return
-            self._storage_sessions_inflight.add(plan.session_id)
-
-        try:
-            task = asyncio.create_task(self._run_reflection_task(plan))
-        except Exception:
-            self._storage_sessions_inflight.discard(plan.session_id)
-            raise
-
-        self._storage_tasks.add(task)
-        self._storage_session_tasks[plan.session_id] = task
-        task.add_done_callback(
-            lambda t, sid=plan.session_id: self._on_storage_task_done(t, sid)
+        await self._schedule_session_reflection(
+            plan.session_id, lambda: self._run_reflection_task(plan)
         )
+
+    async def schedule_idle_reflection(
+        self, session_id: str, last_message_id: int
+    ) -> asyncio.Task | None:
+        """Use the normal per-session queue without adding to a busy LLM queue."""
+        if self._reflection_semaphore.locked():
+            return None
+        return await self._schedule_session_reflection(
+            session_id, lambda: self._run_idle_reflection(session_id, last_message_id)
+        )
+
+    async def _run_idle_reflection(self, session_id: str, last_message_id: int) -> None:
+        async with self._reflection_semaphore:
+            cutoff = idle_summary_cutoff(self.config_manager)
+            if cutoff is None or self._shutting_down:
+                return
+            manager = self.conversation_manager
+            revision = await self._read_session_revision(session_id)
+            last_message = await manager.store.get_last_message(session_id)
+            if last_message is None or last_message.id != last_message_id:
+                return
+            origin = read_idle_summary_origin(last_message, cutoff)
+            if origin is None:
+                return
+
+            access = await resolve_event_memory_access(
+                self.config_manager, self.context, origin
+            )
+            if not access.allowed:
+                return
+            with adapter_access(self.config_manager, origin.adapter_id, write=True):
+                total = await manager.store.get_message_count(session_id)
+                plan = await self._build_reflection_plan_for_cursor(
+                    session_id,
+                    total,
+                    revision,
+                    access.persona_id,
+                    access.channel_scope or access.scope or session_id,
+                )
+                if plan is None:
+                    return
+                latest = await manager.store.get_last_message(session_id)
+                if latest is not None and latest.id == last_message_id:
+                    # Give other idle sessions a chance before another segment.
+                    await self._consume_reflection_segments(plan, segment_limit=1)
+
+    async def _schedule_session_reflection(
+        self, session_id: str, run: Callable[[], Coroutine[Any, Any, None]]
+    ) -> asyncio.Task | None:
+        async with self._storage_state_lock:
+            if self._shutting_down:
+                return None
+            if session_id in self._storage_sessions_inflight:
+                logger.info(f"[{session_id}] 已有记忆反思任务在执行，跳过本次触发")
+                return None
+            task = asyncio.create_task(run())
+            self._storage_sessions_inflight.add(session_id)
+            self._storage_tasks.add(task)
+            self._storage_session_tasks[session_id] = task
+            task.add_done_callback(lambda t: self._on_storage_task_done(t, session_id))
+            return task
 
     def set_shutting_down(self, value: bool):
         """设置关闭状态"""
