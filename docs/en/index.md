@@ -14,7 +14,7 @@ hero:
       text: Quick Start
       link: /en/guide/getting-started
     - theme: alt
-      text: Get 2.16.0
+      text: Get 2.16.1
       link: /en/releases
 features:
   - title: Automatic long-term memory
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard and agent tools"]
 ```
 
-## 2.16.0 is released
+## 2.16.1 is released
 
-2.16.0 introduces `filtering_settings.scope_platform_aliases`, WebUI memory filtering by `persona_id`, page-copy backups for large SQLite databases, parallelized startup I/O, recall and `idx_graph_edges_source` hot-path optimizations, lazy-loaded Dashboard locale packs, and a service-composed `MemoryEngine` architecture. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
+2.16.1 fixes the Dashboard `i18n.js` / `assets/base.min.js` placeholder regression (`Invalid regular expression: /{0}/g`) introduced in 2.16.0, while retaining all 2.16.0 features, performance optimizations, and the service-composed `MemoryEngine` architecture. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
 
 ## Who is this for?
 

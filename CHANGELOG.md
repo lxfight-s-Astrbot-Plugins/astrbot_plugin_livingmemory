@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+## [2.16.1] - 2026-12-04
+
+2.16.1 为紧急热修版本，修复 2.16.0 中 Dashboard `i18n.js` 占位符替换触发 `Invalid regular expression: /{0}/g: Nothing to repeat` 导致列表分页、选择计数、语言提示与导入导出文案渲染中断的问题。
+
+### 修复
+
+- **Dashboard i18n 占位符替换异常**：`pages/dashboard/i18n.js` 在 2.16.0 重写按需语言包时，正则字符串 `new RegExp("\{" + i + "\}", "g")` 缺少一层反斜杠转义，经 esbuild 压缩到 `assets/base.min.js` 后退化为非法正则 `/{0}/g` 并抛出 `SyntaxError`。现改用无正则的 `String.prototype.replaceAll("{" + i + "}", String(arg ?? ""))`，彻底规避正则语法及 `$1`/`$&` 特殊替换语义问题，并补充同时覆盖源码 `i18n.js` 与构建产物 `assets/base.min.js` 的回归测试。
+
+### 行为变化与升级注意
+
+1. 更新到 2.16.1 后重载插件并强刷 Dashboard 页面（`Ctrl+F5`）即可生效，无需数据库迁移。
+
 ## [2.16.0] - 2026-12-04
 
 2.16.0 为性能、架构与功能综合升级版本，带来作用域平台别名、WebUI 记忆列表按人设筛选、大库 SQLite 页复制备份、启动链路与召回热路径全面提速、Dashboard 首屏按需语言包瘦身，以及 `MemoryEngine` 组合式架构与超大模块模块化重构。[#506](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/506) [#508](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/508) [#510](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/510) [#511](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/511) [#512](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/512) [#513](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/513) [#514](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/514) [#515](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/515) [#516](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/516) [#517](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/517) [#518](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/518) [#519](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/519) [#520](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/520) [#521](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/521)

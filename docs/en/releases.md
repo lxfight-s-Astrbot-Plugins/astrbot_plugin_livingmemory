@@ -1,5 +1,17 @@
 # Releases and Upgrades
 
+## 2.16.1 · December 4, 2026
+
+2.16.1 is a hotfix release fixing a Dashboard regression in 2.16.0 where `i18n.js` / `assets/base.min.js` threw `Invalid regular expression: /{0}/g: Nothing to repeat` on any formatted message containing `{0}` placeholders (such as pagination, selection count, and import/export notices). [Download 2.16.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.1)
+
+### What changed
+
+- Replace the broken regex interpolation in `pages/dashboard/i18n.js` (`window.t()`) with `String.prototype.replaceAll("{" + i + "}", String(arg ?? ""))`, rebuild `assets/base.min.js`, and add regression tests covering both source and built bundles.
+
+### Install and upgrade
+
+Update to 2.16.1, reload the plugin, and hard-refresh the Dashboard (`Ctrl+F5`). No database migration is required.
+
 ## 2.16.0 · December 4, 2026
 
 2.16.0 is a performance, architecture, and feature release adding scope platform aliases, WebUI memory filtering by `persona_id`, page-copy backups for large SQLite databases, startup parallelization, recall and index hot-path optimizations, lazy-loaded Dashboard locale packs, and a service-composed `MemoryEngine` architecture across 7 modularized large files. [Download 2.16.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.0)

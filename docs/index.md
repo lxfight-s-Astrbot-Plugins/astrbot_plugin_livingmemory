@@ -14,7 +14,7 @@ hero:
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
-      text: 2.16.0 稳定版
+      text: 2.16.1 稳定版
       link: /releases
 features:
   - title: 自动长期记忆
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard 与 Agent 工具"]
 ```
 
-## 2.16.0 已发布
+## 2.16.1 已发布
 
-2.16.0 新增 `filtering_settings.scope_platform_aliases` 作用域平台别名与 WebUI 按 `persona_id` 筛选记忆，落地大库 SQLite 页复制备份、启动链路并行化、召回热路径与 `idx_graph_edges_source` 索引优化、Dashboard 非默认语言包按需加载瘦身，并完成 `MemoryEngine` 组合式服务重构。下载与升级步骤见[版本与升级](/releases)。
+2.16.1 修复 2.16.0 中 Dashboard `i18n.js` / `assets/base.min.js` 占位符替换触发 `Invalid regular expression: /{0}/g` 导致分页与带参数文案渲染中断的问题，并完整保留 2.16.0 的作用域平台别名、WebUI 按 `persona_id` 筛选、大库页复制备份、启动与召回提速及 `MemoryEngine` 组合式架构。下载与升级步骤见[版本与升级](/releases)。
 
 ## 这份文档适合谁？
 
