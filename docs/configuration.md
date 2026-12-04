@@ -217,6 +217,8 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | `forgetting_agent.cleanup_days_threshold` | `120` | 进入清理候选的天数 |
 | `forgetting_agent.cleanup_importance_threshold` | `0.25` | 清理候选的重要性阈值 |
 
+SQLite 备份会读取已提交的数据。数据库达到 2 GiB 且空闲页少于总页数的 5% 时，插件直接复制数据库页，以减少备份时间。其他情况优先使用 `VACUUM INTO` 压缩快照。两种方式都会在替换目标文件前执行 `PRAGMA quick_check`。
+
 生产使用建议保持备份和迁移备份开启。自动归档默认开启，原始文档仍可在 Dashboard 查看和恢复，恢复时会重新生成 Embedding 并重建 BM25、图谱和记忆原子索引。启动和每日备份后会按保留策略自动清理过期备份（版本备份保留最近 2 份、备份总量上限 512 MB）。
 
 ## 记忆库整合

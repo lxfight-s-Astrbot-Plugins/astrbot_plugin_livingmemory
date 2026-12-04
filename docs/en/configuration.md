@@ -220,6 +220,8 @@ For relationship-heavy use, increase graph-route weight or set `expansion_hops` 
 | `forgetting_agent.cleanup_days_threshold` | `120` | Age threshold for cleanup candidates |
 | `forgetting_agent.cleanup_importance_threshold` | `0.25` | Importance threshold for cleanup candidates |
 
+SQLite backups include committed data. For databases of at least 2 GiB with fewer than 5% of pages on the freelist, the plugin copies pages directly to reduce backup time. Other databases use `VACUUM INTO` for compaction when available. Both paths run `PRAGMA quick_check` before replacing the destination file.
+
 Automatic archiving is enabled by default; source documents remain visible and restorable in the Dashboard. Restoring regenerates the embedding and rebuilds BM25, graph, and memory-atom indexes.
 
 ## Memory store consolidation
