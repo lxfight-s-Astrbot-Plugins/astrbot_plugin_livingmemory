@@ -14,12 +14,10 @@ import aiosqlite
 from astrbot.api import logger
 
 from ..core.models.conversation_models import Message, Session, serialize_to_json
+from .conversation_store_maintenance import ConversationStoreMaintenanceMixin
 from .sqlite_connection import open_connection
 
 _SUPPORTS_RETURNING = sqlite3.sqlite_version_info >= (3, 35, 0)
-
-
-from .conversation_store_maintenance import ConversationStoreMaintenanceMixin
 
 
 class ConversationStore(ConversationStoreMaintenanceMixin):
