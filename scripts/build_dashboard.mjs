@@ -122,6 +122,15 @@ artifacts.set(
   "base.min.js",
   await minifyScriptBundle("LivingMemory dashboard base bundle", BASE_SOURCES)
 );
+/* 非默认语言包按需加载，不进入首屏 base.min.js。 */
+for (const lang of ["en", "ru", "ja"]) {
+  const dict = JSON.parse(readSource(`locales/${lang}.json`));
+  artifacts.set(
+    `i18n-${lang}.min.js`,
+    `/* LivingMemory dashboard locale (${lang}) (generated; edit locales/${lang}.json and rebuild) */\n` +
+      `window.lmRegisterLocale&&window.lmRegisterLocale(${JSON.stringify(lang)},${JSON.stringify(dict)});\n`
+  );
+}
 artifacts.set(
   "graph.min.js",
   await minifyScriptBundle("LivingMemory dashboard graph bundle", GRAPH_SOURCES)

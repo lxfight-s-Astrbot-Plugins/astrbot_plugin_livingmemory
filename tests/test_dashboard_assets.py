@@ -1,3 +1,4 @@
+import json
 import re
 import shutil
 import subprocess
@@ -16,11 +17,15 @@ def test_dashboard_supports_japanese_locale() -> None:
     assert 'data-lang="ja"' in index
     assert '"zh", "en", "ru", "ja"' in source
 
-    msg_block = source.split("const MSG = {", 1)[1].split("const MSG_JA", 1)[0]
-    ja_block = source.split("const MSG_JA = {", 1)[1].split("  };", 1)[0]
-    msg_keys = set(re.findall(r'"([A-Za-z0-9_.]+)":\s*\{', msg_block))
-    ja_keys = set(re.findall(r'"([A-Za-z0-9_.]+)":\s*"', ja_block))
-    assert ja_keys == msg_keys, "MSG_JA 必须覆盖全部 dashboard 文案"
+    zh_match = re.search(r"const MSG_ZH = (\{[\s\S]*?\n  \});", source)
+    assert zh_match is not None, "MSG_ZH 字典块必须存在"
+    zh_keys = set(json.loads(zh_match.group(1)).keys())
+    for lang in ("en", "ru", "ja"):
+        locale_path = DASHBOARD / "locales" / f"{lang}.json"
+        assert locale_path.is_file(), f"缺少语言包源文件 {locale_path.name}"
+        locale_keys = set(json.loads(locale_path.read_text(encoding="utf-8")).keys())
+        assert locale_keys == zh_keys, f"{lang}.json 必须覆盖全部 dashboard 文案"
+        assert (DASHBOARD / "assets" / f"i18n-{lang}.min.js").is_file()
 
 
 def test_dashboard_loads_built_assets_instead_of_uncompressed_sources() -> None:
