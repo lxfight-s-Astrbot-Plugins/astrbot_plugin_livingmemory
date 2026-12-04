@@ -223,6 +223,7 @@ class LivingMemoryPlugin(Star):
                     conversation_manager=self.initializer.conversation_manager,  # type: ignore[arg-type]
                     consolidation_manager=self.initializer.consolidation_manager,
                 )
+                self.event_handler.start_idle_summary()
 
             # 创建命令处理器（幂等）
             if not self.command_handler:

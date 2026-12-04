@@ -124,6 +124,8 @@ class ConversationManager:
         event: Any,  # AstrBot MessageEvent
         role: str,
         content: str,
+        *,
+        metadata: dict[str, Any] | None = None,
     ) -> Message | None:
         """
         从AstrBot事件添加消息(自动提取发送者信息)
@@ -132,6 +134,7 @@ class ConversationManager:
             event: AstrBot的MessageEvent对象
             role: 消息角色 ("user" 或 "assistant")
             content: 消息内容
+            metadata: 由调用方提供的附加消息元数据
 
         Returns:
             创建的Message对象；框架合成的唤醒事件返回 None（不写入）
@@ -211,7 +214,7 @@ class ConversationManager:
         # 记录 LLM 轮次标识（webchat 事件 extra 携带：4.30 为 turn_id，旧版为
         # llm_checkpoint_id），用于 WebUI 编辑/重试后的对话历史对账
         # （见 core/utils/history_alignment.py）
-        metadata: dict[str, Any] = {}
+        metadata = dict(metadata or {})
         checkpoint_id, _ = get_event_turn_checkpoint(event)
         if checkpoint_id:
             metadata["llm_checkpoint_id"] = checkpoint_id
