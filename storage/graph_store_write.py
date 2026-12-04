@@ -444,38 +444,30 @@ class GraphStoreWriteMixin:
 
     async def delete_memory(self, source_memory_id: int) -> list[int]:
         """Delete graph artifacts belonging to one source memory."""
-        removed_vectors = await self.batch_delete_memories([source_memory_id])
-        return removed_vectors.get(source_memory_id, [])
+        async with self._connect() as db:
+            vector_doc_ids, candidate_node_ids = await self._delete_memory_rows(
+                db, source_memory_id
+            )
+            await self._delete_orphan_nodes(db, candidate_node_ids)
+            await db.commit()
+        return vector_doc_ids
 
     async def _delete_memory_rows(
-        self, db: aiosqlite.Connection, source_memory_ids: list[int]
-    ) -> tuple[dict[int, list[int]], set[int]]:
-        """Delete one batch of sources within the caller's write transaction."""
-        placeholders = ",".join("?" for _ in source_memory_ids)
-        async with db.execute(
-            f"""
-            SELECT id, source_memory_id, vector_doc_id FROM graph_entries
-            WHERE source_memory_id IN ({placeholders})
-            """,
-            source_memory_ids,
-        ) as cursor:
-            rows = await cursor.fetchall()
-        entry_ids = [entry_id for entry_id, _, _ in rows]
-        removed_vectors: dict[int, list[int]] = {}
-        for _, source_memory_id, vector_doc_id in rows:
-            if vector_doc_id is not None:
-                removed_vectors.setdefault(source_memory_id, []).append(vector_doc_id)
-
-        candidate_node_ids = await self._entry_node_ids(db, entry_ids)
-        async with db.execute(
-            f"""
-            SELECT source_node_id, target_node_id FROM graph_edges
-            WHERE source_memory_id IN ({placeholders})
-            """,
-            source_memory_ids,
-        ) as cursor:
-            for source_node_id, target_node_id in await cursor.fetchall():
-                candidate_node_ids.update((source_node_id, target_node_id))
+        self, db: aiosqlite.Connection, source_memory_id: int
+    ) -> tuple[list[int], set[int]]:
+        """Delete one memory's entries/edges without committing or pruning nodes."""
+        if not db.in_transaction:
+            await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "SELECT id, vector_doc_id FROM graph_entries WHERE source_memory_id = ?",
+            (source_memory_id,),
+        )
+        rows = await cursor.fetchall()
+        entry_ids = [int(row[0]) for row in rows]
+        vector_doc_ids = [int(row[1]) for row in rows if row[1] is not None]
+        candidate_node_ids = await self._memory_node_ids(
+            db, source_memory_id, entry_ids
+        )
 
         for entry_batch in self._chunked(entry_ids, self._SQLITE_BATCH_SIZE):
             entry_placeholders = ",".join("?" for _ in entry_batch)
@@ -492,12 +484,164 @@ class GraphStoreWriteMixin:
                 entry_batch,
             )
 
-        await self._preserve_shared_edges(db, source_memory_ids)
+        await self._preserve_shared_edges(db, [source_memory_id])
         await db.execute(
-            f"DELETE FROM graph_edges WHERE source_memory_id IN ({placeholders})",
-            source_memory_ids,
+            "DELETE FROM graph_edges WHERE source_memory_id = ?",
+            (source_memory_id,),
         )
-        return removed_vectors, candidate_node_ids
+        return vector_doc_ids, candidate_node_ids
+
+    async def store_graph_structure(
+        self,
+        nodes: list[GraphNode],
+        edges: list[GraphEdge],
+        entries: list[GraphEntry],
+    ) -> list[int]:
+        """Upsert one memory's nodes, edges and entries in a single transaction."""
+        async with self._connect() as db:
+            entry_ids = await self._write_structure_rows(
+                db, nodes, edges, entries, self._now_iso()
+            )
+            await db.commit()
+        return entry_ids
+
+    async def replace_memory_graph(
+        self,
+        source_memory_id: int,
+        nodes: list[GraphNode],
+        edges: list[GraphEdge],
+        entries: list[GraphEntry],
+    ) -> tuple[list[int], list[int]]:
+        """Replace one memory's graph artifacts in a single transaction.
+
+        旧图数据、孤儿节点清理与新图写入合并为一次提交，写一条记忆不再为
+        节点/边/入口/删除各开一次连接。旧向量 id 返回给调用方，在 SQL 提交后
+        由 FAISS 侧删除，避免把网络型 embedding 调用留在写事务里。
+
+        Returns:
+            (removed_vector_doc_ids, entry_ids) 二元组.
+        """
+        async with self._connect() as db:
+            removed_vector_doc_ids, candidate_node_ids = await self._delete_memory_rows(
+                db, source_memory_id
+            )
+            entry_ids = await self._write_structure_rows(
+                db, nodes, edges, entries, self._now_iso()
+            )
+            await self._delete_orphan_nodes(db, candidate_node_ids)
+            await db.commit()
+        return removed_vector_doc_ids, entry_ids
+
+    async def _write_structure_rows(
+        self,
+        db: aiosqlite.Connection,
+        nodes: list[GraphNode],
+        edges: list[GraphEdge],
+        entries: list[GraphEntry],
+        now: str,
+    ) -> list[int]:
+        """Write nodes, edges and entries through an existing connection."""
+        node_key_to_id: dict[str, int] = {}
+        edge_key_to_id: dict[str, int] = {}
+        entry_ids: list[int] = []
+
+        for node in nodes:
+            node_key_to_id[node.node_key] = await self._upsert_node(db, node, now)
+
+        for edge in edges:
+            source_node_id = node_key_to_id.get(edge.source_key)
+            target_node_id = node_key_to_id.get(edge.target_key)
+            if source_node_id is None or target_node_id is None:
+                continue
+            edge_key_to_id[edge.edge_key] = await self._add_edge(
+                db, edge, source_node_id, target_node_id, now
+            )
+
+        for entry in entries:
+            edge_id = None
+            if entry.relation_type and len(entry.node_keys) >= 2:
+                edge_key = (
+                    f"{entry.node_keys[0]}|{entry.relation_type}|"
+                    f"{entry.node_keys[1]}|{entry.source_memory_id}"
+                )
+                edge_id = edge_key_to_id.get(edge_key)
+            entry_ids.append(
+                await self._add_entry(db, entry, node_key_to_id, edge_id, now)
+            )
+        return entry_ids
+
+    async def batch_delete_memories(
+        self, source_memory_ids: list[int]
+    ) -> dict[int, list[int]]:
+        """Batch delete graph artifacts for multiple source memories."""
+        result: dict[int, list[int]] = {}
+        if not source_memory_ids:
+            return result
+
+        normalized_ids = sorted({int(item) for item in source_memory_ids})
+        candidate_node_ids: set[int] = set()
+        async with self._connect() as db:
+            for batch in self._chunked(normalized_ids, self._SQLITE_BATCH_SIZE):
+                memory_placeholders = ",".join("?" * len(batch))
+                if not db.in_transaction:
+                    await db.execute("BEGIN IMMEDIATE")
+
+                cursor = await db.execute(
+                    f"""
+                    SELECT id, source_memory_id, vector_doc_id
+                    FROM graph_entries
+                    WHERE source_memory_id IN ({memory_placeholders})
+                    """,
+                    batch,
+                )
+                rows = await cursor.fetchall()
+                entry_ids: list[int] = []
+                for row in rows:
+                    entry_id = int(row[0])
+                    memory_id = int(row[1])
+                    vector_doc_id = row[2]
+                    entry_ids.append(entry_id)
+                    if vector_doc_id is not None:
+                        result.setdefault(memory_id, []).append(int(vector_doc_id))
+
+                entry_node_ids = await self._entry_node_ids(db, entry_ids)
+                candidate_node_ids.update(entry_node_ids)
+
+                for entry_batch in self._chunked(entry_ids, self._SQLITE_BATCH_SIZE):
+                    entry_placeholders = ",".join("?" * len(entry_batch))
+                    await db.execute(
+                        f"DELETE FROM livingmemory_graph_entries_fts WHERE entry_id IN ({entry_placeholders})",
+                        entry_batch,
+                    )
+                    await db.execute(
+                        f"DELETE FROM graph_entry_nodes WHERE entry_id IN ({entry_placeholders})",
+                        entry_batch,
+                    )
+                    await db.execute(
+                        f"DELETE FROM graph_entries WHERE id IN ({entry_placeholders})",
+                        entry_batch,
+                    )
+
+                cursor = await db.execute(
+                    f"""
+                    SELECT source_node_id, target_node_id
+                    FROM graph_edges
+                    WHERE source_memory_id IN ({memory_placeholders})
+                    """,
+                    batch,
+                )
+                for source_node_id, target_node_id in await cursor.fetchall():
+                    candidate_node_ids.add(int(source_node_id))
+                    candidate_node_ids.add(int(target_node_id))
+                await self._preserve_shared_edges(db, batch)
+                await db.execute(
+                    f"DELETE FROM graph_edges WHERE source_memory_id IN ({memory_placeholders})",
+                    batch,
+                )
+
+            await self._delete_orphan_nodes(db, candidate_node_ids)
+            await db.commit()
+        return result
 
     async def _preserve_shared_edges(
         self, db: aiosqlite.Connection, source_memory_ids: list[int]
@@ -571,106 +715,22 @@ class GraphStoreWriteMixin:
                 (new_edge_id, old_edge_id, owner_id),
             )
 
-    async def store_graph_structure(
-        self,
-        nodes: list[GraphNode],
-        edges: list[GraphEdge],
-        entries: list[GraphEntry],
-    ) -> list[int]:
-        """Upsert one memory's nodes, edges and entries in a single transaction."""
-        async with self._connect() as db:
-            entry_ids = await self._write_structure_rows(
-                db, nodes, edges, entries, self._now_iso()
-            )
-            await db.commit()
-        return entry_ids
-
-    async def replace_memory_graph(
-        self,
-        source_memory_id: int,
-        nodes: list[GraphNode],
-        edges: list[GraphEdge],
-        entries: list[GraphEntry],
-    ) -> tuple[list[int], list[int]]:
-        """Replace one memory's graph artifacts in a single transaction.
-
-        旧图数据、孤儿节点清理与新图写入合并为一次提交，写一条记忆不再为
-        节点/边/入口/删除各开一次连接。旧向量 id 返回给调用方，在 SQL 提交后
-        由 FAISS 侧删除，避免把网络型 embedding 调用留在写事务里。
-
-        Returns:
-            (removed_vector_doc_ids, entry_ids) 二元组.
-        """
-        async with self._connect() as db:
-            await db.execute("BEGIN IMMEDIATE")
-            removed_vectors, candidate_node_ids = await self._delete_memory_rows(
-                db, [source_memory_id]
-            )
-            entry_ids = await self._write_structure_rows(
-                db, nodes, edges, entries, self._now_iso()
-            )
-            await self._delete_orphan_nodes(db, candidate_node_ids)
-            await db.commit()
-        return removed_vectors.get(source_memory_id, []), entry_ids
-
-    async def _write_structure_rows(
+    async def _memory_node_ids(
         self,
         db: aiosqlite.Connection,
-        nodes: list[GraphNode],
-        edges: list[GraphEdge],
-        entries: list[GraphEntry],
-        now: str,
-    ) -> list[int]:
-        """Write nodes, edges and entries through an existing connection."""
-        node_key_to_id: dict[str, int] = {}
-        edge_key_to_id: dict[str, int] = {}
-        entry_ids: list[int] = []
-
-        for node in nodes:
-            node_key_to_id[node.node_key] = await self._upsert_node(db, node, now)
-
-        for edge in edges:
-            source_node_id = node_key_to_id.get(edge.source_key)
-            target_node_id = node_key_to_id.get(edge.target_key)
-            if source_node_id is None or target_node_id is None:
-                continue
-            edge_key_to_id[edge.edge_key] = await self._add_edge(
-                db, edge, source_node_id, target_node_id, now
-            )
-
-        for entry in entries:
-            edge_id = None
-            if entry.relation_type and len(entry.node_keys) >= 2:
-                edge_key = (
-                    f"{entry.node_keys[0]}|{entry.relation_type}|"
-                    f"{entry.node_keys[1]}|{entry.source_memory_id}"
-                )
-                edge_id = edge_key_to_id.get(edge_key)
-            entry_ids.append(
-                await self._add_entry(db, entry, node_key_to_id, edge_id, now)
-            )
-        return entry_ids
-
-    async def batch_delete_memories(
-        self, source_memory_ids: list[int]
-    ) -> dict[int, list[int]]:
-        """Batch delete graph artifacts for multiple source memories."""
-        result: dict[int, list[int]] = {}
-        if not source_memory_ids:
-            return result
-
-        normalized_ids = sorted({int(item) for item in source_memory_ids})
-        candidate_node_ids: set[int] = set()
-        async with self._connect() as db:
-            await db.execute("BEGIN IMMEDIATE")
-            for batch in self._chunked(normalized_ids, self._SQLITE_BATCH_SIZE):
-                removed_vectors, node_ids = await self._delete_memory_rows(db, batch)
-                result.update(removed_vectors)
-                candidate_node_ids.update(node_ids)
-
-            await self._delete_orphan_nodes(db, candidate_node_ids)
-            await db.commit()
-        return result
+        source_memory_id: int,
+        entry_ids: list[int],
+    ) -> set[int]:
+        """Collect nodes referenced by one memory's entries and edges."""
+        node_ids = await self._entry_node_ids(db, entry_ids)
+        cursor = await db.execute(
+            "SELECT source_node_id, target_node_id FROM graph_edges WHERE source_memory_id = ?",
+            (source_memory_id,),
+        )
+        for source_node_id, target_node_id in await cursor.fetchall():
+            node_ids.add(int(source_node_id))
+            node_ids.add(int(target_node_id))
+        return node_ids
 
     async def _entry_node_ids(
         self, db: aiosqlite.Connection, entry_ids: list[int]
