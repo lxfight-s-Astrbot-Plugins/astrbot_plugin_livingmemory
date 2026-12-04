@@ -569,7 +569,7 @@ class GraphStoreWriteMixin:
     async def _delete_memory_rows(
         self, db: aiosqlite.Connection, source_memory_id: int
     ) -> tuple[list[int], set[int]]:
-        """Delete one memory's graph rows after its FTS cleanup."""
+        """Delete one memory's entries/edges without committing or pruning nodes."""
         cursor = await db.execute(
             "SELECT id, vector_doc_id FROM graph_entries WHERE source_memory_id = ?",
             (source_memory_id,),
