@@ -14,7 +14,7 @@ hero:
       text: Quick Start
       link: /en/guide/getting-started
     - theme: alt
-      text: Get 2.15.2
+      text: Get 2.16.0
       link: /en/releases
 features:
   - title: Automatic long-term memory
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard and agent tools"]
 ```
 
-## 2.15.2 is released
+## 2.16.0 is released
 
-2.15.2 adds full AstrBot 4.30 compatibility—unified session config overrides for passive capture, effective `agent` persona resolution, WebChat `turn_id` rewind reconciliation, Steering deduplication, public `astrbot.api.*` imports, `bot_language: auto` session locale following, and host `themeColors` accent synchronization—while staying backward compatible with `>=4.24.2,<5`. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
+2.16.0 introduces `filtering_settings.scope_platform_aliases`, WebUI memory filtering by `persona_id`, page-copy backups for large SQLite databases, parallelized startup I/O, recall and `idx_graph_edges_source` hot-path optimizations, lazy-loaded Dashboard locale packs, and a service-composed `MemoryEngine` architecture. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
 
 ## Who is this for?
 

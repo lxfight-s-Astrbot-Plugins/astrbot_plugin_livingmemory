@@ -1,5 +1,22 @@
 # Releases and Upgrades
 
+## 2.16.0 · December 4, 2026
+
+2.16.0 is a performance, architecture, and feature release adding scope platform aliases, WebUI memory filtering by `persona_id`, page-copy backups for large SQLite databases, startup parallelization, recall and index hot-path optimizations, lazy-loaded Dashboard locale packs, and a service-composed `MemoryEngine` architecture across 7 modularized large files. [Download 2.16.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.0)
+
+### What changed
+
+- Add `filtering_settings.scope_platform_aliases` so non-interactive sources such as `cron` can map onto a target platform's `user` memory scope without affecting allowlists, group boundaries, or identity resolution. ([#506](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/506))
+- Add `persona_id` filtering to `list_memories_page()` (backed by `idx_doc_persona_metadata`), expose `list_available_personas()`, and add a persona filter selector to the Dashboard memory list. ([#509](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/509) / [#514](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/514))
+- Use SQLite's online Backup API page copy for databases of at least `2 GiB` with fewer than 5% free pages while retaining `PRAGMA quick_check` and standalone `PRAGMA journal_mode = DELETE` snapshots. ([#508](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/508))
+- Warm up `jieba` asynchronously in `TextProcessor.async_init()`, switch `AtomStore.search_fts()` to AND-first with OR backfill (`-91.2%` hit latency on 20k atoms), add `idx_graph_edges_source` and skip redundant bigram FTS rewrites on existing graph nodes, replace `copy.deepcopy()` in recall cache with `clone_hybrid_results()`, and parallelize startup WAL/FAISS/BM25 initialization. ([#510](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/510) / [#512](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/512) / [#518](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/518) / [#519](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/519))
+- Lazy-load non-default Dashboard locales (`en` / `ru` / `ja`) and remove unused `studio.css`, reducing first-load gzip to `67,240 B` (82.1% of budget). ([#511](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/511))
+- Consolidate all `astrbot.core.*` imports into `core/astrbot_compat.py`, refactor `MemoryEngine` from 6-mixin inheritance to composed `EngineService` + `RecallCache`, and split 7 oversized backend/frontend modules along responsibility boundaries. ([#512](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/512) / [#513](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/513) / [#515](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/515) / [#516](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/516) / [#517](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/517) / [#520](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/520) / [#521](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/521))
+
+### Install and upgrade
+
+Update to 2.16.0 and reload LivingMemory. The new `idx_graph_edges_source` index is created automatically on startup with no manual database migration required; compatible with AstrBot `4.24.2` through `4.30+`.
+
 ## 2.15.2 · December 2, 2026
 
 2.15.2 is an AstrBot 4.30 compatibility and experience upgrade covering unified session config overrides, effective `agent` persona resolution, WebChat `turn_id` rewind reconciliation, Steering deduplication, public `astrbot.api.*` imports, `bot_language: auto` session locale following, and host `themeColors` accent synchronization, while retaining backward compatibility with AstrBot `>=4.24.2,<5`. [Download 2.15.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.15.2)
