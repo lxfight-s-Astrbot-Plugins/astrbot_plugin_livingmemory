@@ -9,7 +9,9 @@ sorts as the memory bank grows.
 """
 
 import json
+import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -199,3 +201,70 @@ async def test_graph_edges_neighbor_query_uses_source_and_target_indexes(
     assert "idx_graph_edges_source" in plan, plan
     assert "idx_graph_edges_target" in plan, plan
     assert "idx_graph_edges_status_weight" not in plan, plan
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("previous_source", [None, "previous SQLite source"])
+async def test_existing_timestamp_indexes_are_rebuilt_before_decay(
+    tmp_path: Path, previous_source: str | None
+):
+    path = tmp_path / "memory.db"
+    engine = await _make_engine(tmp_path)
+    try:
+        async with engine._write_transaction() as db:
+            await db.execute(
+                "INSERT INTO documents(doc_id, text, metadata, created_at, updated_at) "
+                "VALUES ('memory-1', 'synthetic memory', ?, '2026-01-01', '2026-01-01')",
+                (
+                    json.dumps(
+                        {
+                            "create_time": 1.25,
+                            "last_access_time": 2.5,
+                            "importance": 0.5,
+                        }
+                    ),
+                ),
+            )
+    finally:
+        await engine.close()
+
+    # Build stale keys with a different JSON number conversion. Opening the file
+    # normally again simulates switching back to SQLite's built-in conversion.
+    with closing(sqlite3.connect(path)) as db, db:
+        db.create_function("json_extract", 2, lambda *_: 0.0, deterministic=True)
+        db.execute("REINDEX idx_doc_create_time")
+        db.execute("REINDEX idx_doc_last_access_metadata")
+        if previous_source is None:
+            db.execute(
+                "DELETE FROM migration_status WHERE key = 'document_timestamp_indexes_sqlite_source'"
+            )
+        else:
+            db.execute(
+                "UPDATE migration_status SET value = ? "
+                "WHERE key = 'document_timestamp_indexes_sqlite_source'",
+                (previous_source,),
+            )
+
+    with closing(sqlite3.connect(path)) as db:
+        before = db.execute("SELECT * FROM documents NOT INDEXED").fetchall()
+        problems = [row[0] for row in db.execute("PRAGMA integrity_check")]
+        assert any("idx_doc_create_time" in problem for problem in problems)
+        assert any("idx_doc_last_access_metadata" in problem for problem in problems)
+
+    engine = await _make_engine(tmp_path)
+    try:
+        db = engine.db_connection
+        assert [
+            tuple(row)
+            for row in await db.execute_fetchall("SELECT * FROM documents NOT INDEXED")
+        ] == before
+        assert [
+            tuple(row) for row in await db.execute_fetchall("PRAGMA integrity_check")
+        ] == [("ok",)]
+        statements = []
+        await db.set_trace_callback(statements.append)
+        await engine._create_tables()
+        assert not any(sql.startswith("REINDEX") for sql in statements)
+        assert await engine.apply_daily_decay(0.1) == 1
+    finally:
+        await engine.close()
