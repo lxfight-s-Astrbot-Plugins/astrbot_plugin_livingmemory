@@ -136,14 +136,22 @@ class LivingMemoryPlugin(Star):
         self._background_tasks: set[asyncio.Task] = set()
         self._component_init_lock = asyncio.Lock()
         self._llm_tools_registered = False
+        self._init_started = False
         self._terminating = False
         self._external_api_server = None
 
         self.page_api = PluginPageApi(self)
+
+    async def initialize(self) -> None:
+        """AstrBot 插件异步激活钩子：注册路由、激活引用并拉起非阻塞初始化。"""
+        if self._terminating or self._init_started:
+            return
+        self._init_started = True
         self.page_api.register_routes()
         set_active_plugin(self)
 
-        # 启动非阻塞的初始化任务
+        # 仍通过后台任务异步初始化，避免阻塞宿主串行加载其他插件，
+        # 也避免在 provider_manager.initialize() 完成前产生时序依赖。
         self._create_tracked_task(self._initialize_plugin())
 
     def _create_tracked_task(self, coro) -> asyncio.Task:
