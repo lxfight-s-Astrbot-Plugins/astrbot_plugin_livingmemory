@@ -376,3 +376,43 @@ async def test_write_failure_keeps_dirty_for_retry(tmp_path, monkeypatch):
     loaded = faiss.read_index(storage.path)
     assert loaded.ntotal == 10
     await persister.aclose()
+
+
+@pytest.mark.asyncio
+async def test_search_uses_bounded_executor_with_single_openmp_thread(tmp_path):
+    """单向量召回应落在有界专用查询池中，且每个工作线程将 FAISS OpenMP 限为 1（#531）。"""
+    import threading
+
+    storage = _make_storage(tmp_path)
+    _add_vectors(storage, 0, 16)
+    real_index = storage.index
+    observed_threads: list[str] = []
+    observed_omp: list[int] = []
+    guard = threading.Lock()
+
+    class _ObservedIndex:
+        def search(self, x, k, **kwargs):
+            with guard:
+                observed_threads.append(threading.current_thread().name)
+                observed_omp.append(int(faiss.omp_get_max_threads()))
+            return real_index.search(x, k, **kwargs)
+
+    storage.index = _ObservedIndex()
+    persister = install_async_persist(storage, debounce_seconds=0)
+    try:
+        query = np.ones(8, dtype=np.float32)
+        results = await asyncio.gather(*[persister.search(query, 4) for _ in range(6)])
+        assert len(results) == 6
+        for distances, ids in results:
+            assert distances.shape == (1, 4)
+            assert ids.shape == (1, 4)
+
+        assert len(observed_threads) == 6
+        assert all(name.startswith("lmem-faiss-search") for name in observed_threads)
+        assert len(set(observed_threads)) <= faiss_async_persist.DEFAULT_SEARCH_WORKERS
+        assert observed_omp == [1] * 6
+    finally:
+        storage.index = real_index
+        await persister.aclose()
+
+    assert persister._search_executor._shutdown is True
