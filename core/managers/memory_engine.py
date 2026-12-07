@@ -535,6 +535,35 @@ class MemoryEngine:
                     f"{', '.join(missing_columns)}"
                 )
 
+            # SQLite builds can round JSON floats differently. Rebuild these
+            # expression indexes before any writes to an existing documents table.
+            for statement in DOCUMENTS_INDEX_STATEMENTS:
+                await connection.execute(statement)
+            for statement in MIGRATION_STATUS_SCHEMA_STATEMENTS:
+                await connection.execute(statement)
+            source_id = (
+                await connection.execute_fetchall("SELECT sqlite_source_id()")
+            )[0][0]
+            # Use a new key so the earlier timestamp-only repair runs again.
+            float_index_key = "document_float_indexes_sqlite_source"
+            previous_source = await connection.execute_fetchall(
+                "SELECT value FROM migration_status WHERE key = ?",
+                (float_index_key,),
+            )
+            if not previous_source or previous_source[0][0] != source_id:
+                await connection.execute("REINDEX main.idx_doc_create_time")
+                await connection.execute("REINDEX main.idx_doc_last_access_metadata")
+                await connection.execute("REINDEX main.idx_doc_importance_metadata")
+                await connection.execute(
+                    """
+                    INSERT INTO migration_status (key, value, updated_at)
+                    VALUES (?, ?, datetime('now'))
+                    ON CONFLICT(key) DO UPDATE SET
+                        value = excluded.value, updated_at = excluded.updated_at
+                    """,
+                    (float_index_key, source_id),
+                )
+
             # 回填旧数据，避免 doc_id/timestamp 缺失导致删除与展示异常
             await connection.execute("""
             UPDATE documents
@@ -552,9 +581,6 @@ class MemoryEngine:
             WHERE updated_at IS NULL OR TRIM(CAST(updated_at AS TEXT)) = ''
         """)
 
-            # 索引 DDL 与迁移/校验器共用 storage.schema 中的单一定义
-            for statement in DOCUMENTS_INDEX_STATEMENTS:
-                await connection.execute(statement)
             await connection.execute(DOCUMENTS_DOC_ID_INDEX_STATEMENT)
             for statement in PROFILE_SCHEMA_STATEMENTS:
                 await connection.execute(statement)
@@ -568,12 +594,10 @@ class MemoryEngine:
             )
         """)
 
-            # 版本管理 / 迁移状态表：与 DBMigration、IndexValidator 共用同一份 DDL
+            # 版本管理表：与 DBMigration 共用同一份 DDL
             for statement in DB_VERSION_SCHEMA_STATEMENTS:
                 await connection.execute(statement)
             for statement in EXTERNAL_API_SCHEMA_STATEMENTS:
-                await connection.execute(statement)
-            for statement in MIGRATION_STATUS_SCHEMA_STATEMENTS:
                 await connection.execute(statement)
 
             # 检查是否需要初始化版本信息
