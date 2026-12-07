@@ -47,6 +47,21 @@ _PERSISTER_ATTR = "_async_index_persister"
 _MUTATION_METHODS = ("insert", "insert_batch", "delete")
 # 默认防抖窗口：窗口内的多次索引变更合并为一次落盘
 DEFAULT_DEBOUNCE_SECONDS = 3.0
+# 单向量召回专用查询线程池上限：避免落入 asyncio 默认线程池导致每个工作线程
+# 在 Windows 上各自拉起 (CPU_COUNT - 1) 个常驻 OpenMP 原生线程（#531）。
+DEFAULT_SEARCH_WORKERS = 2
+
+
+def _init_faiss_search_worker() -> None:
+    """将查询工作线程的 FAISS OpenMP 线程数限制为 1（#531）。"""
+    try:
+        import faiss
+
+        setter = getattr(faiss, "omp_set_num_threads", None)
+        if callable(setter):
+            setter(1)
+    except Exception:
+        pass
 
 
 def _write_index_atomic(index: Any, path: str) -> None:
@@ -122,7 +137,11 @@ class AsyncIndexPersister:
     """把某个 EmbeddingStorage 实例的落盘替换为防抖异步写。"""
 
     def __init__(
-        self, storage: Any, debounce_seconds: float = DEFAULT_DEBOUNCE_SECONDS
+        self,
+        storage: Any,
+        debounce_seconds: float = DEFAULT_DEBOUNCE_SECONDS,
+        *,
+        search_workers: int = DEFAULT_SEARCH_WORKERS,
     ) -> None:
         self._storage = storage
         self._debounce_seconds = max(0.0, float(debounce_seconds))
@@ -133,6 +152,13 @@ class AsyncIndexPersister:
         # 单线程 executor：写盘严格按提交顺序串行
         self._executor = concurrent.futures.ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="lmem-faiss-flush"
+        )
+        # 有界查询线程池：每个工作线程初始化时设置 faiss.omp_set_num_threads(1)，
+        # 既保持并发单向量召回不阻塞事件循环，又避免 Windows OpenMP 线程暴增（#531）。
+        self._search_executor = concurrent.futures.ThreadPoolExecutor(
+            max_workers=max(1, int(search_workers)),
+            thread_name_prefix="lmem-faiss-search",
+            initializer=_init_faiss_search_worker,
         )
         self._debounce_tasks: set[asyncio.Task] = set()
         self._pending_write: asyncio.Future | None = None
@@ -250,11 +276,10 @@ class AsyncIndexPersister:
         async with self._index_lock.read():
             search = self._storage.index.search
             if params is not None:
-                from functools import partial
-
-                search = partial(search, params=params)
+                search = functools.partial(search, params=params)
+            executor = None if self._closed else self._search_executor
             future = asyncio.get_running_loop().run_in_executor(
-                None, search, vector.reshape(1, -1), k
+                executor, search, vector.reshape(1, -1), k
             )
             try:
                 return await asyncio.shield(future)
@@ -293,11 +318,14 @@ class AsyncIndexPersister:
                 await pending
         except Exception:
             logger.error("[FAISS] 关闭前落盘索引失败", exc_info=True)
-        # 关线程池交给默认线程池执行：极端情况下仍有飞行中的写盘时，
-        # 不在事件循环上同步等待整文件写完
-        await asyncio.get_running_loop().run_in_executor(
-            None, self._executor.shutdown, True
-        )
+
+        # 关线程池交给默认线程池执行：极端情况下仍有飞行中的写盘/查询时，
+        # 不在事件循环上同步等待
+        def _shutdown_executors() -> None:
+            self._executor.shutdown(wait=True)
+            self._search_executor.shutdown(wait=True)
+
+        await asyncio.get_running_loop().run_in_executor(None, _shutdown_executors)
 
 
 def get_async_persister(storage: Any) -> AsyncIndexPersister | None:
