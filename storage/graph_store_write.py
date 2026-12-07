@@ -9,6 +9,7 @@ from __future__ import annotations
 import aiosqlite
 
 from ..core.models.graph_models import GraphEdge, GraphEntry, GraphNode
+from ..core.utils.json_utils import safe_json_dict
 
 
 class GraphStoreWriteMixin:
@@ -105,12 +106,7 @@ class GraphStoreWriteMixin:
         edge: GraphEdge,
         node_key_to_id: dict[str, int],
     ) -> int:
-        """Insert or update one graph edge and return its identifier.
-
-        Uses semantic_edge_key for cross-memory merging:
-        when the same semantic edge already exists (from a different memory),
-        confidence is updated via EMA and weight accumulates evidence.
-        """
+        """Insert or update an edge owned by one source memory."""
         source_node_id = node_key_to_id[edge.source_key]
         target_node_id = node_key_to_id[edge.target_key]
         now = self._now_iso()
@@ -160,58 +156,6 @@ class GraphStoreWriteMixin:
         target_node_id: int,
         now: str,
     ) -> int:
-        # Exact key match first (same memory, same edge)
-        cursor = await db.execute(
-            "SELECT id FROM graph_edges WHERE edge_key = ?",
-            (edge.edge_key,),
-        )
-        row = await cursor.fetchone()
-        if row:
-            await db.execute(
-                """
-                UPDATE graph_edges
-                SET weight = ?, confidence = ?, status = ?, metadata = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (
-                    edge.weight,
-                    edge.confidence,
-                    edge.status,
-                    self._to_json(edge.metadata),
-                    now,
-                    row[0],
-                ),
-            )
-            return int(row[0])
-
-        # Cross-memory semantic merge: find same relation between same nodes.
-        semantic_cursor = await db.execute(
-            """
-            SELECT id, confidence, weight FROM graph_edges
-            WHERE source_node_id = ? AND target_node_id = ?
-              AND relation_type = ?
-            ORDER BY id ASC LIMIT 1
-            """,
-            (source_node_id, target_node_id, edge.relation_type),
-        )
-        semantic_row = await semantic_cursor.fetchone()
-
-        if semantic_row:
-            existing_id = int(semantic_row[0])
-            old_conf = float(semantic_row[1] or 0.8)
-            old_weight = float(semantic_row[2] or 1.0)
-            merged_confidence = old_conf * 0.7 + edge.confidence * 0.3
-            merged_weight = old_weight + edge.weight * 0.15
-            await db.execute(
-                """
-                UPDATE graph_edges
-                SET confidence = ?, weight = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (merged_confidence, merged_weight, now, existing_id),
-            )
-            return existing_id
-
         cursor = await db.execute(
             """
             INSERT INTO graph_edges(
@@ -512,6 +456,8 @@ class GraphStoreWriteMixin:
         self, db: aiosqlite.Connection, source_memory_id: int
     ) -> tuple[list[int], set[int]]:
         """Delete one memory's entries/edges without committing or pruning nodes."""
+        if not db.in_transaction:
+            await db.execute("BEGIN IMMEDIATE")
         cursor = await db.execute(
             "SELECT id, vector_doc_id FROM graph_entries WHERE source_memory_id = ?",
             (source_memory_id,),
@@ -538,6 +484,7 @@ class GraphStoreWriteMixin:
                 entry_batch,
             )
 
+        await self._preserve_shared_edges(db, [source_memory_id])
         await db.execute(
             "DELETE FROM graph_edges WHERE source_memory_id = ?",
             (source_memory_id,),
@@ -636,6 +583,8 @@ class GraphStoreWriteMixin:
         async with self._connect() as db:
             for batch in self._chunked(normalized_ids, self._SQLITE_BATCH_SIZE):
                 memory_placeholders = ",".join("?" * len(batch))
+                if not db.in_transaction:
+                    await db.execute("BEGIN IMMEDIATE")
 
                 cursor = await db.execute(
                     f"""
@@ -684,6 +633,7 @@ class GraphStoreWriteMixin:
                 for source_node_id, target_node_id in await cursor.fetchall():
                     candidate_node_ids.add(int(source_node_id))
                     candidate_node_ids.add(int(target_node_id))
+                await self._preserve_shared_edges(db, batch)
                 await db.execute(
                     f"DELETE FROM graph_edges WHERE source_memory_id IN ({memory_placeholders})",
                     batch,
@@ -692,6 +642,78 @@ class GraphStoreWriteMixin:
             await self._delete_orphan_nodes(db, candidate_node_ids)
             await db.commit()
         return result
+
+    async def _preserve_shared_edges(
+        self, db: aiosqlite.Connection, source_memory_ids: list[int]
+    ) -> None:
+        """Give legacy entries their own edge before the old edge can cascade."""
+        placeholders = ",".join("?" for _ in source_memory_ids)
+        async with db.execute(
+            f"""
+            SELECT edge.id, entry.source_memory_id, source.node_key, target.node_key,
+                   edge.relation_type, edge.source_node_id, edge.target_node_id,
+                   entry.metadata
+            FROM graph_edges AS edge
+            JOIN graph_entries AS entry ON entry.edge_id = edge.id
+            JOIN graph_nodes AS source ON source.id = edge.source_node_id
+            JOIN graph_nodes AS target ON target.id = edge.target_node_id
+            WHERE edge.source_memory_id IN ({placeholders})
+            ORDER BY entry.id
+            """,
+            source_memory_ids,
+        ) as cursor:
+            survivors = await cursor.fetchall()
+
+        moved: set[tuple[int, int]] = set()
+        for (
+            old_edge_id,
+            owner_id,
+            source_key,
+            target_key,
+            relation_type,
+            source_node_id,
+            target_node_id,
+            raw_metadata,
+        ) in survivors:
+            if (old_edge_id, owner_id) in moved:
+                continue
+            moved.add((old_edge_id, owner_id))
+
+            # Older edges contain aggregated weights and the original owner's
+            # payload. Reconstruct evidence only from the surviving entry.
+            metadata = safe_json_dict(raw_metadata)
+            confidence = metadata.get("graph_confidence")
+            summary = metadata.get("canonical_summary")
+            edge = GraphEdge(
+                source_key=source_key,
+                target_key=target_key,
+                relation_type=relation_type,
+                source_memory_id=owner_id,
+                confidence=(
+                    confidence
+                    if isinstance(confidence, (int, float)) and 0 <= confidence <= 1
+                    else 0.8
+                ),
+                metadata={"summary": summary} if isinstance(summary, str) else {},
+            )
+            async with db.execute(
+                "SELECT id FROM graph_edges WHERE edge_key = ?", (edge.edge_key,)
+            ) as cursor:
+                existing = await cursor.fetchone()
+            new_edge_id = (
+                existing[0]
+                if existing is not None
+                else await self._add_edge(
+                    db, edge, source_node_id, target_node_id, self._now_iso()
+                )
+            )
+            await db.execute(
+                """
+                UPDATE graph_entries SET edge_id = ?
+                WHERE edge_id = ? AND source_memory_id = ?
+                """,
+                (new_edge_id, old_edge_id, owner_id),
+            )
 
     async def _memory_node_ids(
         self,
