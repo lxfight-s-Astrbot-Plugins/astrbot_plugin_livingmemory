@@ -8,8 +8,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
+from astrbot.api.message_components import Plain
 from astrbot.api.platform import MessageType
 from astrbot_plugin_livingmemory.core.event_handler_modules import idle_summary
+from astrbot_plugin_livingmemory.storage import conversation_store_maintenance
 
 from tests.real_engine_support import (
     HostContext,
@@ -49,6 +51,15 @@ class _Event:
     def get_self_id(self):
         return "assistant"
 
+    def get_sender_id(self):
+        return self.sender_id
+
+    def get_sender_name(self):
+        return self.sender_name
+
+    def get_messages(self):
+        return [Plain("Does that route pass the park?")]
+
 
 class _Provider(SummaryProvider):
     def __init__(self):
@@ -65,6 +76,7 @@ class _Provider(SummaryProvider):
 async def idle_bundle(tmp_path, monkeypatch):
     clock = [time.time() - 3600]
     monkeypatch.setattr(idle_summary, "time", lambda: clock[0])
+    monkeypatch.setattr(conversation_store_maintenance, "time", lambda: clock[0])
     provider = _Provider()
     host = HostContext(persona_id="persona-1")
     host.persona_manager.get_persona = AsyncMock(return_value=None)
@@ -209,6 +221,123 @@ async def test_repeated_polls_do_not_duplicate_in_flight_or_committed_summary(
     assert not handler._storage_tasks
     assert provider.calls == 1
     assert len((await engine.list_memories_page(page_size=10))["items"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_idle_retry_cooldown_is_per_session(idle_bundle):
+    handler, manager, _, _, clock, provider = idle_bundle
+    event = _Event(clock[0])
+    session_id = event.unified_msg_origin
+    await _complete_turn(handler, manager, event)
+    await _complete_turn(handler, manager, _Event(clock[0], group=True))
+
+    clock[0] += 60
+    provider.error = RuntimeError("summary provider is unavailable")
+    await handler._idle_summary.poll()
+    await _wait_for_summary(handler)
+    failed_at = clock[0]
+    pending = await manager.get_session_metadata(session_id, "pending_summary")
+    assert pending == {
+        "start_index": 0,
+        "end_index": 2,
+        "retry_count": 1,
+        "failed_at": failed_at,
+    }
+    calls_after_failure = provider.calls
+    provider.error = None
+
+    clock[0] += 30
+    await handler._idle_summary.poll()
+    await _wait_for_summary(handler)
+    assert provider.calls == calls_after_failure + 1
+
+    # A fresh monitor must honor the stored cooldown as well.
+    monitor = idle_summary.IdleSummaryMonitor(handler._memory_reflection)
+    for elapsed in (60, 90, 120, 299):
+        clock[0] = failed_at + elapsed
+        await monitor.poll()
+        assert not handler._storage_tasks
+    assert provider.calls == calls_after_failure + 1
+    assert await manager.get_session_metadata(session_id, "pending_summary") == pending
+    assert (
+        await manager.get_session_metadata(session_id, "last_summarized_index", 0) == 0
+    )
+
+    clock[0] = failed_at + 300
+    await monitor.poll()
+    await _wait_for_summary(handler)
+    assert provider.calls == calls_after_failure + 2
+    assert await manager.get_session_metadata(session_id, "pending_summary") is None
+    assert await manager.get_session_metadata(session_id, "last_summarized_index") == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("busy_before_scan", [True, False])
+async def test_busy_reflection_resumes_at_unprocessed_session(
+    idle_bundle, monkeypatch, busy_before_scan
+):
+    handler, manager, store, _, clock, provider = idle_bundle
+    first = await store.create_session("empty-first", "onebot")
+    await _complete_turn(handler, manager, _Event(clock[0]))
+    semaphore = asyncio.Semaphore(1)
+    monkeypatch.setattr(handler._memory_reflection, "_reflection_semaphore", semaphore)
+    monkeypatch.setattr(idle_summary, "_SESSIONS_PER_POLL", 1)
+    read_page = AsyncMock(wraps=store.get_idle_summary_scan_page)
+    monkeypatch.setattr(store, "get_idle_summary_scan_page", read_page)
+    clock[0] += 60
+    await handler._idle_summary.poll()
+    assert handler._idle_summary._after_session_id == first.id
+    read_page.reset_mock()
+
+    read_last = store.get_last_message
+
+    async def read_last_while_reflection_starts(session_id):
+        await semaphore.acquire()
+        return await read_last(session_id)
+
+    if busy_before_scan:
+        await semaphore.acquire()
+    else:
+        monkeypatch.setattr(
+            store, "get_last_message", read_last_while_reflection_starts
+        )
+    try:
+        await handler._idle_summary.poll()
+        assert handler._idle_summary._after_session_id == first.id
+        assert not handler._storage_tasks
+        if busy_before_scan:
+            read_page.assert_not_awaited()
+        else:
+            read_page.assert_awaited_once_with(after_id=first.id, limit=1)
+    finally:
+        semaphore.release()
+        monkeypatch.setattr(store, "get_last_message", read_last)
+
+    await handler._idle_summary.poll()
+    await _wait_for_summary(handler)
+    assert provider.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_full_group_capture_waits_for_a_completed_reply(idle_bundle):
+    handler, manager, store, _, clock, provider = idle_bundle
+    event = _Event(clock[0], group=True)
+    await _complete_turn(handler, manager, event)
+    clock[0] += 1
+    await handler.handle_all_group_messages(_Event(clock[0], group=True))
+    last_message = await store.get_last_message(event.unified_msg_origin)
+    assert last_message.role == "user"
+
+    clock[0] += 60
+    await handler._idle_summary.poll()
+    assert not handler._storage_tasks
+    assert provider.calls == 0
+
+    await _complete_turn(handler, manager, _Event(clock[0], group=True))
+    clock[0] += 60
+    await handler._idle_summary.poll()
+    await _wait_for_summary(handler)
+    assert provider.calls == 1
 
 
 @pytest.mark.asyncio

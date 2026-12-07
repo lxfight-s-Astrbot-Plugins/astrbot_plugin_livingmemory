@@ -15,12 +15,13 @@ from ..utils.json_utils import safe_json_dict
 
 if TYPE_CHECKING:
     from ..base.config_manager import ConfigManager
-    from ..models.conversation_models import Message
+    from ..models.conversation_models import Message, Session
     from .memory_reflection import MemoryReflection
 
 IDLE_SUMMARY_ORIGIN_KEY = "idle_summary_origin"
 _POLL_SECONDS = 30
 _SESSIONS_PER_POLL = 64
+_RETRY_COOLDOWN_SECONDS = 5 * 60
 
 
 def idle_summary_cutoff(config: ConfigManager) -> float | None:
@@ -31,6 +32,17 @@ def idle_summary_cutoff(config: ConfigManager) -> float | None:
     ):
         return time() - minutes * 60
     return None
+
+
+def idle_summary_retry_is_cooling_down(pending: object) -> bool:
+    if not isinstance(pending, dict):
+        return False
+    failed_at = pending.get("failed_at")
+    now = time()
+    return (
+        isinstance(failed_at, (int, float))
+        and now - _RETRY_COOLDOWN_SECONDS < failed_at <= now
+    )
 
 
 def capture_idle_summary_origin(event: Any) -> dict[str, str | float] | None:
@@ -107,38 +119,57 @@ class IdleSummaryMonitor:
 
     async def poll(self) -> None:
         cutoff = idle_summary_cutoff(self._reflection.config_manager)
-        if cutoff is None or (self._inflight is not None and not self._inflight.done()):
+        if (
+            cutoff is None
+            or (self._inflight is not None and not self._inflight.done())
+            or not self._reflection.has_reflection_capacity()
+        ):
             return
         manager = self._reflection.conversation_manager
         sessions = await manager.store.get_idle_summary_scan_page(
             after_id=self._after_session_id, limit=_SESSIONS_PER_POLL
         )
         for index, session in enumerate(sessions):
+            if not self._reflection.has_reflection_capacity():
+                return
+            task = await self._schedule_ready_session(session, cutoff)
+            if task is None and not self._reflection.has_reflection_capacity():
+                # A normal reflection can take the last slot during a store read.
+                return
             self._after_session_id = session.id
             if index == len(sessions) - 1 and len(sessions) < _SESSIONS_PER_POLL:
                 self._after_session_id = 0
-            metadata = safe_json_dict(session.metadata)
-            try:
-                cursor = int(metadata.get("last_summarized_index", 0) or 0)
-                message_count = int(session.message_count or 0)
-            except (TypeError, ValueError):
-                continue
-            if session.last_active_at > cutoff or message_count - cursor < 2:
-                continue
-            last_message = await manager.store.get_last_message(session.session_id)
-            if (
-                last_message is None
-                or read_idle_summary_origin(last_message, cutoff) is None
-            ):
-                continue
-            task = await self._reflection.schedule_idle_reflection(
-                session.session_id, last_message.id
-            )
             if task is not None:
                 self._inflight = task
                 return
         if not sessions:
             self._after_session_id = 0
+
+    async def _schedule_ready_session(
+        self, session: Session, cutoff: float
+    ) -> asyncio.Task | None:
+        metadata = safe_json_dict(session.metadata)
+        try:
+            cursor = int(metadata.get("last_summarized_index", 0) or 0)
+            message_count = int(session.message_count or 0)
+        except (TypeError, ValueError):
+            return None
+        if (
+            session.last_active_at > cutoff
+            or message_count - cursor < 2
+            or idle_summary_retry_is_cooling_down(metadata.get("pending_summary"))
+        ):
+            return None
+        store = self._reflection.conversation_manager.store
+        last_message = await store.get_last_message(session.session_id)
+        if (
+            last_message is None
+            or read_idle_summary_origin(last_message, cutoff) is None
+        ):
+            return None
+        return await self._reflection.schedule_idle_reflection(
+            session.session_id, last_message.id
+        )
 
     async def run(self) -> None:
         while True:

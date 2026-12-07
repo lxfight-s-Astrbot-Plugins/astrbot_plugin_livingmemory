@@ -25,6 +25,7 @@ from .idle_summary import (
     IDLE_SUMMARY_ORIGIN_KEY,
     capture_idle_summary_origin,
     idle_summary_cutoff,
+    idle_summary_retry_is_cooling_down,
     read_idle_summary_origin,
 )
 from .memory_reflection_storage import MemoryReflectionStorageMixin
@@ -680,11 +681,14 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             plan.session_id, lambda: self._run_reflection_task(plan)
         )
 
+    def has_reflection_capacity(self) -> bool:
+        return not self._reflection_semaphore.locked()
+
     async def schedule_idle_reflection(
         self, session_id: str, last_message_id: int
     ) -> asyncio.Task | None:
         """Use the normal per-session queue without adding to a busy LLM queue."""
-        if self._reflection_semaphore.locked():
+        if not self.has_reflection_capacity():
             return None
         return await self._schedule_session_reflection(
             session_id, lambda: self._run_idle_reflection(session_id, last_message_id)
@@ -697,6 +701,9 @@ class MemoryReflection(MemoryReflectionStorageMixin):
                 return
             manager = self.conversation_manager
             revision = await self._read_session_revision(session_id)
+            pending = await manager.get_session_metadata(session_id, "pending_summary")
+            if idle_summary_retry_is_cooling_down(pending):
+                return
             last_message = await manager.store.get_last_message(session_id)
             if last_message is None or last_message.id != last_message_id:
                 return
