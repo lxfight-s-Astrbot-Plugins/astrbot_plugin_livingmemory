@@ -8,6 +8,7 @@ import json
 import re
 from collections.abc import Iterable
 from datetime import datetime
+from string import hexdigits
 from typing import Any
 
 from astrbot.api import logger
@@ -66,13 +67,23 @@ def try_fix_json(text: str) -> str:
                 result.append(json.dumps(char)[1:-1])
                 escaped = False
                 continue
-            result.append(char)
             if escaped:
+                if char == "u":
+                    digits = fixed[index + 1 : index + 5]
+                    valid_escape = len(digits) == 4 and all(
+                        digit in hexdigits for digit in digits
+                    )
+                else:
+                    valid_escape = char in '"\\/bfnrt'
+                if not valid_escape:
+                    # Preserve the literal backslash in the decoded string.
+                    result.append("\\")
                 escaped = False
             elif char == "\\":
                 escaped = True
             elif char == '"':
                 in_string = False
+            result.append(char)
             continue
 
         if char == '"':
