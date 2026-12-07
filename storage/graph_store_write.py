@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import json
+
 import aiosqlite
 
 from ..core.models.graph_models import GraphEdge, GraphEntry, GraphNode
@@ -445,12 +447,68 @@ class GraphStoreWriteMixin:
     async def delete_memory(self, source_memory_id: int) -> list[int]:
         """Delete graph artifacts belonging to one source memory."""
         async with self._connect() as db:
+            await self._begin_memory_cleanup(db, [source_memory_id])
             vector_doc_ids, candidate_node_ids = await self._delete_memory_rows(
                 db, source_memory_id
             )
             await self._delete_orphan_nodes(db, candidate_node_ids)
             await db.commit()
         return vector_doc_ids
+
+    @staticmethod
+    async def _find_fts_rowids(
+        db: aiosqlite.Connection, source_memory_ids: list[int]
+    ) -> list[int]:
+        async with db.execute(
+            """
+            SELECT id FROM graph_entries
+            WHERE source_memory_id IN (SELECT value FROM json_each(?))
+            """,
+            (json.dumps(source_memory_ids),),
+        ) as cursor:
+            entry_ids = [row[0] for row in await cursor.fetchall()]
+        if not entry_ids:
+            return []
+
+        # Older FTS rows have independent rowids, and an entry can have duplicates.
+        async with db.execute(
+            """
+            SELECT rowid FROM livingmemory_graph_entries_fts
+            WHERE entry_id IN (SELECT value FROM json_each(?))
+            """,
+            (json.dumps(entry_ids),),
+        ) as cursor:
+            return [row[0] for row in await cursor.fetchall()]
+
+    @staticmethod
+    async def _data_version(db: aiosqlite.Connection) -> int:
+        async with db.execute("PRAGMA data_version") as cursor:
+            (version,) = await cursor.fetchone()
+            return int(version)
+
+    async def _begin_memory_cleanup(
+        self, db: aiosqlite.Connection, source_memory_ids: list[int]
+    ) -> None:
+        """Remove FTS rows and leave the write transaction open for graph cleanup."""
+        for _ in range(2):
+            version = await self._data_version(db)
+            rowids = await self._find_fts_rowids(db, source_memory_ids)
+            await db.execute("BEGIN IMMEDIATE")
+            # A concurrent writer may have changed or reused a rowid after lookup.
+            if version == await self._data_version(db):
+                break
+            await db.rollback()
+        else:
+            # Make progress on a busy database with one scan under the writer lock.
+            await db.execute("BEGIN IMMEDIATE")
+            rowids = await self._find_fts_rowids(db, source_memory_ids)
+
+        for batch in self._chunked(rowids, self._SQLITE_BATCH_SIZE):
+            placeholders = ",".join("?" for _ in batch)
+            await db.execute(
+                f"DELETE FROM livingmemory_graph_entries_fts WHERE rowid IN ({placeholders})",
+                batch,
+            )
 
     async def _delete_memory_rows(
         self, db: aiosqlite.Connection, source_memory_id: int
@@ -471,10 +529,6 @@ class GraphStoreWriteMixin:
 
         for entry_batch in self._chunked(entry_ids, self._SQLITE_BATCH_SIZE):
             entry_placeholders = ",".join("?" for _ in entry_batch)
-            await db.execute(
-                f"DELETE FROM livingmemory_graph_entries_fts WHERE entry_id IN ({entry_placeholders})",
-                entry_batch,
-            )
             await db.execute(
                 f"DELETE FROM graph_entry_nodes WHERE entry_id IN ({entry_placeholders})",
                 entry_batch,
@@ -522,6 +576,7 @@ class GraphStoreWriteMixin:
             (removed_vector_doc_ids, entry_ids) 二元组.
         """
         async with self._connect() as db:
+            await self._begin_memory_cleanup(db, [source_memory_id])
             removed_vector_doc_ids, candidate_node_ids = await self._delete_memory_rows(
                 db, source_memory_id
             )
@@ -581,6 +636,7 @@ class GraphStoreWriteMixin:
         normalized_ids = sorted({int(item) for item in source_memory_ids})
         candidate_node_ids: set[int] = set()
         async with self._connect() as db:
+            await self._begin_memory_cleanup(db, normalized_ids)
             for batch in self._chunked(normalized_ids, self._SQLITE_BATCH_SIZE):
                 memory_placeholders = ",".join("?" * len(batch))
                 if not db.in_transaction:
@@ -609,10 +665,6 @@ class GraphStoreWriteMixin:
 
                 for entry_batch in self._chunked(entry_ids, self._SQLITE_BATCH_SIZE):
                     entry_placeholders = ",".join("?" * len(entry_batch))
-                    await db.execute(
-                        f"DELETE FROM livingmemory_graph_entries_fts WHERE entry_id IN ({entry_placeholders})",
-                        entry_batch,
-                    )
                     await db.execute(
                         f"DELETE FROM graph_entry_nodes WHERE entry_id IN ({entry_placeholders})",
                         entry_batch,
