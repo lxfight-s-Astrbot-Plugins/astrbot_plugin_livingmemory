@@ -46,7 +46,10 @@ async def test_open_vector_storage_opens_main_and_graph_faiss_concurrently(
     initializer.embedding_provider = SimpleNamespace()
     initializer.llm_provider = _DummyProvider()
 
-    async def fake_resolve_journal_mode(_path):
+    seen_policies: list[str] = []
+
+    async def fake_resolve_journal_mode(_path, *, preferred_mode="auto"):
+        seen_policies.append(preferred_mode)
         return "WAL"
 
     monkeypatch.setattr(init_mod, "resolve_journal_mode", fake_resolve_journal_mode)
@@ -71,3 +74,4 @@ async def test_open_vector_storage_opens_main_and_graph_faiss_concurrently(
     assert initializer.db is not None
     assert initializer.graph_db is not None
     assert storage["graph_memory_enabled"] is True
+    assert seen_policies == ["auto"]
