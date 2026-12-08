@@ -947,6 +947,17 @@
                 "hint": "执行数据库迁移前自动创建备份文件，防止迁移失败导致数据丢失。建议保持开启。",
                 "type": "bool",
                 "default": true
+            },
+            "sqlite_journal_mode": {
+                "description": "SQLite 日志模式",
+                "hint": "auto 自动探测（本地盘默认 WAL，共享挂载自动降级 DELETE）；wal 强制使用 WAL；delete 强制使用 rollback journal（消除 -wal/-shm，适合 Windows 多杀软拦截或反复出现 WAL 短读报错的环境）。修改后需重载插件。",
+                "type": "string",
+                "options": [
+                    "auto",
+                    "wal",
+                    "delete"
+                ],
+                "default": "auto"
             }
         }
     },

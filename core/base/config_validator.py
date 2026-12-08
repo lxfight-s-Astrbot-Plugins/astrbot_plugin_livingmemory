@@ -154,6 +154,7 @@ class MigrationSettings(BaseModel):
 
     auto_migrate: bool = True
     create_backup: bool = True
+    sqlite_journal_mode: str = Field(default="auto", pattern="^(auto|wal|delete)$")
 
 
 class BackupSettings(BaseModel):

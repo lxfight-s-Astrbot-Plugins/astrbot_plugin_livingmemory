@@ -14,6 +14,7 @@ import errno
 import os
 import shutil
 import sqlite3
+import time
 import uuid
 from contextlib import closing
 from pathlib import Path
@@ -66,6 +67,56 @@ _UNSAFE_FS_TYPES = frozenset(
 # 进程级 journal 策略：resolve_journal_mode() 启动时确定，之后所有连接复用。
 _journal_mode: str = JOURNAL_MODE_WAL
 _resolved_dir: str | None = None
+_resolved_policy: str = "auto"
+
+_VALID_JOURNAL_POLICIES = frozenset({"auto", "wal", "delete"})
+_ERROR_STAT_INTERVAL_SECONDS = 300.0
+_error_stat_logged_at: dict[tuple[str, int | None], float] = {}
+
+
+def _format_sqlite_file_stats(db_path: str) -> str:
+    """Collect lock-free os.stat metadata for a SQLite DB and its WAL sidecars."""
+    parts: list[str] = []
+    for label, suffix in (("db", ""), ("wal", "-wal"), ("shm", "-shm")):
+        target = f"{db_path}{suffix}"
+        try:
+            st = os.stat(target)
+        except FileNotFoundError:
+            parts.append(f"{label}(missing)")
+        except OSError as stat_exc:
+            parts.append(f"{label}(stat_err={stat_exc.errno})")
+        else:
+            parts.append(
+                f"{label}(size={st.st_size},ino={st.st_ino},"
+                f"mtime_ns={st.st_mtime_ns},nlink={st.st_nlink})"
+            )
+    return " ".join(parts)
+
+
+def _format_sqlite_error_hint(errorcode: int | None, errorname: str | None) -> str:
+    """Return a concise actionable troubleshooting hint for known WAL errors."""
+    name = errorname or ""
+    if errorcode == 14 or name.startswith("SQLITE_CANTOPEN"):
+        return (
+            " [hint: WAL 模式下优先排查杀毒软件/同步盘对数据目录 -shm/-wal 的实时拦截"
+            "或 TEMP 目录权限；反复出现可将 migration_settings.sqlite_journal_mode 设为 delete 后重载]"
+        )
+    if errorcode == 522 or name == "SQLITE_IOERR_SHORT_READ":
+        return (
+            " [hint: 疑似 -wal/-shm 状态失配或磁盘空间不足；请检查磁盘空间并重载插件，"
+            "反复出现可将 migration_settings.sqlite_journal_mode 设为 delete 后重载]"
+        )
+    return ""
+
+
+def _should_log_error_details(db_path: str, errorcode: int | None) -> bool:
+    key = (db_path, errorcode)
+    now = time.monotonic()
+    last = _error_stat_logged_at.get(key)
+    if last is not None and now - last < _ERROR_STAT_INTERVAL_SECONDS:
+        return False
+    _error_stat_logged_at[key] = now
+    return True
 
 
 async def open_connection(
@@ -107,11 +158,19 @@ async def open_connection(
         return db
     except BaseException as exc:
         if isinstance(exc, sqlite3.Error):
+            errorcode = getattr(exc, "sqlite_errorcode", None)
+            errorname = getattr(exc, "sqlite_errorname", None)
+            detail_suffix = ""
+            if _should_log_error_details(db_path, errorcode):
+                detail_suffix = (
+                    f" | files: {_format_sqlite_file_stats(db_path)}"
+                    f"{_format_sqlite_error_hint(errorcode, errorname)}"
+                )
             logger.warning(
                 "SQLite connection setup failed "
                 f"(db_path={db_path}, "
-                f"sqlite_errorcode={getattr(exc, 'sqlite_errorcode', None)}, "
-                f"sqlite_errorname={getattr(exc, 'sqlite_errorname', None)}): {exc}"
+                f"sqlite_errorcode={errorcode}, "
+                f"sqlite_errorname={errorname}): {exc}{detail_suffix}"
             )
         try:
             await db.close()
@@ -120,7 +179,7 @@ async def open_connection(
         raise
 
 
-async def resolve_journal_mode(data_dir: Path) -> str:
+async def resolve_journal_mode(data_dir: Path, preferred_mode: str = "auto") -> str:
     """确定数据目录可用的 journal mode，必要时把历史 WAL 库转回。
 
     必须在建立任何 SQLite 连接之前调用（其余连接都通过
@@ -128,28 +187,47 @@ async def resolve_journal_mode(data_dir: Path) -> str:
 
     Args:
         data_dir: 存放插件数据库的数据目录。
+        preferred_mode: 配置项 ``migration_settings.sqlite_journal_mode``，
+            可选 ``auto``（默认自动探测）、``wal``（强制 WAL）、
+            ``delete``（强制 rollback journal）。
 
     Returns:
         ``WAL`` 或 ``DELETE``。
 
     Raises:
-        RuntimeError: 判定不支持 WAL，但已有 WAL 库无法转回 rollback journal。
+        RuntimeError: 需要降级回 rollback journal，但已有 WAL 库无法转换。
     """
-    global _journal_mode, _resolved_dir
+    global _journal_mode, _resolved_dir, _resolved_policy
+
+    policy = str(preferred_mode or "auto").strip().lower()
+    if policy not in _VALID_JOURNAL_POLICIES:
+        logger.warning(f"未知 sqlite_journal_mode={preferred_mode!r}，回退为 auto")
+        policy = "auto"
 
     data_dir = Path(data_dir)
     cache_key = str(data_dir.resolve())
-    if cache_key == _resolved_dir:
+    if cache_key == _resolved_dir and policy == _resolved_policy:
         return _journal_mode
 
     data_dir.mkdir(parents=True, exist_ok=True)
-    mount_type = _mount_fstype(data_dir)
-    if mount_type is not None and _is_unsafe_fstype(mount_type):
-        detail = f"挂载类型 {mount_type}"
+    if policy == "wal":
+        _journal_mode = JOURNAL_MODE_WAL
+        logger.info(f"SQLite journal mode 已按配置设为 WAL: {data_dir}")
+        _resolved_dir = cache_key
+        _resolved_policy = policy
+        return _journal_mode
+
+    if policy == "delete":
+        detail = "配置强制使用 DELETE 模式"
         wal_supported = False
     else:
-        detail = "WAL 探测失败"
-        wal_supported = await asyncio.to_thread(_probe_wal_support, data_dir)
+        mount_type = _mount_fstype(data_dir)
+        if mount_type is not None and _is_unsafe_fstype(mount_type):
+            detail = f"挂载类型 {mount_type}"
+            wal_supported = False
+        else:
+            detail = "WAL 探测失败"
+            wal_supported = await asyncio.to_thread(_probe_wal_support, data_dir)
 
     if wal_supported:
         _journal_mode = JOURNAL_MODE_WAL
@@ -163,19 +241,25 @@ async def resolve_journal_mode(data_dir: Path) -> str:
                 await asyncio.to_thread(_downgrade_to_rollback, db_path)
             except sqlite3.Error as exc:
                 raise RuntimeError(
-                    "数据目录不支持 SQLite WAL，且无法把已有数据库转回 "
-                    f"rollback journal: {db_path} ({exc})。"
-                    "请把插件数据目录迁移到 Docker 命名卷或本地磁盘后重试。"
+                    "无法把已有数据库转回 rollback journal: "
+                    f"{db_path} ({exc})。"
+                    "请确认没有其他进程占用该数据库，或将插件数据目录迁移到本地磁盘后重试。"
                 ) from exc
         _journal_mode = JOURNAL_MODE_DELETE
-        logger.warning(
-            f"数据目录不支持 SQLite WAL（{detail}），已回退 rollback journal: "
-            f"{data_dir}。WAL 需要 -shm 共享内存与文件锁，Docker Desktop "
-            "bind mount、网络盘等共享文件系统不保证该语义；把数据目录迁移到 "
-            "Docker 命名卷或本地磁盘后会自动恢复 WAL。"
-        )
+        if policy == "delete":
+            logger.info(
+                f"SQLite journal mode 已按配置设为 DELETE（rollback journal）: {data_dir}"
+            )
+        else:
+            logger.warning(
+                f"数据目录不支持 SQLite WAL（{detail}），已回退 rollback journal: "
+                f"{data_dir}。WAL 需要 -shm 共享内存与文件锁，Docker Desktop "
+                "bind mount、网络盘等共享文件系统不保证该语义；把数据目录迁移到 "
+                "Docker 命名卷或本地磁盘后会自动恢复 WAL。"
+            )
 
     _resolved_dir = cache_key
+    _resolved_policy = policy
     return _journal_mode
 
 
@@ -331,9 +415,6 @@ def backup_sqlite_file(
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not src.is_file() or src.stat().st_size < 16:
         raise sqlite3.DatabaseError(f"invalid or empty SQLite file: {src.name}")
-    with src.open("rb") as fh:
-        if fh.read(16) != b"SQLite format 3\x00":
-            raise sqlite3.DatabaseError(f"invalid SQLite header: {src.name}")
 
     wal_path = Path(f"{src}-wal")
     estimated_bytes = src.stat().st_size + (
@@ -347,8 +428,11 @@ def backup_sqlite_file(
     connection: sqlite3.Connection | None = None
     verify_conn: sqlite3.Connection | None = None
     try:
+        # Validate via SQLite itself rather than raw open()/close(), which would
+        # drop POSIX fcntl() locks held by other connections in the same process.
         connection = sqlite3.connect(str(src), timeout=10.0, isolation_level=None)
         connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+        connection.execute("PRAGMA schema_version").fetchone()
         use_online = allow_online_backup_fallback and _prefer_page_copy(connection)
         if not use_online:
             try:

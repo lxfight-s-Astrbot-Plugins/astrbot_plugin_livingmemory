@@ -12,9 +12,13 @@ from astrbot_plugin_livingmemory.storage import sqlite_connection
 def _reset_journal_policy():
     mode = sqlite_connection._journal_mode
     resolved = sqlite_connection._resolved_dir
+    policy = sqlite_connection._resolved_policy
+    sqlite_connection._error_stat_logged_at.clear()
     yield
     sqlite_connection._journal_mode = mode
     sqlite_connection._resolved_dir = resolved
+    sqlite_connection._resolved_policy = policy
+    sqlite_connection._error_stat_logged_at.clear()
 
 
 def test_mount_path_matching_is_component_aware():
@@ -142,3 +146,113 @@ async def test_open_connection_sets_wal_safe_pragmas(tmp_path):
         assert (await cursor.fetchone())[0] == 2  # MEMORY
     finally:
         await connection.close()
+
+
+@pytest.mark.asyncio
+async def test_resolve_explicit_delete_and_wal_policies(tmp_path):
+    """Explicit sqlite_journal_mode='delete' downgrades existing WAL DBs and removes sidecars."""
+    db_path = tmp_path / "livingmemory.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("CREATE TABLE documents (id INTEGER PRIMARY KEY)")
+    conn.execute("INSERT INTO documents VALUES (42)")
+    conn.commit()
+    conn.close()
+
+    mode = await sqlite_connection.resolve_journal_mode(
+        tmp_path, preferred_mode="delete"
+    )
+    assert mode == sqlite_connection.JOURNAL_MODE_DELETE
+    assert not (tmp_path / "livingmemory.db-wal").exists()
+    assert not (tmp_path / "livingmemory.db-shm").exists()
+
+    opened = await sqlite_connection.open_connection(str(db_path))
+    try:
+        cursor = await opened.execute("PRAGMA journal_mode")
+        assert (await cursor.fetchone())[0] == "delete"
+        cursor = await opened.execute("PRAGMA synchronous")
+        assert (await cursor.fetchone())[0] == 2  # FULL in rollback mode
+        cursor = await opened.execute("SELECT id FROM documents")
+        assert (await cursor.fetchone())[0] == 42
+    finally:
+        await opened.close()
+
+    # Changing preferred_mode on the same directory bypasses the prior cache entry.
+    mode_wal = await sqlite_connection.resolve_journal_mode(
+        tmp_path, preferred_mode="wal"
+    )
+    assert mode_wal == sqlite_connection.JOURNAL_MODE_WAL
+
+
+@pytest.mark.asyncio
+async def test_open_connection_short_read_522_logs_rate_limited_stats(
+    tmp_path, monkeypatch
+):
+    """Reproduce #534 (-wal/-shm mismatch -> 522) and verify stat metadata + rate limiting."""
+    db_path = tmp_path / "livingmemory.db"
+    await sqlite_connection.resolve_journal_mode(tmp_path, preferred_mode="wal")
+
+    writer = sqlite3.connect(str(db_path), isolation_level=None)
+    warnings: list[str] = []
+    monkeypatch.setattr(sqlite_connection.logger, "warning", warnings.append)
+    try:
+        writer.execute("PRAGMA journal_mode = WAL")
+        writer.execute("CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT)")
+        writer.execute("BEGIN IMMEDIATE")
+        for _ in range(500):
+            writer.execute("INSERT INTO t(v) VALUES (?)", ("x" * 300,))
+        writer.execute("COMMIT")
+        # Write page 1 (sqlite_schema) near the tail of -wal, then truncate -wal.
+        writer.execute("CREATE TABLE t2(id INTEGER PRIMARY KEY)")
+        wal_path = tmp_path / "livingmemory.db-wal"
+        assert wal_path.stat().st_size > 32768
+        with wal_path.open("r+b") as fh:
+            fh.truncate(32768)
+
+        with pytest.raises(sqlite3.OperationalError) as first_err:
+            await sqlite_connection.open_connection(str(db_path))
+        assert getattr(first_err.value, "sqlite_errorcode", None) == 522
+
+        with pytest.raises(sqlite3.OperationalError) as second_err:
+            await sqlite_connection.open_connection(str(db_path))
+        assert getattr(second_err.value, "sqlite_errorcode", None) == 522
+    finally:
+        writer.close()
+
+    assert len(warnings) == 2
+    assert "sqlite_errorcode=522" in warnings[0]
+    assert "| files: db(size=" in warnings[0]
+    assert "wal(size=32768," in warnings[0]
+    assert "ino=" in warnings[0]
+    assert "mtime_ns=" in warnings[0]
+    assert "nlink=" in warnings[0]
+    assert "sqlite_journal_mode" in warnings[0]
+    # Second warning within the cooldown window must not spam file stat details.
+    assert "| files:" not in warnings[1]
+
+
+def test_backup_sqlite_file_validates_without_raw_open(tmp_path, monkeypatch):
+    """backup_sqlite_file must not raw-open the live DB file (avoids POSIX lock drop)."""
+    src = tmp_path / "livingmemory.db"
+    dest = tmp_path / "backup.db"
+    conn = sqlite3.connect(src)
+    conn.execute("CREATE TABLE t(id INTEGER PRIMARY KEY)")
+    conn.execute("INSERT INTO t VALUES (1)")
+    conn.commit()
+    conn.close()
+
+    orig_path_open = sqlite_connection.Path.open
+
+    def _forbid_src_open(self, *args, **kwargs):
+        if self == src:
+            raise AssertionError("backup_sqlite_file must not call src.open()")
+        return orig_path_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite_connection.Path, "open", _forbid_src_open)
+    sqlite_connection.backup_sqlite_file(src, dest)
+    assert dest.is_file()
+
+    bad = tmp_path / "corrupt.db"
+    bad.write_bytes(b"not a valid sqlite database file at all")
+    with pytest.raises(sqlite3.DatabaseError):
+        sqlite_connection.backup_sqlite_file(bad, tmp_path / "bad_backup.db")

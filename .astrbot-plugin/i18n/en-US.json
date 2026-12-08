@@ -466,6 +466,15 @@
             "create_backup": {
                 "description": "Auto Backup Before Migration",
                 "hint": "Automatically create a backup file before performing database migration to prevent data loss in case of migration failure. Recommended to keep enabled."
+            },
+            "sqlite_journal_mode": {
+                "description": "SQLite Journal Mode",
+                "hint": "auto probes WAL support (defaults to WAL on local disks, falls back to DELETE on shared mounts); wal forces WAL; delete forces rollback journal (removes -wal/-shm files for environments with antivirus interference or repeated WAL short-read errors). Reload plugin after changing.",
+                "labels": [
+                    "Auto (Recommended)",
+                    "Force WAL",
+                    "Force DELETE (Compatibility)"
+                ]
             }
         },
         "index_rebuild_settings": {

@@ -466,6 +466,15 @@
             "create_backup": {
                 "description": "移行前の自動バックアップ",
                 "hint": "データベース移行の実行前に自動でバックアップファイルを作成し、移行失敗によるデータ損失を防ぎます。有効のままにすることを推奨します。"
+            },
+            "sqlite_journal_mode": {
+                "description": "SQLite ジャーナルモード",
+                "hint": "auto は自動検出（ローカルディスクは WAL、共有マウントは DELETE にフォールバック）；wal は WAL を強制；delete はロールバックジャーナルを強制（-wal/-shm を廃止し、セキュリティソフト干渉や WAL ショートリード再発時の回避に有効）。変更後はプラグインの再読み込みが必要です。",
+                "labels": [
+                    "自動検出（推奨）",
+                    "WAL を強制",
+                    "DELETE を強制（互換モード）"
+                ]
             }
         },
         "index_rebuild_settings": {
