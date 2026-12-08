@@ -14,7 +14,7 @@ hero:
       text: Quick Start
       link: /en/guide/getting-started
     - theme: alt
-      text: Get 2.16.1
+      text: Get 2.16.2
       link: /en/releases
 features:
   - title: Automatic long-term memory
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard and agent tools"]
 ```
 
-## 2.16.1 is released
+## 2.16.2 is released
 
-2.16.1 fixes the Dashboard `i18n.js` / `assets/base.min.js` placeholder regression (`Invalid regular expression: /{0}/g`) introduced in 2.16.0, while retaining all 2.16.0 features, performance optimizations, and the service-composed `MemoryEngine` architecture. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
+2.16.2 is a stability and reliability maintenance release fixing Windows FAISS OpenMP thread explosion, SQLite float expression index corruption after runtime upgrades, shared graph-edge cascade deletion, literal backslash loss in JSON repair, and backup-only scheduler startup, while adding `migration_settings.sqlite_journal_mode`, rate-limited connection error diagnostics, and AstrBot's `async def initialize()` lifecycle hook. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
 
 ## Who is this for?
 

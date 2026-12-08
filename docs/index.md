@@ -14,7 +14,7 @@ hero:
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
-      text: 2.16.1 稳定版
+      text: 2.16.2 稳定版
       link: /releases
 features:
   - title: 自动长期记忆
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard 与 Agent 工具"]
 ```
 
-## 2.16.1 已发布
+## 2.16.2 已发布
 
-2.16.1 修复 2.16.0 中 Dashboard `i18n.js` / `assets/base.min.js` 占位符替换触发 `Invalid regular expression: /{0}/g` 导致分页与带参数文案渲染中断的问题，并完整保留 2.16.0 的作用域平台别名、WebUI 按 `persona_id` 筛选、大库页复制备份、启动与召回提速及 `MemoryEngine` 组合式架构。下载与升级步骤见[版本与升级](/releases)。
+2.16.2 为稳定性与可靠性维护版本，修复 Windows FAISS 并发检索 OpenMP 线程膨胀、跨 SQLite 升级浮点表达式索引失配、旧图谱共享边级联误删、总结 JSON 反斜杠修复丢失与仅开备份时调度器未启动等问题，新增 `migration_settings.sqlite_journal_mode` 逃生阀与限频连接诊断，并接入 AstrBot 官方 `async def initialize()` 生命周期钩子。下载与升级步骤见[版本与升级](/releases)。
 
 ## 这份文档适合谁？
 
