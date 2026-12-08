@@ -1,5 +1,21 @@
 # Releases and Upgrades
 
+## 2.16.2 · December 8, 2026
+
+2.16.2 is a stability and reliability maintenance release fixing Windows FAISS OpenMP thread explosion, SQLite float expression index corruption after Python/SQLite upgrades, legacy shared graph-edge cascade deletion, literal backslash loss in JSON repair, and missing daily backup scheduling when only backups are enabled. It also adds the `migration_settings.sqlite_journal_mode` setting with rate-limited connection error diagnostics and moves plugin activation into AstrBot's official `async def initialize()` hook. [Download 2.16.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.2)
+
+### What changed
+
+- Bound FAISS search concurrency to a 2-worker pool with `faiss.omp_set_num_threads(1)` to fix Windows OpenMP thread explosion. ([#531](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/531) / [#533](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/533))
+- Add `migration_settings.sqlite_journal_mode` (`auto` / `wal` / `delete`), append rate-limited lock-free `os.stat()` file metadata and troubleshooting hints on `open_connection()` failures, and remove raw `src.open("rb")` from `backup_sqlite_file()` to avoid dropping Linux POSIX `fcntl()` locks. ([#345](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/345) / [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534) / [#539](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/539))
+- Automatically `REINDEX` all three document float expression indexes (`idx_doc_create_time`, `idx_doc_last_access_metadata`, `idx_doc_importance_metadata`) on startup whenever `sqlite_source_id()` changes. ([#536](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/536))
+- Preserve surviving `graph_entries` owned by other memories before deleting shared edges, preserve literal backslashes in malformed JSON escapes during summary repair, and start `DecayScheduler` when daily backups are the only enabled maintenance task. ([#525](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/525) / [#526](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/526) / [#537](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/537))
+- Move route registration, active plugin binding, and non-blocking background initialization into AstrBot's `async def initialize()` lifecycle hook. ([#535](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/535))
+
+### Install and upgrade
+
+Update to 2.16.2 and reload LivingMemory. No manual database migration is required; environments experiencing antivirus `-shm` locking or recurring WAL short-read errors can switch `migration_settings.sqlite_journal_mode` to `delete` in Dashboard Settings and reload.
+
 ## 2.16.1 · December 4, 2026
 
 2.16.1 is a hotfix release fixing a Dashboard regression in 2.16.0 where `i18n.js` / `assets/base.min.js` threw `Invalid regular expression: /{0}/g: Nothing to repeat` on any formatted message containing `{0}` placeholders (such as pagination, selection count, and import/export notices). [Download 2.16.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.1)

@@ -7,6 +7,29 @@
 
 ## [Unreleased]
 
+## [2.16.2] - 2026-12-08
+
+2.16.2 为稳定性与可靠性维护版本，修复 Windows FAISS 并发检索 OpenMP 线程膨胀、SQLite 跨版本升级导致浮点表达式索引失配、旧图谱共享边级联误删、总结 JSON 反斜杠修复丢失与仅开备份时调度器未启动等问题，新增 `migration_settings.sqlite_journal_mode` 逃生阀与限频 SQLite 文件诊断日志，并将插件激活接入 AstrBot 官方 `async def initialize()` 生命周期钩子。[#525](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/525) [#526](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/526) [#533](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/533) [#535](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/535) [#536](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/536) [#537](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/537) [#539](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/539)
+
+### 修复
+
+- **Windows FAISS 并发检索 OpenMP 线程爆炸**（[#531](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/531) / [#533](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/533)）：在 `core/faiss_async_persist.py` 中为向量检索引入有界 2 线程执行池并在工作线程内调用 `faiss.omp_set_num_threads(1)`，避免 `asyncio.to_thread` 动态线程与 FAISS OpenMP 嵌套并发触发线程耗尽与 CPU 飙升。
+- **跨 SQLite 运行时升级后浮点表达式索引失配**（[#536](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/536)）：启动建表阶段按 `sqlite_source_id()` 对比 `migration_status`（`document_float_indexes_sqlite_source`），仅在 SQLite 构建版本变化时自动 `REINDEX` 全部三个浮点 `json_extract` 表达式索引（`idx_doc_create_time`、`idx_doc_last_access_metadata`、`idx_doc_importance_metadata`），防止每日衰减触发 `SQLITE_CORRUPT_INDEX`。
+- **SQLite 备份避免误释 Linux POSIX 锁**（[#539](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/539)）：移除 `backup_sqlite_file()` 中对活跃数据库文件的原生 `src.open("rb")` 头部校验，改由 SQLite 连接自身的 `PRAGMA schema_version` 验证，消除 Linux 同进程关闭 fd 释放其他 SQLite 连接 `fcntl()` 锁的隐患。
+- **旧图谱共享边防级联误删**（[#525](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/525)）：按 `source_memory_id` 独立保留边所有权；单删、批量删及单条图谱重建前在同一事务内为仍指向待删旧边的其他记忆条目重建各自所属边，避免外键 `ON DELETE CASCADE` 误删其他记忆的 `graph_entries`。
+- **总结 JSON 容错修复保留字面反斜杠**（[#526](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/526)）：`try_fix_json()` 在遇到非合法 JSON 转义（如 Windows 路径 `C:\Users` 或 Markdown 转义）时自动补齐转义反斜杠，合法转义与 4 位十六进制 `\uXXXX` 保持原语义。
+- **仅启用每日备份时自动启动调度器**（[#537](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/537)）：当 `decay_rate == 0`、自动清理与每日整合均关闭但 `backup_settings.enabled` 开启时，`PluginInitializer` 仍正常启动 `DecayScheduler` 执行每日数据库备份。
+
+### 改进
+
+- **新增 SQLite 日志模式配置与连接失败限频诊断**（[#345](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/345) / [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534) / [#539](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/539)）：新增 `migration_settings.sqlite_journal_mode`（`auto` / `wal` / `delete`，默认 `auto` 保持大库 WAL 并发能力，多杀软拦截或 WAL 异常环境可切换 `delete` 并重载）；`open_connection()` 报错时按 `(db_path, errorcode)` 每 5 分钟限频记录 `.db` / `-wal` / `-shm` 的无锁 `os.stat()` 元数据及排查提示。
+- **接入 AstrBot 官方异步激活钩子**（[#535](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/535)）：将 Page API 路由注册、全局激活引用与非阻塞后台初始化任务从 `LivingMemoryPlugin.__init__` 迁入 `async def initialize(self)` 并加幂等守卫，避免插件注册前异常导致后台任务泄漏。
+
+### 行为变化与升级注意
+
+1. 更新到 2.16.2 后重载插件即可生效；首次启动检测到 SQLite 构建变化会自动重建 3 个文档浮点索引，无需手动迁移数据库。
+2. 如在 Windows 多杀软或特殊存储环境中反复遇到 `SQLITE_CANTOPEN` / `SQLITE_IOERR_SHORT_READ`，可在 Dashboard「系统设置 → 数据库迁移 → SQLite 日志模式」切为 `delete` 并重载插件。
+
 ## [2.16.1] - 2026-12-04
 
 2.16.1 为紧急热修版本，修复 2.16.0 中 Dashboard `i18n.js` 占位符替换触发 `Invalid regular expression: /{0}/g: Nothing to repeat` 导致列表分页、选择计数、语言提示与导入导出文案渲染中断的问题。

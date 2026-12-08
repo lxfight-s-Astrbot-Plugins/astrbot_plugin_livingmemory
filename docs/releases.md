@@ -1,5 +1,21 @@
 # 版本与升级
 
+## 2.16.2 · 2026-12-08
+
+2.16.2 为稳定性与可靠性维护版本，修复 Windows FAISS 并发检索 OpenMP 线程膨胀、SQLite 跨版本升级浮点索引失配、旧图谱共享边级联误删、总结 JSON 反斜杠修复丢失与仅开备份时调度器未启动等问题，新增 `migration_settings.sqlite_journal_mode` 配置与连接失败限频诊断，并将插件激活迁入 AstrBot 官方 `async def initialize()` 钩子。 [下载 2.16.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.2)
+
+### 本次更新
+
+- 为 FAISS 向量检索引入有界 2 线程执行池并限制单线程 OpenMP，修复 Windows 并发检索线程爆炸问题。([#531](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/531) / [#533](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/533))
+- 新增 `migration_settings.sqlite_journal_mode`（`auto` / `wal` / `delete`）逃生阀、`open_connection()` 限频 `os.stat()` 诊断日志，并移除 `backup_sqlite_file()` 中会释放 Linux POSIX 锁的原生 `src.open("rb")`。([#345](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/345) / [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534) / [#539](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/539))
+- 启动建表时按 `sqlite_source_id()` 自动重建全部 3 个文档浮点表达式索引（`idx_doc_create_time`、`idx_doc_last_access_metadata`、`idx_doc_importance_metadata`），避免跨 Python/SQLite 升级后每日衰减触发 `SQLITE_CORRUPT_INDEX`。([#536](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/536))
+- 删除或重建图谱时为仍指向旧共享边的其他记忆条目保留独立边，防止外键级联误删；总结 JSON 容错修复保留字面反斜杠；仅启用每日备份时仍正常启动调度器。([#525](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/525) / [#526](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/526) / [#537](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/537))
+- 将路由注册、全局激活与非阻塞后台初始化迁入 AstrBot 官方 `async def initialize()` 激活钩子。([#535](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/535))
+
+### 安装与升级
+
+更新到 2.16.2 后重载插件即可生效，无需手动数据库迁移；反复遇到 WAL/SHM 报错的环境可在 Dashboard 设置中将 `migration_settings.sqlite_journal_mode` 设为 `delete` 并重载。
+
 ## 2.16.1 · 2026-12-04
 
 2.16.1 为紧急热修版本，修复 2.16.0 中 Dashboard `i18n.js` / `assets/base.min.js` 占位符替换抛出 `Invalid regular expression: /{0}/g: Nothing to repeat` 导致分页与带参数文案渲染中断的问题。 [下载 2.16.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.1)
