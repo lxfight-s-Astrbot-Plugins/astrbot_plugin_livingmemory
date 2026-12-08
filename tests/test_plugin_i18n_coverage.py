@@ -58,6 +58,11 @@ EXPECTED_OPTION_LABELS = {
             "archive": "Archive",
             "delete": "Delete",
         },
+        "migration_settings.sqlite_journal_mode": {
+            "auto": "Auto (Recommended)",
+            "wal": "Force WAL",
+            "delete": "Force DELETE (Compatibility)",
+        },
     },
     "ru-RU": {
         "bot_language": {
@@ -104,6 +109,11 @@ EXPECTED_OPTION_LABELS = {
         "memory_consolidation.keep_original": {
             "archive": "Архивировать",
             "delete": "Удалить",
+        },
+        "migration_settings.sqlite_journal_mode": {
+            "auto": "Авто (рекомендуется)",
+            "wal": "Принудительно WAL",
+            "delete": "Принудительно DELETE (совместимость)",
         },
     },
     "zh-CN": {
@@ -152,6 +162,11 @@ EXPECTED_OPTION_LABELS = {
             "archive": "归档保留",
             "delete": "直接删除",
         },
+        "migration_settings.sqlite_journal_mode": {
+            "auto": "自动探测（推荐）",
+            "wal": "强制 WAL",
+            "delete": "强制 DELETE（兼容模式）",
+        },
     },
     "ja-JP": {
         "bot_language": {
@@ -198,6 +213,11 @@ EXPECTED_OPTION_LABELS = {
         "memory_consolidation.keep_original": {
             "archive": "アーカイブして保持",
             "delete": "直接削除",
+        },
+        "migration_settings.sqlite_journal_mode": {
+            "auto": "自動検出（推奨）",
+            "wal": "WAL を強制",
+            "delete": "DELETE を強制（互換モード）",
         },
     },
 }

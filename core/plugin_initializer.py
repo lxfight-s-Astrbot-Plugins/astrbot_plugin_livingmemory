@@ -253,8 +253,11 @@ class PluginInitializer(
         # 数据目录可能位于 Docker Desktop 共享挂载等不支持 WAL 共享内存的
         # 文件系统上；必须在建立任何 SQLite 连接前确定 journal 策略。
         # FAISS 运行时探测（subprocess）不访问业务库，可与 WAL 探测并行。
+        journal_policy = self.config_manager.get(
+            "migration_settings.sqlite_journal_mode", "auto"
+        )
         _, faiss_vec_db_cls = await asyncio.gather(
-            resolve_journal_mode(data_dir_path),
+            resolve_journal_mode(data_dir_path, preferred_mode=journal_policy),
             asyncio.to_thread(self._load_faiss_vec_db_class),
         )
 
