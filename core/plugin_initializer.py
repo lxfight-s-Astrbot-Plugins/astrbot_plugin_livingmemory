@@ -660,7 +660,13 @@ class PluginInitializer(
             and self.config_manager.get("memory_consolidation.trigger", "daily")
             == "daily"
         )
-        if not (decay_rate > 0 or auto_cleanup_enabled or consolidation_daily):
+        backup_enabled = self.config_manager.get("backup_settings.enabled", True)
+        if not (
+            decay_rate > 0
+            or auto_cleanup_enabled
+            or consolidation_daily
+            or (backup_enabled and self.db_migration is not None)
+        ):
             return
 
         scheduler = DecayScheduler(
@@ -668,7 +674,7 @@ class PluginInitializer(
             decay_rate=decay_rate,
             data_dir=self.data_dir,
             db_migration=self.db_migration,
-            backup_enabled=self.config_manager.get("backup_settings.enabled", True),
+            backup_enabled=backup_enabled,
             backup_keep_days=self.config_manager.get("backup_settings.keep_days", 7),
             consolidation_manager=self.consolidation_manager,
         )

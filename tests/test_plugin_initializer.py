@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 import subprocess
+from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -125,6 +127,36 @@ def test_initializer_default_state(tmp_path) -> None:
 async def test_ensure_initialized_times_out_without_providers(tmp_path) -> None:
     init = PluginInitializer(_HostContext(), ConfigManager(), str(tmp_path))
     assert await init.ensure_initialized(timeout=0.05) is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("backup_enabled", [True, False])
+async def test_daily_backup_without_other_scheduled_tasks(tmp_path, backup_enabled):
+    llm = _RealChatProvider()
+    host = _HostContext(
+        embeddings=[_RealDimEmbeddingProvider()], llms=[llm], using_llm=llm
+    )
+    config = ConfigManager(
+        {
+            "migration_settings": {"auto_migrate": False},
+            "importance_decay": {"decay_rate": 0},
+            "forgetting_agent": {"auto_cleanup_enabled": False},
+            "memory_consolidation": {"enabled": False},
+            "backup_settings": {"enabled": backup_enabled},
+            "graph_memory": {"enabled": False},
+        }
+    )
+    init = PluginInitializer(host, config, str(tmp_path))
+    try:
+        assert await init.initialize()
+        assert (init.decay_scheduler is not None) == backup_enabled
+        backups = list((tmp_path / "backups").glob("livingmemory_backup_*.db"))
+        assert len(backups) == int(backup_enabled)
+        for backup in backups:
+            with closing(sqlite3.connect(backup)) as db:
+                assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+    finally:
+        await _shutdown_initializer(init)
 
 
 @pytest.mark.asyncio
