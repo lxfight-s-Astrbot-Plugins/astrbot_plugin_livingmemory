@@ -41,20 +41,26 @@ _NON_ACTIVE_DOCUMENTS_RANGES_SQL = f"""
 """
 
 
-# Bound the work of choosing a lookup path before considering a high-degree node.
+# Compare at most this many links before considering the archive-first path.
 _ARCHIVE_LINK_PROBE_LIMIT = 32
+# Only materialize the archive set when it is small, even for a hub that
+# outgrows the link probe. Allow more archives than the link-count sample.
+_ARCHIVE_SET_SIZE_LIMIT = 128
 
 
 def _node_archive_filter(documents_sql: str, *, indexed: bool) -> str:
-    # Compare a bounded archive count (once per statement) with the number
-    # of links. For small nodes, check only their actual sources by primary
-    # key; for hubs with few archives, the set-based path can start from
-    # those archives. With no index, don't add another documents scan.
-    link_probe_offset = (
-        f"(SELECT COUNT(*) FROM ({documents_sql} LIMIT {_ARCHIVE_LINK_PROBE_LIMIT}))"
-        if indexed
-        else "1"
-    )
+    # Compare the bounded archive count with the number of links. Only use
+    # the indexed set path while the archive set itself is small: reaching
+    # the count limit doesn't tell us which side is smaller. With no status
+    # index, keep the single-link shortcut without another documents scan.
+    if indexed:
+        link_probe_offset = f"(SELECT COUNT(*) FROM ({documents_sql} LIMIT {_ARCHIVE_LINK_PROBE_LIMIT}))"
+        large_archive_set = (
+            f"OR EXISTS ({documents_sql} LIMIT 1 OFFSET {_ARCHIVE_SET_SIZE_LIMIT})"
+        )
+    else:
+        link_probe_offset = "1"
+        large_archive_set = ""
     # Both the probe and exclusion share the node SELECT's snapshot.
     return f"""
         CASE WHEN NOT EXISTS ({documents_sql}) THEN 1
@@ -62,7 +68,7 @@ def _node_archive_filter(documents_sql: str, *, indexed: bool) -> str:
             SELECT 1 FROM graph_entry_nodes
             WHERE node_id = graph_nodes.id
             LIMIT 1 OFFSET {link_probe_offset}
-        ) THEN NOT EXISTS (
+        ) {large_archive_set} THEN NOT EXISTS (
             SELECT 1 FROM graph_entry_nodes gen
             JOIN graph_entries ge ON ge.id = gen.entry_id
             WHERE gen.node_id = graph_nodes.id

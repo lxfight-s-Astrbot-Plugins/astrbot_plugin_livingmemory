@@ -990,7 +990,13 @@ async def test_graph_retrieval_keeps_memories_without_status(
         pytest.param("archived", 6001, [1], id="many-unlinked-archives"),
         pytest.param("archived", 6001, [1, 2], id="two-links-many-archives"),
         pytest.param(False, 6001, [1, 6001], id="two-links-mixed-status"),
+        pytest.param("archived", 6001, range(1, 65), id="64-links-many-archives"),
+        pytest.param(False, 6001, range(1, 65), id="64-links-many-below-active"),
+        pytest.param(
+            "archived", 6001, [*range(1, 65), 12000], id="65-links-mixed-status"
+        ),
         pytest.param("archived", 12000, range(1, 3001), id="hub-one-archive"),
+        pytest.param("archived", 11937, range(1, 3001), id="hub-64-archives"),
     ],
 )
 async def test_indexed_node_archive_filter_avoids_document_scans(
