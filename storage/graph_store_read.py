@@ -298,7 +298,7 @@ class GraphStoreReadMixin:
             archived_filter = ""
             if await self._documents_table_exists(db):
                 cursor = await db.execute(
-                    f"SELECT COUNT(*) FROM ({self._NON_ACTIVE_DOCUMENTS_SQL})"
+                    f"SELECT EXISTS({self._NON_ACTIVE_DOCUMENTS_SQL})"
                 )
                 if (await cursor.fetchone())[0]:
                     archived_filter = f"""
