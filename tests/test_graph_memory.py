@@ -29,6 +29,7 @@ from astrbot_plugin_livingmemory.core.retrieval.graph_vector_retriever import (
 )
 from astrbot_plugin_livingmemory.core.retrieval.rrf_fusion import RRFFusion
 from astrbot_plugin_livingmemory.storage.graph_store import GraphStore
+from astrbot_plugin_livingmemory.storage.schema import DOCUMENTS_INDEX_STATEMENTS
 
 
 @dataclass
@@ -887,10 +888,14 @@ async def test_graph_retrieval_skips_archived_memory_entries(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_graph_retrieval_keeps_memories_without_status(tmp_path):
-    """NULL metadata and metadata without a status key stay recallable."""
+@pytest.mark.parametrize("indexed", [False, True])
+@pytest.mark.parametrize("non_active_status", ["archived", False])
+async def test_graph_retrieval_keeps_memories_without_status(
+    tmp_path, indexed, non_active_status
+):
+    """NULL metadata and missing status remain active with or without the index."""
     db_path = tmp_path / "graph_statusless.db"
-    store = GraphStore(str(db_path))
+    store = GraphStore(str(db_path), cache_reads=True)
     await store.initialize()
     async with aiosqlite.connect(str(db_path)) as db:
         await db.execute(
@@ -901,9 +906,12 @@ async def test_graph_retrieval_keeps_memories_without_status(tmp_path):
             [
                 (1, None),
                 (2, "{}"),
-                (3, json.dumps({"status": "archived"})),
+                (3, json.dumps({"status": "active"})),
             ],
         )
+        if indexed:
+            for statement in DOCUMENTS_INDEX_STATEMENTS:
+                await db.execute(statement)
         await db.commit()
 
     nodes = {
@@ -924,6 +932,19 @@ async def test_graph_retrieval_keeps_memories_without_status(tmp_path):
             ),
             node_ids,
         )
+
+    nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
+    assert [node["node_key"] for node in nodes_found] == [
+        nodes[memory_id].node_key for memory_id in (1, 2, 3)
+    ]
+
+    # The next search on the same reader must observe the status change.
+    async with aiosqlite.connect(str(db_path)) as db:
+        await db.execute(
+            "UPDATE documents SET metadata = ? WHERE id = 3",
+            (json.dumps({"status": non_active_status}),),
+        )
+        await db.commit()
 
     bm25_hits = await store.search_entries_by_bm25('"苏州"', 10)
     assert {hit["source_memory_id"] for hit in bm25_hits} == {1, 2}

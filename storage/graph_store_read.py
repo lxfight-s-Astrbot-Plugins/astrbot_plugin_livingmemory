@@ -17,6 +17,7 @@ from astrbot.api import logger
 from ..core.memory_scope import adapter_sql, memory_scope_sql
 from ..core.utils.json_utils import safe_json_dict
 from ..core.utils.number_utils import safe_float
+from .schema import DOCUMENT_STATUS_EXPRESSION, DOCUMENT_STATUS_INDEX_NAME
 
 # 扩展候选先按 3 倍 limit 取回，再按 hub 惩罚重排后截断；
 # 3 倍足以让低 degree 邻居/入口挤进前 limit，不会放大成全表扫描。
@@ -46,14 +47,25 @@ class GraphStoreReadMixin:
         self._documents_table_available = await cursor.fetchone() is not None
         return self._documents_table_available
 
-    # Non-active sources in the host ``documents`` table. The expression must
-    # match `idx_doc_status` (storage/schema.py) literally, otherwise every
-    # graph-route query degrades into a full documents scan with per-row JSON
-    # parsing. NULL metadata has no status and stays recallable.
+    # NULL metadata and missing status are treated as active by the index expression.
     _NON_ACTIVE_DOCUMENTS_SQL: str = (
-        "SELECT id FROM documents "
-        "WHERE COALESCE(json_extract(metadata, '$.status'), 'active') <> 'active'"
+        f"SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} <> 'active'"
     )
+
+    # `<>` can scan all active index entries before visiting an archived one.
+    # COALESCE guarantees a non-NULL status, so the two ranges are equivalent
+    # and let SQLite seek directly. Without the index, test the expression once per row.
+    _NON_ACTIVE_DOCUMENTS_PROBE_SQL: str = f"""
+        SELECT CASE WHEN EXISTS (
+            SELECT 1 FROM sqlite_master
+            WHERE type = 'index' AND tbl_name = 'documents'
+              AND name = '{DOCUMENT_STATUS_INDEX_NAME}'
+        ) THEN EXISTS (
+            SELECT 1 FROM documents
+            WHERE {DOCUMENT_STATUS_EXPRESSION} < 'active'
+               OR {DOCUMENT_STATUS_EXPRESSION} > 'active'
+        ) ELSE EXISTS ({_NON_ACTIVE_DOCUMENTS_SQL}) END
+    """
 
     async def _archived_memory_exclusion(
         self, db: aiosqlite.Connection, column: str
@@ -297,9 +309,7 @@ class GraphStoreReadMixin:
             db.row_factory = aiosqlite.Row
             archived_filter = ""
             if await self._documents_table_exists(db):
-                cursor = await db.execute(
-                    f"SELECT EXISTS({self._NON_ACTIVE_DOCUMENTS_SQL})"
-                )
+                cursor = await db.execute(self._NON_ACTIVE_DOCUMENTS_PROBE_SQL)
                 if (await cursor.fetchone())[0]:
                     archived_filter = f"""
                     AND NOT EXISTS (

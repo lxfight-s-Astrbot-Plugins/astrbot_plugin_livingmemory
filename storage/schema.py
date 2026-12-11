@@ -114,6 +114,9 @@ MIGRATION_STATUS_SCHEMA_STATEMENTS: tuple[str, ...] = (
     """,
 )
 
+DOCUMENT_STATUS_EXPRESSION = "COALESCE(json_extract(metadata, '$.status'), 'active')"
+DOCUMENT_STATUS_INDEX_NAME = "idx_doc_status"
+
 # Expression indexes must match the filter/order expressions used by recall and
 # the dashboard literally (including COALESCE/CAST wrappers) to be usable.
 # These only rely on the metadata column, so migrations can apply them to legacy
@@ -135,9 +138,9 @@ DOCUMENTS_INDEX_STATEMENTS: tuple[str, ...] = (
     CREATE INDEX IF NOT EXISTS idx_doc_last_access_metadata
     ON documents(json_extract(metadata, '$.last_access_time'))
     """,
-    """
-    CREATE INDEX IF NOT EXISTS idx_doc_status
-    ON documents(COALESCE(json_extract(metadata, '$.status'), 'active'))
+    f"""
+    CREATE INDEX IF NOT EXISTS {DOCUMENT_STATUS_INDEX_NAME}
+    ON documents({DOCUMENT_STATUS_EXPRESSION})
     """,
     """
     CREATE INDEX IF NOT EXISTS idx_doc_memory_type
