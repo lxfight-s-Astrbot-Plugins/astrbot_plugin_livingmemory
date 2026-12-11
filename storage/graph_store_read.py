@@ -41,18 +41,27 @@ _NON_ACTIVE_DOCUMENTS_RANGES_SQL = f"""
 """
 
 
-def _node_archive_filter(documents_sql: str) -> str:
-    # The probe and exclusion share the node SELECT's snapshot. For a node
-    # with at most one link, check its source by primary key instead of
-    # materializing every archived ID. Keep the set-based path for nodes
-    # with multiple links: it can start from a small set of archived sources
-    # instead of reading and parsing the metadata of many active documents.
+# Bound the work of choosing a lookup path before considering a high-degree node.
+_ARCHIVE_LINK_PROBE_LIMIT = 32
+
+
+def _node_archive_filter(documents_sql: str, *, indexed: bool) -> str:
+    # Compare a bounded archive count (once per statement) with the number
+    # of links. For small nodes, check only their actual sources by primary
+    # key; for hubs with few archives, the set-based path can start from
+    # those archives. With no index, don't add another documents scan.
+    link_probe_offset = (
+        f"(SELECT COUNT(*) FROM ({documents_sql} LIMIT {_ARCHIVE_LINK_PROBE_LIMIT}))"
+        if indexed
+        else "1"
+    )
+    # Both the probe and exclusion share the node SELECT's snapshot.
     return f"""
         CASE WHEN NOT EXISTS ({documents_sql}) THEN 1
         WHEN NOT EXISTS (
             SELECT 1 FROM graph_entry_nodes
             WHERE node_id = graph_nodes.id
-            LIMIT 1 OFFSET 1
+            LIMIT 1 OFFSET {link_probe_offset}
         ) THEN NOT EXISTS (
             SELECT 1 FROM graph_entry_nodes gen
             JOIN graph_entries ge ON ge.id = gen.entry_id
@@ -78,8 +87,8 @@ _NODE_ARCHIVE_FILTER_SQL = f"""
         SELECT 1 FROM sqlite_master
         WHERE type = 'index' AND tbl_name = 'documents'
           AND name = '{DOCUMENT_STATUS_INDEX_NAME}'
-    ) THEN {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_RANGES_SQL)}
-    ELSE {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_SQL)} END
+    ) THEN {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_RANGES_SQL, indexed=True)}
+    ELSE {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_SQL, indexed=False)} END
 """
 
 

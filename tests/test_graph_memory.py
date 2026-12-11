@@ -982,18 +982,21 @@ async def test_graph_retrieval_keeps_memories_without_status(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("non_active_status", "first_archived_id", "source_memory_id"),
+    ("non_active_status", "first_archived_id", "source_memory_ids"),
     [
-        pytest.param(None, 12000, 12000, id="no-archives"),
-        pytest.param(False, 12000, 12000, id="linked-below-active"),
-        pytest.param("archived", 12000, 12000, id="linked-above-active"),
-        pytest.param("archived", 6001, 1, id="many-unlinked-archives"),
+        pytest.param(None, 12000, [12000], id="no-archives"),
+        pytest.param(False, 12000, [12000], id="linked-below-active"),
+        pytest.param("archived", 12000, [12000], id="linked-above-active"),
+        pytest.param("archived", 6001, [1], id="many-unlinked-archives"),
+        pytest.param("archived", 6001, [1, 2], id="two-links-many-archives"),
+        pytest.param(False, 6001, [1, 6001], id="two-links-mixed-status"),
+        pytest.param("archived", 12000, range(1, 3001), id="hub-one-archive"),
     ],
 )
 async def test_indexed_node_archive_filter_avoids_document_scans(
-    tmp_path, non_active_status, first_archived_id, source_memory_id
+    tmp_path, non_active_status, first_archived_id, source_memory_ids
 ):
-    """Detect status lookups that scale with unrelated documents."""
+    """Keep archive checks cheap for both small nodes and hubs with few archives."""
     db_path = tmp_path / "graph_status_index.db"
     store = GraphStore(str(db_path), cache_reads=True)
     await store.initialize()
@@ -1018,19 +1021,27 @@ async def test_indexed_node_archive_filter_avoids_document_scans(
 
         node = GraphNode("topic", "苏州", "苏州")
         node_ids = await store.upsert_nodes([node])
-        await store.add_entry(
-            GraphEntry(
-                entry_key="status-index-entry",
-                source_memory_id=source_memory_id,
-                session_id="s",
-                persona_id="p",
-                entry_type="topic",
-                content="苏州",
-                node_keys=[node.node_key],
-            ),
-            node_ids,
-        )
         async with store._connect() as db:
+            # Seed graph entries in one transaction; this test only searches
+            # nodes and doesn't need the separate graph-entry FTS index.
+            await db.executemany(
+                """
+                INSERT INTO graph_entries (id, entry_key, source_memory_id, entry_type,
+                                           content, created_at, updated_at)
+                VALUES (?, ?, ?, 'topic', '苏州', '', '')
+                """,
+                (
+                    (i, f"status-index-entry-{i}", source_memory_id)
+                    for i, source_memory_id in enumerate(source_memory_ids, 1)
+                ),
+            )
+            await db.executemany(
+                "INSERT INTO graph_entry_nodes (entry_id, node_id) VALUES (?, ?)",
+                (
+                    (i, node_ids[node.node_key])
+                    for i in range(1, len(source_memory_ids) + 1)
+                ),
+            )
             await db.execute("ANALYZE")
             await db.commit()
 
@@ -1048,15 +1059,15 @@ async def test_indexed_node_archive_filter_avoids_document_scans(
             finally:
                 await reader.set_progress_handler(None, 0)
 
-        linked_archive = (
-            non_active_status is not None and source_memory_id >= first_archived_id
+        linked_archive = non_active_status is not None and any(
+            memory_id >= first_archived_id for memory_id in source_memory_ids
         )
         assert [item["node_key"] for item in found] == (
             [] if linked_archive else [node.node_key]
         )
-        # Budget for planning/FTS, but not for scanning all documents or
-        # building a list of their archived IDs.
-        assert progress_calls < 30
+        # Budget for FTS and bounded probes, but not a scan of all documents,
+        # all archived IDs, or all of a hub's sources when archives are sparse.
+        assert progress_calls < 30, f"{progress_calls} callbacks per 100 VM steps"
     finally:
         await store.close()
 
