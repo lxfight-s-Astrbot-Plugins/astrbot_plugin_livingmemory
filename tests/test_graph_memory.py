@@ -981,6 +981,75 @@ async def test_graph_retrieval_keeps_memories_without_status(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("non_active_status", [None, False, "archived"])
+async def test_indexed_node_archive_filter_skips_active_documents(
+    tmp_path, non_active_status
+):
+    """Detect full status-index scans without depending on timings or plan text."""
+    db_path = tmp_path / "graph_status_index.db"
+    store = GraphStore(str(db_path), cache_reads=True)
+    await store.initialize()
+    try:
+        async with aiosqlite.connect(str(db_path)) as db:
+            await db.execute(
+                "CREATE TABLE documents (id INTEGER PRIMARY KEY, metadata TEXT)"
+            )
+            await db.execute("""
+                WITH RECURSIVE ids(id) AS (
+                    VALUES (1) UNION ALL SELECT id + 1 FROM ids WHERE id < 12000
+                )
+                INSERT INTO documents SELECT id, '{"status":"active"}' FROM ids
+            """)
+            for statement in DOCUMENTS_INDEX_STATEMENTS:
+                await db.execute(statement)
+            await db.execute(
+                "UPDATE documents SET metadata = ? WHERE id = 12000",
+                (json.dumps({"status": non_active_status}),),
+            )
+            await db.commit()
+
+        node = GraphNode("topic", "苏州", "苏州")
+        node_ids = await store.upsert_nodes([node])
+        await store.add_entry(
+            GraphEntry(
+                entry_key="status-index-entry",
+                source_memory_id=12000,
+                session_id="s",
+                persona_id="p",
+                entry_type="topic",
+                content="苏州",
+                node_keys=[node.node_key],
+            ),
+            node_ids,
+        )
+        async with store._connect() as db:
+            await db.execute("ANALYZE")
+            await db.commit()
+
+        progress_calls = 0
+
+        def count_progress():
+            nonlocal progress_calls
+            progress_calls += 1
+            return 0
+
+        async with store._read_connect() as reader:
+            await reader.set_progress_handler(count_progress, 100)
+            try:
+                found = await store.search_nodes_by_tokens(["苏州"])
+            finally:
+                await reader.set_progress_handler(None, 0)
+
+        expected_keys = [node.node_key] if non_active_status is None else []
+        assert [item["node_key"] for item in found] == expected_keys
+        # Allows planning/FTS overhead while staying below even a single
+        # 12,000-row status scan in either the probe or the exclusion.
+        assert progress_calls < 30
+    finally:
+        await store.close()
+
+
+@pytest.mark.asyncio
 async def test_graph_node_search_matches_short_cjk_tokens(tmp_path):
     """2 字/单字中文 token 走 bigram 索引，且按相邻二字组匹配。"""
     store = GraphStore(str(tmp_path / "graph_bigram.db"))

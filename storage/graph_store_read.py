@@ -27,6 +27,45 @@ _EXPANSION_OVERFETCH = 3
 _SHORT_CJK_TOKEN = re.compile(r"^[一-鿿]{1,2}$")
 
 
+# NULL metadata and missing status are treated as active by the index expression.
+_NON_ACTIVE_DOCUMENTS_SQL = (
+    f"SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} <> 'active'"
+)
+
+# COALESCE makes these disjoint ranges equivalent to <>. Put them in
+# separate SELECTs so each can seek the expression index independently.
+_NON_ACTIVE_DOCUMENTS_RANGES_SQL = f"""
+    SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} < 'active'
+    UNION ALL
+    SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} > 'active'
+"""
+
+
+def _node_archive_filter(documents_sql: str) -> str:
+    # Skip graph joins when there are no non-active sources. Keep the
+    # probe and exclusion in the node SELECT so both use its snapshot.
+    return f"""
+        CASE WHEN EXISTS ({documents_sql}) THEN NOT EXISTS (
+            SELECT 1 FROM graph_entry_nodes gen
+            JOIN graph_entries ge ON ge.id = gen.entry_id
+            WHERE gen.node_id = graph_nodes.id
+              AND ge.source_memory_id IN ({documents_sql})
+        ) ELSE 1 END
+    """
+
+
+# The index check belongs to the statement, not the cached read connection:
+# a library without the index should not run two document scans per probe.
+_NODE_ARCHIVE_FILTER_SQL = f"""
+    AND CASE WHEN EXISTS (
+        SELECT 1 FROM sqlite_master
+        WHERE type = 'index' AND tbl_name = 'documents'
+          AND name = '{DOCUMENT_STATUS_INDEX_NAME}'
+    ) THEN {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_RANGES_SQL)}
+    ELSE {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_SQL)} END
+"""
+
+
 class GraphStoreReadMixin:
     """GraphStore 的读取方法与图快照组装。"""
 
@@ -46,32 +85,6 @@ class GraphStoreReadMixin:
         )
         self._documents_table_available = await cursor.fetchone() is not None
         return self._documents_table_available
-
-    # NULL metadata and missing status are treated as active by the index expression.
-    _NON_ACTIVE_DOCUMENTS_SQL: str = (
-        f"SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} <> 'active'"
-    )
-
-    # COALESCE makes these two disjoint ranges equivalent to <>. Put them
-    # in separate SELECTs so each can seek the expression index independently.
-    _NON_ACTIVE_DOCUMENTS_RANGES_SQL: str = f"""
-        SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} < 'active'
-        UNION ALL
-        SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} > 'active'
-    """
-
-    @staticmethod
-    def _node_archive_filter(documents_sql: str) -> str:
-        # Skip graph joins when there are no non-active sources. Keep the
-        # probe and exclusion in the node SELECT so both use its snapshot.
-        return f"""
-            CASE WHEN EXISTS ({documents_sql}) THEN NOT EXISTS (
-                SELECT 1 FROM graph_entry_nodes gen
-                JOIN graph_entries ge ON ge.id = gen.entry_id
-                WHERE gen.node_id = graph_nodes.id
-                  AND ge.source_memory_id IN ({documents_sql})
-            ) ELSE 1 END
-        """
 
     async def _archived_memory_exclusion(
         self, db: aiosqlite.Connection, column: str
@@ -93,7 +106,7 @@ class GraphStoreReadMixin:
         """
         if not await self._documents_table_exists(db):
             return None
-        return f"{column} NOT IN ({self._NON_ACTIVE_DOCUMENTS_SQL})"
+        return f"{column} NOT IN ({_NON_ACTIVE_DOCUMENTS_SQL})"
 
     @staticmethod
     def _hub_penalty(degree: int) -> float:
@@ -295,7 +308,7 @@ class GraphStoreReadMixin:
         """Find graph nodes whose canonical values overlap query tokens.
 
         归档过滤用相关 NOT EXISTS：只对命中的节点探测其入口，避免每次召回
-        都扫一遍全部 ``graph_entry_nodes``；库里没有归档记忆时整条子句省略。
+        都扫一遍全部 ``graph_entry_nodes``；库里没有归档记忆时跳过图关联检查。
         """
         normalized_tokens = list(dict.fromkeys(str(token).strip() for token in tokens))
         normalized_tokens = [token for token in normalized_tokens if token]
@@ -313,16 +326,11 @@ class GraphStoreReadMixin:
         rows_by_id: dict[int, aiosqlite.Row] = {}
         async with self._read_connect() as db:
             db.row_factory = aiosqlite.Row
-            archived_filter = ""
-            if await self._documents_table_exists(db):
-                archived_filter = f"""
-                    AND CASE WHEN EXISTS (
-                        SELECT 1 FROM sqlite_master
-                        WHERE type = 'index' AND tbl_name = 'documents'
-                          AND name = '{DOCUMENT_STATUS_INDEX_NAME}'
-                    ) THEN {self._node_archive_filter(self._NON_ACTIVE_DOCUMENTS_RANGES_SQL)}
-                    ELSE {self._node_archive_filter(self._NON_ACTIVE_DOCUMENTS_SQL)} END
-                    """
+            archived_filter = (
+                _NODE_ARCHIVE_FILTER_SQL
+                if await self._documents_table_exists(db)
+                else ""
+            )
             for start in range(
                 0, len(normalized_tokens), self._NODE_TOKEN_QUERY_BATCH_SIZE
             ):
