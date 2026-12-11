@@ -52,20 +52,26 @@ class GraphStoreReadMixin:
         f"SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} <> 'active'"
     )
 
-    # `<>` can scan all active index entries before visiting an archived one.
-    # COALESCE guarantees a non-NULL status, so the two ranges are equivalent
-    # and let SQLite seek directly. Without the index, test the expression once per row.
-    _NON_ACTIVE_DOCUMENTS_PROBE_SQL: str = f"""
-        SELECT CASE WHEN EXISTS (
-            SELECT 1 FROM sqlite_master
-            WHERE type = 'index' AND tbl_name = 'documents'
-              AND name = '{DOCUMENT_STATUS_INDEX_NAME}'
-        ) THEN EXISTS (
-            SELECT 1 FROM documents
-            WHERE {DOCUMENT_STATUS_EXPRESSION} < 'active'
-               OR {DOCUMENT_STATUS_EXPRESSION} > 'active'
-        ) ELSE EXISTS ({_NON_ACTIVE_DOCUMENTS_SQL}) END
+    # COALESCE makes these two disjoint ranges equivalent to <>. Put them
+    # in separate SELECTs so each can seek the expression index independently.
+    _NON_ACTIVE_DOCUMENTS_RANGES_SQL: str = f"""
+        SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} < 'active'
+        UNION ALL
+        SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} > 'active'
     """
+
+    @staticmethod
+    def _node_archive_filter(documents_sql: str) -> str:
+        # Skip graph joins when there are no non-active sources. Keep the
+        # probe and exclusion in the node SELECT so both use its snapshot.
+        return f"""
+            CASE WHEN EXISTS ({documents_sql}) THEN NOT EXISTS (
+                SELECT 1 FROM graph_entry_nodes gen
+                JOIN graph_entries ge ON ge.id = gen.entry_id
+                WHERE gen.node_id = graph_nodes.id
+                  AND ge.source_memory_id IN ({documents_sql})
+            ) ELSE 1 END
+        """
 
     async def _archived_memory_exclusion(
         self, db: aiosqlite.Connection, column: str
@@ -309,17 +315,13 @@ class GraphStoreReadMixin:
             db.row_factory = aiosqlite.Row
             archived_filter = ""
             if await self._documents_table_exists(db):
-                cursor = await db.execute(self._NON_ACTIVE_DOCUMENTS_PROBE_SQL)
-                if (await cursor.fetchone())[0]:
-                    archived_filter = f"""
-                    AND NOT EXISTS (
-                        SELECT 1 FROM graph_entry_nodes gen
-                        JOIN graph_entries ge ON ge.id = gen.entry_id
-                        WHERE gen.node_id = graph_nodes.id
-                          AND ge.source_memory_id IN (
-                              {self._NON_ACTIVE_DOCUMENTS_SQL}
-                          )
-                    )
+                archived_filter = f"""
+                    AND CASE WHEN EXISTS (
+                        SELECT 1 FROM sqlite_master
+                        WHERE type = 'index' AND tbl_name = 'documents'
+                          AND name = '{DOCUMENT_STATUS_INDEX_NAME}'
+                    ) THEN {self._node_archive_filter(self._NON_ACTIVE_DOCUMENTS_RANGES_SQL)}
+                    ELSE {self._node_archive_filter(self._NON_ACTIVE_DOCUMENTS_SQL)} END
                     """
             for start in range(
                 0, len(normalized_tokens), self._NODE_TOKEN_QUERY_BATCH_SIZE

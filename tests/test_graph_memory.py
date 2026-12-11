@@ -891,7 +891,7 @@ async def test_graph_retrieval_skips_archived_memory_entries(tmp_path):
 @pytest.mark.parametrize("indexed", [False, True])
 @pytest.mark.parametrize("non_active_status", ["archived", False])
 async def test_graph_retrieval_keeps_memories_without_status(
-    tmp_path, indexed, non_active_status
+    tmp_path, monkeypatch, indexed, non_active_status
 ):
     """NULL metadata and missing status remain active with or without the index."""
     db_path = tmp_path / "graph_statusless.db"
@@ -907,6 +907,7 @@ async def test_graph_retrieval_keeps_memories_without_status(
                 (1, None),
                 (2, "{}"),
                 (3, json.dumps({"status": "active"})),
+                (4, json.dumps({"status": None})),
             ],
         )
         if indexed:
@@ -916,7 +917,7 @@ async def test_graph_retrieval_keeps_memories_without_status(
 
     nodes = {
         memory_id: GraphNode("topic", f"苏州{memory_id}", f"苏州{memory_id}")
-        for memory_id in (1, 2, 3)
+        for memory_id in (1, 2, 3, 4, 5)
     }
     node_ids = await store.upsert_nodes(list(nodes.values()))
     for memory_id, node in nodes.items():
@@ -928,39 +929,55 @@ async def test_graph_retrieval_keeps_memories_without_status(
                 persona_id="p",
                 entry_type="topic",
                 content=f"苏州 {memory_id}",
-                node_keys=[node.node_key],
+                node_keys=[node.node_key]
+                + ([nodes[1].node_key] if memory_id == 3 else []),
             ),
             node_ids,
         )
 
-    nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
-    assert [node["node_key"] for node in nodes_found] == [
-        nodes[memory_id].node_key for memory_id in (1, 2, 3)
-    ]
+    try:
+        nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
+        assert [node["node_key"] for node in nodes_found] == [
+            node.node_key for node in nodes.values()
+        ]
 
-    # The next search on the same reader must observe the status change.
-    async with aiosqlite.connect(str(db_path)) as db:
-        await db.execute(
-            "UPDATE documents SET metadata = ? WHERE id = 3",
-            (json.dumps({"status": non_active_status}),),
+        # Commit from another connection just before the node SELECT, after
+        # a separate archive probe would have seen only active documents.
+        async with store._read_connect() as reader:
+            execute = reader.execute
+            changed = False
+
+            async def archive_before_node_select(sql, parameters=None):
+                nonlocal changed
+                if not changed and "FROM graph_nodes" in sql:
+                    async with aiosqlite.connect(str(db_path)) as writer:
+                        await writer.execute(
+                            "UPDATE documents SET metadata = ? WHERE id = 3",
+                            (json.dumps({"status": non_active_status}),),
+                        )
+                        await writer.commit()
+                    changed = True
+                return await execute(sql, parameters)
+
+            with monkeypatch.context() as patch:
+                patch.setattr(reader, "execute", archive_before_node_select)
+                nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
+        assert changed
+        # A node with both active and archived sources is excluded; a missing
+        # document, missing status, or explicit null status is still active.
+        assert [node["node_key"] for node in nodes_found] == [
+            nodes[memory_id].node_key for memory_id in (2, 4, 5)
+        ]
+
+        bm25_hits = await store.search_entries_by_bm25('"苏州"', 10)
+        assert {hit["source_memory_id"] for hit in bm25_hits} == {1, 2, 4, 5}
+
+        expansion_hits = await store.get_entries_for_node_ids(
+            list(node_ids.values()), limit=10
         )
-        await db.commit()
-
-    bm25_hits = await store.search_entries_by_bm25('"苏州"', 10)
-    assert {hit["source_memory_id"] for hit in bm25_hits} == {1, 2}
-
-    nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
-    assert {node["node_key"] for node in nodes_found} == {
-        nodes[1].node_key,
-        nodes[2].node_key,
-    }
-
-    expansion_hits = await store.get_entries_for_node_ids(
-        list(node_ids.values()), limit=10
-    )
-    assert {hit["source_memory_id"] for hit in expansion_hits} == {1, 2}
-
-    await store.close()
+        assert {hit["source_memory_id"] for hit in expansion_hits} == {1, 2, 4, 5}
+    finally:
+        await store.close()
 
 
 @pytest.mark.asyncio
