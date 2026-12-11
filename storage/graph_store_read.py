@@ -42,20 +42,37 @@ _NON_ACTIVE_DOCUMENTS_RANGES_SQL = f"""
 
 
 def _node_archive_filter(documents_sql: str) -> str:
-    # Skip graph joins when there are no non-active sources. Keep the
-    # probe and exclusion in the node SELECT so both use its snapshot.
+    # The probe and exclusion share the node SELECT's snapshot. For a node
+    # with at most one link, check its source by primary key instead of
+    # materializing every archived ID. Keep the set-based path for nodes
+    # with multiple links: it can start from a small set of archived sources
+    # instead of reading and parsing the metadata of many active documents.
     return f"""
-        CASE WHEN EXISTS ({documents_sql}) THEN NOT EXISTS (
+        CASE WHEN NOT EXISTS ({documents_sql}) THEN 1
+        WHEN NOT EXISTS (
+            SELECT 1 FROM graph_entry_nodes
+            WHERE node_id = graph_nodes.id
+            LIMIT 1 OFFSET 1
+        ) THEN NOT EXISTS (
+            SELECT 1 FROM graph_entry_nodes gen
+            JOIN graph_entries ge ON ge.id = gen.entry_id
+            WHERE gen.node_id = graph_nodes.id
+              AND EXISTS (
+                  SELECT 1 FROM documents
+                  WHERE id = ge.source_memory_id
+                    AND {DOCUMENT_STATUS_EXPRESSION} <> 'active'
+              )
+        ) ELSE NOT EXISTS (
             SELECT 1 FROM graph_entry_nodes gen
             JOIN graph_entries ge ON ge.id = gen.entry_id
             WHERE gen.node_id = graph_nodes.id
               AND ge.source_memory_id IN ({documents_sql})
-        ) ELSE 1 END
+        ) END
     """
 
 
-# The index check belongs to the statement, not the cached read connection:
-# a library without the index should not run two document scans per probe.
+# Choose the fallback in the same statement; when the status index doesn't
+# exist a single predicate needs only one scan rather than two ranges.
 _NODE_ARCHIVE_FILTER_SQL = f"""
     AND CASE WHEN EXISTS (
         SELECT 1 FROM sqlite_master

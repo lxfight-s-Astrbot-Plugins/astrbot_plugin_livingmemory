@@ -981,11 +981,19 @@ async def test_graph_retrieval_keeps_memories_without_status(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("non_active_status", [None, False, "archived"])
-async def test_indexed_node_archive_filter_skips_active_documents(
-    tmp_path, non_active_status
+@pytest.mark.parametrize(
+    ("non_active_status", "first_archived_id", "source_memory_id"),
+    [
+        pytest.param(None, 12000, 12000, id="no-archives"),
+        pytest.param(False, 12000, 12000, id="linked-below-active"),
+        pytest.param("archived", 12000, 12000, id="linked-above-active"),
+        pytest.param("archived", 6001, 1, id="many-unlinked-archives"),
+    ],
+)
+async def test_indexed_node_archive_filter_avoids_document_scans(
+    tmp_path, non_active_status, first_archived_id, source_memory_id
 ):
-    """Detect full status-index scans without depending on timings or plan text."""
+    """Detect status lookups that scale with unrelated documents."""
     db_path = tmp_path / "graph_status_index.db"
     store = GraphStore(str(db_path), cache_reads=True)
     await store.initialize()
@@ -1003,8 +1011,8 @@ async def test_indexed_node_archive_filter_skips_active_documents(
             for statement in DOCUMENTS_INDEX_STATEMENTS:
                 await db.execute(statement)
             await db.execute(
-                "UPDATE documents SET metadata = ? WHERE id = 12000",
-                (json.dumps({"status": non_active_status}),),
+                "UPDATE documents SET metadata = ? WHERE id >= ?",
+                (json.dumps({"status": non_active_status}), first_archived_id),
             )
             await db.commit()
 
@@ -1013,7 +1021,7 @@ async def test_indexed_node_archive_filter_skips_active_documents(
         await store.add_entry(
             GraphEntry(
                 entry_key="status-index-entry",
-                source_memory_id=12000,
+                source_memory_id=source_memory_id,
                 session_id="s",
                 persona_id="p",
                 entry_type="topic",
@@ -1040,10 +1048,14 @@ async def test_indexed_node_archive_filter_skips_active_documents(
             finally:
                 await reader.set_progress_handler(None, 0)
 
-        expected_keys = [node.node_key] if non_active_status is None else []
-        assert [item["node_key"] for item in found] == expected_keys
-        # Allows planning/FTS overhead while staying below even a single
-        # 12,000-row status scan in either the probe or the exclusion.
+        linked_archive = (
+            non_active_status is not None and source_memory_id >= first_archived_id
+        )
+        assert [item["node_key"] for item in found] == (
+            [] if linked_archive else [node.node_key]
+        )
+        # Budget for planning/FTS, but not for scanning all documents or
+        # building a list of their archived IDs.
         assert progress_calls < 30
     finally:
         await store.close()
