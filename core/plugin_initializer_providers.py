@@ -102,7 +102,7 @@ class InitializerProvidersMixin:
                     logger.error(f"重试初始化失败: {e}", exc_info=True)
                     self._initialization_error = str(e)
                     # 清理半初始化资源后继续重试，避免瞬态错误永久禁用插件。
-                    await self._teardown_partial_init()
+                    await self.close_storage()
                 else:
                     break
 

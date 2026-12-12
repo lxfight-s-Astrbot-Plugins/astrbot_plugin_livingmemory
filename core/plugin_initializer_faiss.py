@@ -189,18 +189,15 @@ class InitializerFaissMixin:
         FaissVecDB = LoadedFaissVecDB
         return LoadedFaissVecDB
 
-    async def _open_faiss_db(
+    async def _prepare_faiss_db(
         self,
         faiss_vec_db_cls: Any,
         doc_store_path: Any,
         index_path: Any,
     ) -> tuple[Any, bool]:
-        """Open one FAISS database off the event loop.
+        """Load the FAISS index off the event loop before opening SQLite.
 
-        FaissVecDB's constructor reads the whole index file, so construction and
-        ``initialize()`` both run in a worker thread instead of blocking the event
-        loop. The dimension check inspects the index the constructor already
-        loaded, so the index file is read once instead of twice.
+        The dimension check reuses the index loaded by the constructor.
 
         Args:
             faiss_vec_db_cls: FaissVecDB class resolved by
@@ -233,7 +230,6 @@ class InitializerFaissMixin:
             vec_db = await self._construct_faiss_db(
                 faiss_vec_db_cls, doc_store_path, index_path
             )
-        await vec_db.initialize()
         return vec_db, index_rebuilt
 
     async def _construct_faiss_db(
