@@ -123,7 +123,7 @@ class _HistoryManagerStub:
         self._buckets = buckets
 
     async def get(self, platform_id: str, user_id: str, page: int = 1, page_size: int = 200):
-        return list(self._buckets.get((platform_id, user_id), []))
+        return self._buckets.get((platform_id, user_id), [])[-page_size:]
 
 
 def test_astrbot_compat_public_exports_present() -> None:
@@ -291,6 +291,54 @@ async def test_get_persona_id_uses_430_agent_config_over_stale_conversation() ->
         ),
     )
     assert await get_persona_id(ctx_explicit_none, event) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bucket", ["webchat", "webchat_thread"])
+async def test_webchat_uses_raw_view_id_and_short_history_for_append(tmp_path, bucket):
+    context = HostContext()
+    get = AsyncMock(return_value=[SimpleNamespace(turn_id=t) for t in ("T1", "T1", "T2")])
+    context.message_history_manager = SimpleNamespace(get=get)
+    bundle = await make_handler(tmp_path, host=context)
+    handler, manager, store, _, _ = bundle
+    event = _TurnEvent(
+        umo="webchat:FriendMessage:webchat!alice!chat",
+        session_id="webchat!alice!chat",
+        turn_id="T2",
+    )
+    event._extras.update(view_session_id="chat", view_history_platform_id=bucket)
+    sid = event.unified_msg_origin
+    try:
+        await manager.add_message(
+            sid, "user", "previous", metadata={"llm_checkpoint_id": "T1"}
+        )
+        await handler.handle_memory_recall(event, _req("current"))
+        get.assert_awaited_once_with(bucket, "chat", page=1, page_size=4)
+        assert await store.get_message_count(sid) == 2
+    finally:
+        await close_handler(*bundle)
+
+
+@pytest.mark.asyncio
+async def test_webchat_rollback_keeps_anchor_before_short_window(tmp_path):
+    context = HostContext()
+    context.message_history_manager = _HistoryManagerStub(
+        {("webchat", "conv-430"): [SimpleNamespace(turn_id=f"T{i}") for i in range(6)]}
+    )
+    bundle = await make_handler(tmp_path, host=context)
+    handler, manager, store, _, _ = bundle
+    event = _TurnEvent(turn_id="T5")
+    sid = event.unified_msg_origin
+    try:
+        for turn in ("T0", "replaced"):
+            await manager.add_message(
+                sid, "user", turn, metadata={"llm_checkpoint_id": turn}
+            )
+        await handler.handle_memory_recall(event, _req("current"))
+        rows = await store.get_session_messages_asc(sid)
+        assert [row.content for row in rows] == ["T0", "current"]
+    finally:
+        await close_handler(*bundle)
 
 
 @pytest.mark.asyncio
