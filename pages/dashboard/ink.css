@@ -6,7 +6,10 @@
 [data-style="ink"] .sidebar { padding: 26px 16px 18px; border-right: 1px solid var(--border-light); }
 [data-style="ink"] .sidebar-brand { gap: 9px; padding: 0 8px; margin: 0 0 20px; }
 [data-style="ink"] .brand-mark { display: none; }
-[data-style="ink"] .ink-mark { color: var(--accent); width: 32px; height: 34px; }
+[data-style="ink"] .ink-mark {
+  background: var(--accent); color: var(--on-accent); border-radius: 50%;
+  padding: 5px; width: 32px; height: 32px; flex: none;
+}
 [data-style="ink"] .brand-name { font-size: 18px; font-weight: 650; letter-spacing: -.035em; }
 [data-style="ink"] #ink-find {
   display: flex; align-items: center; gap: 6px; padding: 0 8px; min-height: var(--control-h);
