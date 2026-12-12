@@ -1595,6 +1595,8 @@ body {
 .settings-field-control { flex:0 0 auto; max-width:55%; display:flex; justify-content:flex-end; }
 .settings-field-control:has(textarea,fieldset) { width:55%; }
 .settings-field-control .input { width:100%; max-width:100%; }
+.settings-field-control select.input { text-overflow:ellipsis; }
+#settings-save-btn:disabled { background:var(--bg-tint); color:var(--text-secondary); border:1px solid var(--border-normal); box-shadow:none; opacity:1; }
 .settings-field-control input[type=number] { width:92px; font-variant-numeric:tabular-nums; }
 .settings-field-control fieldset { width:100%; min-width:0; }
 .settings-label { font-size:14px; font-weight:550; }

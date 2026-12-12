@@ -19,6 +19,14 @@ const DEPENDENCIES = {
   "recall_engine.recent_context_max_age_seconds": "recall_engine.inject_with_recent_context",
   "recall_engine.search_cache_ttl_seconds": "recall_engine.search_cache_enabled",
   "recall_engine.search_cache_max_size": "recall_engine.search_cache_enabled",
+  "trace_settings.max_file_mb": "trace_settings.persist_enabled",
+  "trace_settings.retention_days": "trace_settings.persist_enabled",
+  "agent_tools.agentic_recall_max_calls": "agent_tools.enable_agentic_recall_beta",
+  "agent_tools.agentic_recall_time_budget_seconds": "agent_tools.enable_agentic_recall_beta",
+  "agent_tools.agentic_recall_max_result_chars": "agent_tools.enable_agentic_recall_beta",
+  "graph_memory.atom_maintenance_interval_hours": "graph_memory.atom_enabled",
+  "graph_memory.atom_forget_delay_days": "graph_memory.atom_enabled",
+  "graph_memory.atom_purge_delay_days": "graph_memory.atom_enabled",
   "access_control.allowed_ids": "access_control.whitelist_enabled",
   "agent_tools.forget_tool_max_memories": "agent_tools.enable_forget_tool",
   "agent_tools.forget_tool_cooldown_seconds": "agent_tools.enable_forget_tool",
@@ -98,7 +106,7 @@ export class SettingsPage {
     this.adapterOwnership = [];
     this._query = "";
     this._activeTab = "quick";
-    this._section = "recall_engine";
+    this._section = "reflection_engine";
     this._busy = false;
     this._bound = false;
     /* 编辑中的值在搜索/展开重渲染后仍需保留，避免输入被丢掉。 */
@@ -122,7 +130,9 @@ export class SettingsPage {
         '<p class="text-tertiary">' + esc(window.t("settings.loading")) + "</p>";
     }
     try {
-      const data = await this.api.get("config", { lang: this.currentLang(), ownership: 0 });
+      const lang = this.currentLang();
+      const data = await this.api.get("config", { lang, ownership: 0 });
+      if (lang !== this.currentLang()) return;
       this.sections = Array.isArray(data.sections) ? data.sections : [];
       this.adapterOwnership = null;
       if (!preserveDraft) this._formValues = {};
@@ -209,7 +219,7 @@ export class SettingsPage {
   matches(field, query) {
     if (!query && this._activeTab === "modified") return this._isFieldModified(field);
     if (!query) return true;
-    const haystack = [field.label, field.hint, field.path].join(" ").toLowerCase();
+    const haystack = [field.label, field.hint, field.path, ...(field.option_labels || [])].join(" ").toLowerCase();
     return haystack.includes(query);
   }
 
@@ -222,7 +232,8 @@ export class SettingsPage {
 
   _formatDefault(field) {
     const value = field.default;
-    if (typeof value === "boolean") return value ? "true" : "false";
+    if (typeof value === "boolean") return window.t(value ? "settings.on" : "settings.off");
+    if (field.option_labels) return field.option_labels[field.options.indexOf(value)] || value;
     if (value && typeof value === "object") return JSON.stringify(value);
     return String(value);
   }
@@ -273,7 +284,10 @@ export class SettingsPage {
             const f = fields.get(path);
             const row = {...f, label: window.t("settings." + key), hint: window.t("settings." + key + "Hint")};
             if (path === SCOPE) {
-              row.option_labels = f.options.map(mode => window.t("settings.scope_" + mode));
+              const legacyMode = value("filtering_settings.use_session_filtering") ? "session" : "global";
+              row.option_labels = f.options.map(mode => mode === "legacy"
+                ? window.t("settings.scope_legacy", window.t("settings.scope_" + legacyMode))
+                : window.t("settings.scope_" + mode));
             }
             return this.renderField(row, true);
           }).join("") + '</div></section>';
@@ -297,6 +311,8 @@ export class SettingsPage {
         const shown = section.fields.filter(f => {
           if (query || modified) return this.matches(f, query);
           if (f.path !== toggle && fields.has(toggle) && !value(toggle)) return false;
+          if (f.path === "recall_engine.injection_method") return false;
+          if (f.path === "recall_engine.recent_memory_max_age_hours") return Number(value("recall_engine.recent_memory_count")) > 0;
           if (f.path === "filtering_settings.use_session_filtering") return value(SCOPE) === "legacy";
           if (["filtering_settings.user_scope_ignore_platform", "filtering_settings.scope_platform_aliases"].includes(f.path)) return value(SCOPE) === "user";
           return !DEPENDENCIES[f.path] || value(DEPENDENCIES[f.path]);
@@ -340,7 +356,7 @@ export class SettingsPage {
 
   renderField(field, quick = false) {
     const path = esc(field.path);
-    const common = `aria-label="${esc(field.label)}" ` +
+    const common = `id="setting-${path}" aria-label="${esc(field.label)}" ` +
       'data-setting-path="' + path + '" data-type="' + esc(field.type) + '"';
     const value = this._fieldValue(field);
     const isModified = this._isFieldModified(field);
@@ -427,7 +443,7 @@ export class SettingsPage {
     }
 
     const labelHtml =
-      '<label class="settings-label">' +
+      '<label class="settings-label" for="setting-' + path + '">' +
       esc(field.label) +
       (RELOAD_HINT_RE.test(field.hint || "")
         ? '<span class="settings-reload-badge">' + esc(window.t("settings.reloadRequired")) + "</span>"
@@ -442,9 +458,7 @@ export class SettingsPage {
         '" data-default="' + esc(JSON.stringify(field.default)) + '">' +
         esc(window.t("settings.restoreDefault")) +
         "</button>" +
-        (isModified
-          ? '<span class="settings-modified-tag">' + esc(window.t("settings.modifiedBadge")) + "</span>"
-          : "") +
+        (quick ? "" : '<span class="settings-modified-tag">' + esc(window.t("settings.modifiedBadge")) + "</span>") +
         "</div>"
       : "";
     return (
@@ -452,7 +466,7 @@ export class SettingsPage {
       '<div class="settings-field-head">' +
       '<div class="settings-field-meta">' +
       labelHtml +
-      (quick
+      (quick || field.path === "recall_engine.embedding_doc_prefix"
         ? '<div class="settings-hint">' + esc(field.hint) + '</div>'
         : '<details class="settings-help"><summary>' + esc(window.t("settings.help")) + '</summary><code>' + path + '</code><div class="settings-hint">' + esc(field.hint || "") + '</div></details>') +
       "</div>" +
@@ -568,7 +582,7 @@ export class SettingsPage {
         if (event.target.dataset.settingsSection !== undefined) {
           this._section = event.target.value;
           this.render();
-        } else if (control && (control.dataset.type === "bool" || control.tagName === "SELECT")) {
+        } else if (control && (control.dataset.type === "bool" || control.tagName === "SELECT" || control.dataset.settingPath === "recall_engine.recent_memory_count")) {
           this.render();
         }
         if (event.target.dataset.adapterTarget !== undefined) {
@@ -689,7 +703,8 @@ export class SettingsPage {
         ([path, value]) => JSON.stringify(value) !== JSON.stringify(previous[path])
       ));
     } catch (error) {
-      const message = window.t("settings.invalidValue", error.message);
+      const field = this.sections.flatMap(s => s.fields).find(f => f.path === error.message);
+      const message = window.t("settings.invalidValue", field?.label || error.message);
       this.renderFeedback(message, true);
       showToast(message, true);
       return;
@@ -703,8 +718,10 @@ export class SettingsPage {
     if (button) button.disabled = true;
     try {
       await this.api.post("config/update", { values });
-      this.renderFeedback(window.t("settings.saved"));
-      showToast(window.t("settings.saved"));
+      const quick = Object.keys(values).every(path => QUICK_GROUPS.some(([,rows]) => rows.some(([key]) => key === path)));
+      const saved = window.t(quick ? "settings.quickSaved" : "settings.saved");
+      this.renderFeedback(saved);
+      showToast(saved);
       await this.fetch();
     } catch (error) {
       const message = error.message || window.t("settings.saveFailed");

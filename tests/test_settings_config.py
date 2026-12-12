@@ -174,6 +174,7 @@ def test_settings_fields_are_localized_and_carry_values() -> None:
     assert top_k["type"] == "int"
     assert top_k["min"] == 0 and top_k["max"] == 50
     assert top_k["label"] and top_k["label"] != "top_k"
+    assert recall["recall_engine.memory_type_filter"]["option_labels"] == ["全部记忆", "事件与事实"]
 
     dedup = {field["path"]: field for field in sections["memory_dedup"]}
     assert dedup["memory_dedup.enabled"]["value"] is True

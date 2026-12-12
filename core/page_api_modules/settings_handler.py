@@ -179,28 +179,29 @@ class SettingsHandler:
                 )
                 continue
 
+            full_path = f"{group}.{path}"
             fallback_description = str(meta.get("description") or key)
             fallback_hint = str(meta.get("hint") or "")
             description = (
-                self._localized(locale_data, path, "description")
+                self._localized(locale_data, full_path, "description")
                 or fallback_description
             )
-            hint = self._localized(locale_data, path, "hint") or fallback_hint
+            hint = self._localized(locale_data, full_path, "hint") or fallback_hint
             options = meta.get("options")
             labels = (
-                self._localized_labels(locale_data, path)
+                self._localized_labels(locale_data, full_path)
                 if isinstance(options, list)
                 else None
             )
             slider = meta.get("slider") if isinstance(meta.get("slider"), dict) else {}
             field: dict[str, Any] = {
-                "path": f"{group}.{path}",
+                "path": full_path,
                 "name": path,
                 "label": description,
                 "hint": hint,
                 "type": str(meta.get("type") or "string"),
                 "default": meta.get("default"),
-                "value": config_manager.get(f"{group}.{path}", meta.get("default")),
+                "value": config_manager.get(full_path, meta.get("default")),
             }
             if meta.get("_special") == "select_provider_rerank":
                 get_providers = getattr(
