@@ -25,8 +25,8 @@ features:
     details: Document and graph routes each support keyword and vector retrieval, then fuse by normalized scores.
   - title: Time-aware lifecycle
     details: Memory atoms have TTL, decay, access reinforcement, and cleanup behavior.
-  - title: Four dashboard styles
-    details: macOS 26 Liquid Glass, Studio, Paper and Terminal; light/dark modes, custom accent, wallpaper and CSS, and clear editing and import workflows.
+  - title: Five dashboard styles
+    details: Choose macOS 26 Liquid Glass, Studio, Paper, Terminal or Ink. Adjust colors, wallpaper and CSS in light or dark mode.
   - title: Data safety
     details: Version backups, pre-migration backups, index rollback, and transactional deletion reduce upgrade risk.
 ---

@@ -593,3 +593,20 @@ test("search finds dependent fields without enabling the feature", () => {
   assert.match(container.innerHTML, /rerank_candidates/);
   assert.deepEqual(page._formValues, {});
 });
+
+test("Ink displays the configured pace and distinguishes disabled recall from a preset", () => {
+  const container = { innerHTML: "" };
+  const page = createPage(container);
+  window.t = (key, value) => value ? key + " " + value : key;
+  page.sections.push({ key: "reflection_engine", title: "Reflection", fields: [
+    { path: "reflection_engine.summary_trigger_rounds", label: "Turns", type: "int", value: 10 },
+  ] });
+  page.render();
+  assert.match(container.innerHTML, /ink.interval <b>10<\/b>/);
+  assert.match(container.innerHTML, /ink.recall <b>5<\/b>/);
+  assert.match(container.innerHTML, /data-custom-pace aria-expanded="false"/);
+  page.sections[0].fields[0].value = 0;
+  page.render();
+  assert.match(container.innerHTML, /ink.off/);
+  assert.match(container.innerHTML, /data-custom-pace aria-expanded="true"/);
+});

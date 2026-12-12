@@ -1569,7 +1569,7 @@ body {
 .settings-tab-btn[aria-pressed=true] { border-color:var(--accent); color:var(--text-primary); font-weight:600; }
 .settings-section-select.input { width:min(100%,340px); margin:12px 0 16px; }
 .settings-search-bar { display:flex; justify-content:space-between; align-items:center; margin:12px 0; }
-.settings-quick, .settings-group:has(h2) {
+.settings-quick, .settings-group:has(h2:not(.ink-only)) {
   display:grid; grid-template-columns: minmax(140px, 1fr) minmax(0, 3.6fr);
   gap:24px; padding:20px 0; border-bottom:1px solid var(--border-light);
 }
@@ -1608,7 +1608,7 @@ body {
 .settings-field.is-modified .settings-default { font-size:12px; }
 .settings-group > summary { cursor:pointer; margin:16px 0; }
 @container (max-width: 690px) {
-  .settings-quick, .settings-group:has(h2) { display:block; padding:12px 0; border:0; }
+  .settings-quick, .settings-group:has(h2:not(.ink-only)) { display:block; padding:12px 0; border:0; }
   #settings-container h2 { margin:0 0 10px; font-size:15px; }
   .settings-fields { padding:0 14px; }
   .settings-field-head { gap:10px; }

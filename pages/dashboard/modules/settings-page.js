@@ -247,6 +247,14 @@ export class SettingsPage {
     );
   }
 
+  _inkPace(rounds, amount) {
+    const format = (key, value) => esc(window.t(key, "{0}")).replace("{0}", `<b>${esc(value)}</b>`);
+    const recall = Number(amount) === 0 && amount !== ""
+      ? esc(window.t("ink.off"))
+      : format("ink.recall", amount || "–");
+    return `<span>${format("ink.interval", rounds || "–")}</span><span>${recall}</span>`;
+  }
+
   render() {
     const container = document.getElementById("settings-container");
     if (!container) return;
@@ -273,13 +281,20 @@ export class SettingsPage {
       for (const [name, paths] of QUICK_GROUPS) {
         const rows = paths.filter(([path]) => fields.has(path));
         if (!rows.length) continue;
-        const presets = name === "pace" && rows.length === 2
-          ? '<div class="settings-presets">' + PRESETS.map(([key, rounds, amount], i) =>
-              `<button type="button" data-preset="${i}" aria-pressed="${Number(value(ROUNDS)) === rounds && Number(value(TOP_K)) === amount}">
+        const pace = name === "pace" && rows.length === 2;
+        const active = pace ? PRESETS.findIndex(([, r, k]) =>
+          Number(value(ROUNDS)) === r && Number(value(TOP_K)) === k) : -1;
+        const expanded = this._customPace ?? (active < 0);
+        const presets = pace
+          ? `<div class="ink-only ink-reading" aria-live="polite">${this._inkPace(value(ROUNDS), value(TOP_K))}</div>` +
+            '<div class="settings-presets">' + PRESETS.map(([key, rounds, amount], i) =>
+              `<button type="button" data-preset="${i}" aria-pressed="${i === active}">
                 <strong>${t(key)}</strong><span>${esc(window.t("settings.presetDetail", rounds, amount))}</span></button>`
-            ).join("") + '</div>'
+            ).join("") +
+            `<button type="button" class="ink-only" data-custom-pace aria-expanded="${expanded}">${esc(window.t("ink.custom"))}</button></div>`
           : "";
-        html += `<section class="settings-quick"><h2>${t(name)}</h2><div class="settings-fields">${presets}` +
+        const heading = `<span class="settings-heading">${t(name)}</span><span class="ink-only">${esc(window.t("ink." + name))}</span>`;
+        html += `<section class="settings-quick" data-quick="${name}"><h2>${heading}</h2><div class="settings-fields">${presets}` +
           rows.map(([path, key]) => {
             const f = fields.get(path);
             const row = {...f, label: window.t("settings." + key), hint: window.t("settings." + key + "Hint")};
@@ -302,6 +317,10 @@ export class SettingsPage {
             `<option value="${esc(key)}"${selected === key ? " selected" : ""}>${esc(sections.get(key).title)}</option>`).join("");
           if (opts) choices += `<optgroup label="${esc(window.t(cat.titleKey))}">${opts}</optgroup>`;
         }
+        html += `<nav class="ink-only ink-sections" aria-label="${t("advancedTitle")}">` +
+          this.sections.map(({key, title}) =>
+            `<button type="button" data-ink-section="${esc(key)}" aria-pressed="${key === selected}">${esc(title)}</button>`
+          ).join("") + "</nav>";
         html += `<select class="input settings-section-select" data-settings-section aria-label="${t("advancedTitle")}">${choices}</select>`;
       }
       let count = 0;
@@ -319,7 +338,7 @@ export class SettingsPage {
         });
         if (!shown.length) return "";
         count += shown.length;
-        const heading = query || modified ? `<h2>${esc(section.title)}</h2>` : "";
+        const heading = `<h2${query || modified ? "" : ' class="ink-only"'}>${esc(section.title)}</h2>`;
         return `<section class="settings-group" data-section="${esc(section.key)}">${heading}<div class="settings-fields">${shown.map(f => this.renderField(f)).join("")}</div></section>`;
       }).join("");
       if (query) html += `<div class="settings-search-bar">${esc(window.t("settings.matchesCount", count))}<button type="button" class="btn btn-sm btn-ghost settings-clear-search-btn">${t("clearSearch")}</button></div>`;
@@ -406,13 +425,9 @@ export class SettingsPage {
       if (field.min !== undefined) attrs.push('min="' + esc(field.min) + '"');
       if (field.max !== undefined) attrs.push('max="' + esc(field.max) + '"');
       if (field.step !== undefined) attrs.push('step="' + esc(field.step) + '"');
-      control =
-        '<input class="input" type="number" ' +
-        common +
-        attrs.join(" ") +
-        ' value="' +
-        esc(value ?? "") +
-        '">';
+      control = `<button type="button" class="ink-only" data-step="-1" aria-label="${esc(window.t("ink.decrease", field.label))}">−</button>
+        <input class="input" type="number" ${common} ${attrs.join(" ")} value="${esc(value)}">
+        <button type="button" class="ink-only" data-step="1" aria-label="${esc(window.t("ink.increase", field.label))}">+</button>`;
     } else if (field.type === "list") {
       /* _formValues 里可能保存着用户正在编辑的原始字符串，避免重复编码。 */
       const listText =
@@ -565,10 +580,14 @@ export class SettingsPage {
             const field = this.sections.flatMap(s => s.fields).find(f => f.path === control.dataset.settingPath);
             row.classList.toggle("is-modified", this._isFieldModified(field));
           }
-          if ([TOP_K, ROUNDS].includes(control.dataset.settingPath) && container.querySelectorAll) {
-            for (const btn of container.querySelectorAll("[data-preset]")) {
-              const [, rounds, amount] = PRESETS[btn.dataset.preset];
-              btn.setAttribute("aria-pressed", String(Number(container.querySelector(`[data-setting-path="${ROUNDS}"]`).value) === rounds && Number(container.querySelector(`[data-setting-path="${TOP_K}"]`).value) === amount));
+          const pace = control.closest?.('[data-quick="pace"]');
+          if (pace) {
+            const rounds = pace.querySelector(`[data-setting-path="${ROUNDS}"]`).value;
+            const amount = pace.querySelector(`[data-setting-path="${TOP_K}"]`).value;
+            pace.querySelector(".ink-reading").innerHTML = this._inkPace(rounds, amount);
+            for (const btn of pace.querySelectorAll("[data-preset]")) {
+              const [, r, k] = PRESETS[btn.dataset.preset];
+              btn.setAttribute("aria-pressed", String(Number(rounds) === r && amount !== "" && Number(amount) === k));
             }
           }
         }
@@ -592,8 +611,31 @@ export class SettingsPage {
         }
       });
       container.addEventListener("click", async (event) => {
+        const step = event.target.closest?.("[data-step]");
+        if (step) {
+          const input = step.parentElement.querySelector("input");
+          input.stepUp(Number(step.dataset.step));
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+          return;
+        }
+        const custom = event.target.closest?.("[data-custom-pace]");
+        if (custom) {
+          this._customPace = custom.getAttribute("aria-expanded") !== "true";
+          custom.setAttribute("aria-expanded", String(this._customPace));
+          return;
+        }
+        const section = event.target.closest?.("[data-ink-section]");
+        if (section) {
+          this._section = section.dataset.inkSection;
+          this.render();
+          container.querySelector('[data-ink-section][aria-pressed="true"]').focus({preventScroll: true});
+          container.closest(".page-body").scrollTop = 0;
+          return;
+        }
         const preset = event.target.closest?.("[data-preset]");
         if (preset) {
+          this._customPace = false;
           const [, rounds, amount] = PRESETS[preset.dataset.preset];
           for (const [key, val] of [[ROUNDS, rounds], [TOP_K, amount]]) {
             container.querySelector(`[data-setting-path="${key}"]`).value = val;

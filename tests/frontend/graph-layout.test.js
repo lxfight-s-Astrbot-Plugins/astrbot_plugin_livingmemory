@@ -176,6 +176,22 @@ test("changing appearance recolors the loaded graph without rebuilding layout", 
   assert.equal(graph.animator._layout, layout);
 });
 
+test("Ink labels small graph nodes and restores the usual label threshold on exit", () => {
+  loadGraph();
+  const renderer = new global.GraphRenderer(makeCanvas());
+  renderer.resize();
+  const node = { id: 1, x: 0, y: 0, label: "Trail", degree: 1 };
+  const labels = [];
+  renderer.ctx.fillText = text => labels.push(text);
+  for (const style of ["ink", "studio"]) {
+    document.documentElement.getAttribute = name => name === "data-style" ? style : "light";
+    renderer.refreshTheme();
+    labels.length = 0;
+    renderer.render([node], [], { 1: node }, null, null, null, 1);
+    assert.equal(labels.includes("Trail"), style === "ink");
+  }
+});
+
 test("small graph layout completes synchronously with positions", async () => {
   const rafQueue = loadGraph();
   const g = global.window.Graph2D;

@@ -56,6 +56,11 @@ Open **Appearance** using the palette icon at the bottom of the sidebar (in the 
 | Studio | Indigo accents and larger corners |
 | Paper | Warm paper surfaces, serif headings, square corners and solid surfaces |
 | Terminal | Monospace type, cyan accents, square corners and solid surfaces |
+| Ink | Pine green, flat surfaces, line icons and a landscape that follows light and dark mode |
+
+Choose **Appearance → Visual style → Ink**. In Common settings, pick a rhythm to see the summary interval and recall limit. Select **Custom** for exact values. Advanced settings use a section list on wider screens and a dropdown on narrow ones. Press `Ctrl+K` or `⌘K` to focus memory search. Ink uses its own accent unless you choose a custom color.
+
+![Ink showing Common settings and the memory rhythm](/images/ink-settings-en.png)
 
 The **Theme** tab adjusts the accent color (preset swatches or any color), wallpaper (Aurora, Dusk, Forest, Graphite, none, or an uploaded image), glass strength, corners, density and font. The **Advanced** tab has a custom CSS box that applies as you type and can override any `--` design variable or component style, plus theme export, import and reset. Glass turns solid when the system requests reduced transparency.
 

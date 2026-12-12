@@ -112,11 +112,11 @@ summary:focus-visible {
 #sidebar-toggle { display: none; }
 .sidebar-menu { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .sidebar-nav { gap: 3px; overflow-y: auto; }
-.sidebar-nav .nav-item:nth-child(4) {
+.sidebar-nav .nav-item:nth-of-type(4) {
   position: relative;
   margin-top: 16px;
 }
-.sidebar-nav .nav-item:nth-child(4)::before {
+.sidebar-nav .nav-item:nth-of-type(4)::before {
   content: "";
   position: absolute;
   top: -9px;

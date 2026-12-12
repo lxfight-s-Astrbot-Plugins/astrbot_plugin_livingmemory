@@ -15,13 +15,21 @@
       <aside class="sidebar">
         <div class="sidebar-brand" aria-label="LivingMemory">
           <span class="brand-mark" aria-hidden="true"><i data-lucide="network"></i></span>
+          <svg class="ink-only ink-mark" viewBox="0 0 40 40" aria-hidden="true" fill="currentColor">
+            <path d="M4 17C4 8 12 2 20 2s16 6 16 15v6c0 9-8 15-16 15S4 32 4 23Z"/>
+            <path d="M9 24c0-9 6-16 14-16M12 28c0-11 8-16 16-16M17 31c-1-9 4-15 14-15M22 31c0-6 3-10 9-11M27 29c0-2 2-4 3-4" fill="none" stroke="var(--bg-glass)" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
           <span class="brand-name">LivingMemory</span>
         </div>
         <button class="btn btn-secondary" id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar-menu">
           <i data-lucide="x" aria-hidden="true"></i><span data-i18n="nav.menu">Menu</span>
         </button>
         <div class="sidebar-menu" id="sidebar-menu">
+          <button type="button" class="ink-only" id="ink-find" aria-keyshortcuts="Control+k Meta+k">
+            <i data-lucide="search" aria-hidden="true"></i><span data-i18n="ink.search">Search memories</span><kbd>Ctrl K</kbd>
+          </button>
           <nav class="sidebar-nav" data-i18n-aria="nav.menu">
+            <span class="ink-only ink-caption" data-i18n="ink.workspace"></span>
             <button class="nav-item active" data-page="graph" data-i18n-aria="nav.graph">
               <i data-lucide="network" aria-hidden="true"></i>
               <span data-i18n="nav.graph">Knowledge Graph</span>
@@ -34,6 +42,7 @@
               <i data-lucide="scan-search" aria-hidden="true"></i>
               <span data-i18n="nav.recall">Recall Test</span>
             </button>
+            <span class="ink-only ink-caption" data-i18n="ink.manage"></span>
             <button class="nav-item" data-page="system" data-i18n-aria="nav.system">
               <i data-lucide="chart-no-axes-combined" aria-hidden="true"></i>
               <span data-i18n="nav.system">System</span>
@@ -46,11 +55,14 @@
               <i data-lucide="user" aria-hidden="true"></i>
               <span data-i18n="nav.profile">Profiles</span>
             </button>
+            <span class="ink-only ink-caption" data-i18n="ink.maintenance"></span>
             <button class="nav-item" data-page="diagnostics" data-i18n-aria="nav.diagnostics">
+              <svg class="ink-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg>
               <i data-lucide="chart-no-axes-combined" aria-hidden="true"></i>
               <span data-i18n="nav.diagnostics">Diagnostics</span>
             </button>
             <button class="nav-item" data-page="settings" data-i18n-aria="nav.settings">
+              <svg class="ink-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h5m4 0h7M4 12h10m4 0h2M4 18h2m4 0h10M9 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M14 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg>
               <i data-lucide="palette" aria-hidden="true"></i>
               <span data-i18n="nav.settings">Settings</span>
             </button>
@@ -489,6 +501,11 @@
               <input type="radio" name="appearance-style" value="terminal" />
               <span class="appearance-preview preview-terminal" aria-hidden="true"><span class="preview-nav"></span><span class="preview-main"><span></span><span></span><span></span></span></span>
               <strong data-i18n="appearance.terminal">Terminal</strong>
+            </label>
+            <label class="appearance-card">
+              <input type="radio" name="appearance-style" value="ink" />
+              <span class="appearance-preview preview-ink" aria-hidden="true"><span class="preview-nav"></span><span class="preview-main"><span></span><span></span><span></span></span></span>
+              <strong data-i18n="appearance.ink">Ink</strong>
             </label>
             </div>
           </fieldset>

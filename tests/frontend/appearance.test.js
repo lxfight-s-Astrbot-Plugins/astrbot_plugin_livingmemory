@@ -11,7 +11,7 @@ function boot({ saved = {}, dark = false, blocked = false } = {}) {
   const elements = {};
   const names = ["appearance-style", "appearance-mode", "appearance-accent", "appearance-wallpaper", "appearance-radius", "appearance-density", "appearance-font"];
   const values = {
-    "appearance-style": ["macos", "studio", "paper", "terminal"],
+    "appearance-style": ["macos", "studio", "paper", "terminal", "ink"],
     "appearance-mode": ["system", "light", "dark"],
     "appearance-accent": ["", "#007aff"],
     "appearance-wallpaper": ["", "dusk"],
@@ -239,5 +239,23 @@ test("AstrBot 4.30 host themeColors drives default accent without overriding exp
 
   // Invalid host colors are ignored safely.
   appearance.setContext({ themeColors: { primary: "not-a-color" } });
+  assert.equal(vars["--accent"], undefined);
+});
+
+test("Ink keeps its palette, respects manual colors and restores host colors on exit", () => {
+  const { appearance, storage, vars, input, root, inputs } = boot({ saved: { lmem_style: "ink" } });
+  appearance.init();
+  appearance.setContext({ isDark: true, themeColors: { primary: "#123456", "on-primary": "#fff" } });
+  assert.ok(checked(inputs).includes("style:ink"));
+  assert.equal(root.dataset.theme, "dark");
+  assert.equal(vars["--accent"], undefined);
+  assert.equal(vars["--on-accent"], undefined);
+  input("appearance-accent", "#007aff");
+  assert.equal(vars["--accent"], "#007aff");
+  input("appearance-accent", "");
+  input("appearance-style", "paper");
+  assert.equal(vars["--accent"], "#123456");
+  input("appearance-style", "ink");
+  assert.equal(storage.get("lmem_style"), "ink");
   assert.equal(vars["--accent"], undefined);
 });
