@@ -318,7 +318,11 @@
             },
             "idle_summary_minutes": {
                 "description": "Idle Catch-Up Summary Threshold (minutes)",
-                "hint": "After a session is idle for this many minutes, the next turn temporarily lowers the trigger threshold to 1 round for a catch-up summary; set to 0 to disable idle catch-up and trigger strictly by summary_trigger_rounds. Unlike Idle Gap Split (which splits windows after triggering), this controls whether idle time triggers early. Allowed range: 0-1440."
+                "hint": "An idle session becomes eligible for an early summary after this many minutes. The background check triggers the summary when enabled. Otherwise, the next turn triggers it. Set to 0 to disable both idle triggers. Allowed range is 0–1440 minutes."
+            },
+            "background_idle_summary_enabled": {
+                "description": "Background Idle Summaries",
+                "hint": "After the idle threshold, summarize completed conversations with pending messages without waiting for a new message. This may increase model calls."
             },
             "include_source_time_tags": {
                 "description": "Include Source Time Tags",

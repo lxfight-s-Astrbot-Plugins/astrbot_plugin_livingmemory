@@ -343,6 +343,13 @@ class SettingsHandler:
         if initializer is not None and hasattr(initializer, "reload_runtime_config"):
             try:
                 initializer.reload_runtime_config()
+                if {
+                    "reflection_engine.background_idle_summary_enabled",
+                    "reflection_engine.idle_summary_minutes",
+                } & values.keys():
+                    handler = self.plugin.event_handler
+                    if handler is not None:
+                        handler.start_idle_summary()
             except Exception as exc:
                 logger.warning("刷新运行期配置失败: %s", exc, exc_info=True)
 

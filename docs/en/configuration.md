@@ -166,6 +166,8 @@ The channel scope is `livingmemory:channel:<platform>:<group id>`, derived from 
 | Key | Default | Description |
 | --- | --- | --- |
 | `reflection_engine.summary_trigger_rounds` | `10` | Number of conversation rounds before summarization |
+| `reflection_engine.idle_summary_minutes` | `60` | Idle threshold for an early summary. Set to `0` to disable idle triggers |
+| `reflection_engine.background_idle_summary_enabled` | `false` | When the idle threshold is reached, summarize pending messages in sessions whose latest message is a completed bot reply |
 | `reflection_engine.max_messages_per_segment` | `120` | Maximum messages per summary segment, including uninterrupted same-day chats |
 | `reflection_engine.max_segments_per_run` | `10` | Maximum split segments summarized by one trigger; remaining backlog waits for the next trigger |
 | `reflection_engine.window_split_by_day` | `true` | Summarizes only the oldest day when a window crosses midnight, so multi-day chats are not merged into one memory |
@@ -179,11 +181,15 @@ The channel scope is `livingmemory:channel:<platform>:<group id>`, derived from 
 
 Lower `summary_trigger_rounds` if you want the bot to remember faster. Raise it if you want fewer LLM calls.
 
-Summary windows are still triggered by unsummarized rounds, but they no longer merge across days or long idle gaps: when a boundary exists, coherent segments are summarized oldest-first and the same background task keeps consuming the backlog until it is empty or `max_segments_per_run` is reached. Any remaining backlog is consumed by a later trigger. Stored message time prefers the platform message timestamp and falls back to the receipt time when it is missing or implausible (for example millisecond timestamps or a clock clearly ahead), so window boundaries follow when messages actually happened.
+After you enable background idle summaries, completed replies record the conversation origin. With full group capture enabled, a session whose latest message is from a group member becomes eligible after the bot completes a reply. Earlier buffered messages can be included in the same summary window.
+
+Every 30 seconds the scanner checks up to 64 sessions and queues one summary segment at a time. It pauses when reflection is at capacity and resumes where it stopped. After a failed summary, the scanner waits at least five minutes before attempting it again for that session. Background summaries use the existing summary windows, persona resolution, adapter isolation, and access rules. The setting may increase model calls.
+
+Message-driven summaries are triggered by unsummarized rounds. Windows split across days or long idle gaps. The same task summarizes segments oldest-first until it clears the backlog or reaches `max_segments_per_run`. A later trigger handles the remaining backlog. Stored message time prefers the platform message timestamp and falls back to the receipt time when it is missing or implausible (for example millisecond timestamps or a clock clearly ahead), so window boundaries follow when messages actually happened.
 
 Retained source is written only to the SQLite `memory_sources` table, not to vector, BM25, graph, or atom indexes, so it does not increase vector count. It does increase database disk usage. Re-summarizing from Dashboard calls the LLM once, replaces the old memory, and regenerates its embedding and all derived indexes.
 
-Each input contains at most `max_messages_per_segment` messages, with earlier day or idle boundaries taking precedence. The same task continues up to `max_segments_per_run`. A retry uses the retained messages from the original segment. Later messages wait for the next segment. Reaching the retry limit skips only the failed segment. Reflection-triggered consolidation is scheduled after backlog processing, and its persistence shares a lock with reflection while LLM inference remains concurrent.
+Each input contains at most `max_messages_per_segment` messages, with earlier day or idle boundaries taking precedence. A retry uses the retained messages from the original segment. Later messages wait for the next segment. Reaching the retry limit skips only the failed segment. Reflection-triggered consolidation is scheduled after backlog processing, and its persistence shares a lock with reflection while LLM inference remains concurrent.
 
 
 ## Agent tools
