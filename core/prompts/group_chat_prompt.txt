@@ -16,7 +16,8 @@
 importance 取 0.0-1.0(1-2 位小数:群体决策或共识≥0.9,有价值讨论 0.7-0.8,日常 0.5-0.6,闲聊 0.3-0.4,灌水≤0.2);topics 与 key_facts 各≤5 项。
 
 可选 profile_updates（仅在出现稳定档案信息时输出，否则省略该字段）:
-[{"section":"basic|preferences|status|task_preferences","field":"短字段名","value":"不超过200字","operation":"set|append|remove","evidence":[记忆编号],"confidence":0.0-1.0}]
+每项 sender_id 使用本人发言前缀中的账号，只提取本人明确表达的信息，不确定归属时省略。
+[{"sender_id":"账号","section":"basic|preferences|status|task_preferences","field":"短字段名","value":"不超过200字","operation":"set|append|remove","evidence":[记忆编号],"confidence":0.0-1.0}]
 - basic=身份/基础信息, preferences=偏好, status=当前状态, task_preferences=任务偏好; append/remove 仅用于后两类。
 - evidence 省略或 [] 表示本条总结；value 尽量短，不要复述整段对话。
 

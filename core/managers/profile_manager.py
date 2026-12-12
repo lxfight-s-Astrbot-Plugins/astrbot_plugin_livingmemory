@@ -25,6 +25,8 @@ from typing import Any
 
 from astrbot.api import logger
 
+from ..memory_scope import GLOBAL_MEMORY_SCOPE, global_profile_scope
+from ..models.conversation_models import Message
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float
 
@@ -170,6 +172,7 @@ def normalize_profile_updates(updates: Any) -> list[dict[str, Any]]:
                 "field": field,
                 "value": value,
                 "operation": operation,
+                "sender_id": str(raw.get("sender_id") or "").strip(),
                 "evidence": evidence,
                 "confidence": confidence,
             }
@@ -304,6 +307,48 @@ class ProfileManager:
     # ------------------------------------------------------------------
     # writes
     # ------------------------------------------------------------------
+
+    async def apply_summary_updates(
+        self,
+        scope: str,
+        persona_id: str | None,
+        messages: list[Message],
+        updates: list[dict[str, Any]],
+        memory_id: int,
+        source: str,
+    ) -> None:
+        """Attribute a committed summary only to speakers in its source window."""
+        if not self.enabled or not updates:
+            return
+        if scope == GLOBAL_MEMORY_SCOPE:
+            speakers = {
+                str(m.sender_id) for m in messages if m.role == "user" and m.sender_id
+            }
+            sole_sender = next(iter(speakers)) if len(speakers) == 1 else None
+            batches: dict[str, list[dict[str, Any]]] = {}
+            for update in updates:
+                sender = update.get("sender_id") or sole_sender
+                if sender in speakers:
+                    owner = global_profile_scope(messages[0].session_id, sender)
+                    if owner:
+                        batches.setdefault(owner, []).append(update)
+        else:
+            batches = {scope: updates}
+
+        for owner, batch in batches.items():
+            try:
+                await self.apply_updates(
+                    owner,
+                    persona_id,
+                    batch,
+                    evidence_memory_ids=[memory_id],
+                    source=source,
+                )
+            except Exception:
+                # A profile failure must not retry the already committed summary.
+                logger.warning(
+                    "Profile update failed for memory %s", memory_id, exc_info=True
+                )
 
     async def apply_updates(
         self,

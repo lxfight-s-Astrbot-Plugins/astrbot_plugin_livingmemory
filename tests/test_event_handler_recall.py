@@ -483,3 +483,52 @@ async def test_recall_with_recent_context_preserves_oldest_message_and_order(
     assert captured_queries == [
         "first question | first answer follow up question"
     ]
+
+
+@pytest.mark.asyncio
+async def test_global_group_summary_keeps_each_speakers_profile_separate(tmp_path):
+    from astrbot.api.provider import LLMResponse
+
+    class SummaryProvider:
+        async def text_chat(self, **kwargs):
+            payload = {
+                "summary": "两位成员讨论了平时喜欢喝的饮料。",
+                "topics": ["饮料"],
+                "key_facts": ["两人讨论了口味"],
+                "participants": ["甲", "乙"],
+                "importance": 0.8,
+                "sentiment": "neutral",
+                "profile_updates": [
+                    {"section": "basic", "field": "饮品", "value": value,
+                     "confidence": 0.95, "sender_id": sender}
+                    for sender, value in (("alice", "柠檬茶"), ("bob", "拿铁"),
+                                          ("", "未归属"), ("bot-1", "机器人"))
+                ],
+            }
+            return LLMResponse(role="assistant", completion_text=json.dumps(payload))
+
+    bundle = await make_handler(
+        tmp_path, config={"filtering_settings": {"memory_scope_mode": "global"}},
+        llm_provider=SummaryProvider(), host=HostContext(persona_id="character")
+    )
+    handler, manager, _, engine, _ = bundle
+    try:
+        event = _Event(group=True, umo=GROUP_SESSION)
+        for sender, text in (("alice", "我喜欢柠檬茶"), ("bob", "我爱喝拿铁")):
+            event.sender_id = sender
+            event.message_str = text
+            await handler.handle_all_group_messages(event)
+        await handler.handle_memory_reflection(event, _resp("好呀"))
+        await handler.shutdown()
+        profiles = await engine.profile_manager.list_profiles()
+        assert len(profiles) == 2
+        assert all(p["persona_id"] == "character" for p in profiles)
+        for sender, own, other in (("alice", "柠檬茶", "拿铁"), ("bob", "拿铁", "柠檬茶")):
+            event.sender_id = sender
+            req = _req("饮料")
+            await handler.handle_memory_recall(event, req)
+            block = _injected(req)
+            assert own in block and other not in block
+            assert "两位成员讨论" in block
+    finally:
+        await close_handler(*bundle)

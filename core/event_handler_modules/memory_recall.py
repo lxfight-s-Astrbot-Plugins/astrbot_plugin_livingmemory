@@ -293,7 +293,7 @@ class MemoryRecall:
                 # 用户档案是固定短块：不占 top_k 名额，只计入追加的注入字符预算。
                 # 档案按人格分区存储，读取用真实人格，不受检索开关影响（#438）。
                 profile_text = await self._load_profile_injection_text(
-                    recall_session_id, recall_access.persona_id
+                    recall_access.profile_scope(event), recall_access.persona_id
                 )
 
                 memory_str = ""
