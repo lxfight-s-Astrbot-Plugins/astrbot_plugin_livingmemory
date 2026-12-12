@@ -2,22 +2,44 @@
 
 ## 2.16.3 · 2026-12-12
 
-2.16.3 将全局共享记忆与个人档案分开，修复 WebChat 编辑和重试后的历史对齐，减少图谱检索、向量筛选与会话处理的开销。 [下载 2.16.3](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.3)
+**全局模式下，群成员继续共享长期记忆，个人档案按发言者分别保存。** 本版还修复了 WebChat 编辑、重试后可能保留已撤销消息的问题，并减少了长会话和大规模记忆库的检索开销。 [下载 2.16.3](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.3)
 
-### 修复与优化
+### 升级须知
 
-- 按发言者归属处理自动总结、手动总结和档案工具写入，避免不同群成员共用一份档案。([#544](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/544))
-- 缩短中、英、日、俄四种语言的记忆注入提示，移除品牌名称，保留自定义模板。([#541](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/541))
-- WebChat 通过宿主提供的会话 ID 和历史分区处理主对话与线程。正常追加先读取最近 4 条记录，必要时扩大到 200 条。
-- 图谱查询复用状态索引，减少归档过滤扫描。FAISS 直接接收候选 ID 数组，BM25 写入不再占用查询分词缓存。([#545](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/545))
-- 合并总结前的会话读取，释放空闲会话锁，清理并行初始化失败时已打开的数据库连接池。
-- 主 CI 固定使用 AstrBot 正式版 `v4.30.4`，保留插件原有版本下限。
+更新后重载插件即可，无需迁移数据库或重建索引。AstrBot 兼容范围仍为 `>=4.24.2,<5`。
 
-### 升级说明
+- 在 `global` 模式下，自动总结、手动总结和档案工具按适配器实例、发言者 ID 和人格区分个人档案。召回时只注入当前发言者在当前人格下的档案。旧全局档案仍可在 Dashboard 的「用户档案」中查看。插件不会自动拆分或注入这些旧档案。[#544](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/544)
+- 如果你使用了**自定义群聊总结模板**，请在模板中要求模型为 `profile_updates` 的每一项填写消息前缀中的 `sender_id`。全局模式下，如果同一段对话有多名发言者，插件会跳过缺少明确归属的档案更新，群聊总结仍会保存。内置模板已适配。
 
-使用 `global` 模式时，长期记忆仍然共享。个人档案按适配器实例、发言者 ID 与人格分别读写，旧的全局档案仍可在管理页查看，不再自动注入或拆分。使用自定义群聊总结模板时，请在每条 `profile_updates` 中提供消息前缀中的 `sender_id`。多人窗口中无法确定发言者的更新会跳过。
+### 问题修复
 
-更新后重载插件即可，无需迁移数据库或重建索引。持续运行时的 SQLite 522 错误仍在 [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534) 跟踪。
+- **WebChat 历史同步** — 主对话和线程使用 AstrBot 提供的原始会话 ID 和历史分区，编辑或重试后可正确识别被替换的轮次。同一轮追加输入时保留已记录的用户消息。
+- **记忆注入提示** — 缩短中文、英文、日文和俄文默认提示，移除插件名称，降低模型在回复中复述提示的概率。已保存的自定义模板继续优先使用。[#541](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/541)
+- **数据库连接释放** — 主库与图谱库并行初始化时，任一方失败都会触发两边的连接池清理。插件卸载和初始化失败共用资源释放逻辑。
+
+### 性能优化
+
+- **会话处理** — WebChat 正常追加消息时先读取最近 4 条记录，无法确认历史分支时再扩大到 200 条。常规回复后，判断是否触发总结所需的数据库读取从 4 次减至 1 次。
+- **图谱与向量召回** — 图谱检索利用现有状态索引过滤已归档的来源，减少全表扫描。向量筛选直接将候选 ID 写入 NumPy 数组，省去逐行构造字典和中间列表的开销。[#545](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/545)
+- **缓存与内存** — BM25 索引写入不再挤占查询分词缓存，中文二元组在生成时去重。会话锁在使用结束后即可回收，更新总结游标时避免深拷贝整份元数据和重复序列化。启动时移除了重复的分词器初始化。
+
+### 专项基准测试
+
+| 测试场景 | 指标 | 2.16.2 | 2.16.3 |
+| --- | --- | ---: | ---: |
+| WebChat 正常追加，已有 1,000 条消息 | 历史同步耗时 | 4.32 ms | 0.24 ms |
+| WebChat 历史同步 | 峰值分配 | 665.1 KiB | 13.1 KiB |
+| 读取并转换 8,192 个向量候选 ID | 耗时 | 18.37 ms | 8.09 ms |
+| 向量候选 ID 转换 | 峰值分配 | 2,655.1 KiB | 695.6 KiB |
+| 内置分词器为 128 篇文档建立 BM25 索引 | 回收后留存 | 7,148.8 KiB | 12.0 KiB |
+| 依次获取并释放 10,000 个不同会话的锁 | 回收后留存 | 1,422.7 KiB | 0.5 KiB |
+
+两个版本均在同一台 Windows x64 主机上测试，使用 AstrBot 4.30.4、Python 3.12.9、SQLite 3.47.1 和合成数据。WebChat 历史接口由测试程序模拟。耗时取预热后 30 次运行的中位数。内存数据由 `tracemalloc` 单独采集，仅覆盖对应操作的 Python 分配，不含 FAISS 原生内存。这些局部测量结果不能用于推算 AstrBot 进程的总内存占用或端到端回复延迟。
+
+### 兼容性与已知问题
+
+- 主 CI 固定使用 AstrBot 正式版 `v4.30.4`。[发布 PR #546](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/546) 通过了 1,699 项后端测试、2 项离线召回评估和 220 项前端测试。
+- 长时间运行后新建 SQLite 连接时出现的 `SQLITE_IOERR_SHORT_READ (522)` 仍在 [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534) 跟踪。目前尚未确认该问题与本版修复的启动阶段连接泄漏有关。
 
 ## 2.16.2 · 2026-12-08
 

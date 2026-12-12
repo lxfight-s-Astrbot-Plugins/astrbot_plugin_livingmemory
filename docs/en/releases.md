@@ -2,22 +2,44 @@
 
 ## 2.16.3 · December 12, 2026
 
-Version 2.16.3 separates personal profiles from shared global memories, fixes WebChat history alignment after edits and retries, and reduces graph, vector and conversation processing costs. [Download 2.16.3](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.3)
+**In global mode, group members still share long-term memories and now have separate personal profiles.** This release also fixes stale WebChat history after edits and retries, and reduces the cost of processing long conversations and searching large memory stores. [Download 2.16.3](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.3)
 
-### Changes
+### Upgrading
 
-- Automatic and manual summaries and the profile tool use the speaker’s profile in global mode. ([#544](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/544))
-- Shorter injection prompts follow the configured language and preserve user overrides. ([#541](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/541))
-- WebChat uses the host history IDs for chats and threads. Normal appends read four recent rows before expanding to 200 when necessary.
-- Graph queries use the status index to reduce archive scans. FAISS consumes candidate ID arrays directly. BM25 indexing leaves the query cache available for searches. ([#545](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/545))
-- Summary planning reads the session once. Idle session locks and connection pools from failed parallel startup are released.
-- CI uses the stable AstrBot `v4.30.4` release. The minimum supported host version is unchanged.
+Reload the plugin after updating. No database migration or index rebuild is required. The supported AstrBot version range remains `>=4.24.2,<5`.
 
-### Upgrade
+- **If you use `global` mode**, automatic summaries, manual summaries and the profile tool now identify profiles by adapter instance, sender ID and persona. Recall injects only the current speaker’s profile for the active persona. Existing global profiles remain available on the dashboard. LivingMemory leaves those records intact and excludes them from automatic injection. [#544](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/544)
+- **If you customized the group summary prompt**, ask the model to include the `sender_id` from the message header in each entry of `profile_updates`. In global mode, when several people spoke in the same summary window, LivingMemory skips unattributed profile updates and still saves the group summary. The built-in prompt already includes this change.
 
-In `global` mode, long-term memories remain shared. Profiles use the adapter instance, sender ID and persona. Existing global profiles remain available on the dashboard without automatic injection or migration. If you customized your group summary prompt, include the speaker’s `sender_id` from the message header in each `profile_updates` entry. Unattributed updates are skipped in multi-speaker windows.
+### Fixes
 
-Reload the plugin after updating. No database migration or index rebuild is required. SQLite error 522 during sustained operation remains under investigation in [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534).
+- **WebChat history** — Main conversations and threads use the original chat ID and history partition supplied by AstrBot. This lets LivingMemory identify replaced turns after edits and retries while retaining messages already recorded when a user adds input to the current turn.
+- **Memory prompts** — Shorter default prompts in Chinese, English, Japanese and Russian omit the plugin name to reduce the chance of the model repeating instructions in its reply. Saved custom templates still take precedence. [#541](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/541)
+- **Database connections** — If either the main or graph database fails to initialize during parallel startup, LivingMemory closes both connection pools. Startup failure and plugin unload now share the same cleanup routine.
+
+### Performance
+
+- **Conversation processing** — On a normal append, WebChat checks the four most recent records first and expands the window to 200 only if needed to identify the active branch. Checking whether a reply should trigger a summary typically takes one database read, down from four.
+- **Graph and vector search** — Graph queries use the existing status index to filter archived sources with fewer full scans. Vector filtering loads candidate IDs directly into a NumPy array, avoiding per-row dictionaries and intermediate lists. [#545](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/545)
+- **Memory and caching** — BM25 indexing leaves the query token cache available for searches. Chinese bigrams are deduplicated as they are generated. Idle session locks can be reclaimed. Summary cursor updates avoid copying all metadata and serializing it repeatedly. The tokenizer initializes once at startup.
+
+### Benchmarks
+
+| Scenario | Metric | 2.16.2 | 2.16.3 |
+| --- | --- | ---: | ---: |
+| WebChat append with 1,000 existing messages | History sync time | 4.32 ms | 0.24 ms |
+| WebChat append | Peak allocation | 665.1 KiB | 13.1 KiB |
+| Read and convert 8,192 vector candidate IDs | Elapsed time | 18.37 ms | 8.09 ms |
+| Vector candidate IDs | Peak allocation | 2,655.1 KiB | 695.6 KiB |
+| Index 128 documents with BM25 and the built-in tokenizer | Retained after garbage collection | 7,148.8 KiB | 12.0 KiB |
+| Acquire and release locks for 10,000 distinct sessions sequentially | Retained after garbage collection | 1,422.7 KiB | 0.5 KiB |
+
+Both release tags ran on the same Windows x64 host with AstrBot 4.30.4, Python 3.12.9, SQLite 3.47.1, synthetic data and a simulated WebChat history API. Times are medians of 30 runs after warm-up. Separate `tracemalloc` runs measured Python allocations for each operation, excluding native FAISS memory. These measurements do not predict total process memory usage or end-to-end reply latency.
+
+### Compatibility and known issues
+
+- CI now uses the stable AstrBot `v4.30.4` release. [Release PR #546](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/546) passed 1,699 backend tests, two offline recall evaluations and 220 frontend tests.
+- [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534) tracks `SQLITE_IOERR_SHORT_READ (522)` when opening new connections after extended uptime. The cause remains unconfirmed.
 
 ## 2.16.2 · December 8, 2026
 
