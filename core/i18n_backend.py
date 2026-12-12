@@ -75,6 +75,11 @@ def init(language: str = "zh"):
     _translations = _fallback if language == "zh" else _load_lang_dict(language)
 
 
+def current_language() -> str:
+    """Return the request language or the configured bot language."""
+    return _request_lang.get() or _current_lang
+
+
 def is_auto_mode() -> bool:
     """Return whether backend replies should follow AstrBot's session locale."""
     return _auto_mode

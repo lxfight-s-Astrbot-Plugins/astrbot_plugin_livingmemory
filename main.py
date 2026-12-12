@@ -510,7 +510,13 @@ class LivingMemoryPlugin(Star):
         if not self.event_handler:
             return
 
-        await self.event_handler.handle_memory_recall(event, req)
+        locale = None
+        if self.config_manager.get("bot_language") == "auto":
+            locale = await resolve_session_locale(
+                self.context, event.unified_msg_origin
+            )
+        with language_scope(locale):
+            await self.event_handler.handle_memory_recall(event, req)
 
     @filter.on_llm_response()
     async def handle_memory_reflection(
