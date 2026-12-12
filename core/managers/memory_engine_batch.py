@@ -347,7 +347,12 @@ class MemoryBatchService(EngineService):
         metadata["restored_at"] = time.time()
         metadata.pop("archived_at", None)
         try:
-            vector = np.asarray(await get_embedding(content), dtype=np.float32)
+            vector = np.asarray(
+                await get_embedding(
+                    self.config.get("embedding_doc_prefix", "") + content
+                ),
+                dtype=np.float32,
+            )
             await embedding_insert(vector, memory_id)
             vector_inserted = True
             if self.bm25_retriever is None:

@@ -231,6 +231,7 @@ class LivingMemoryPlugin(Star):
                     conversation_manager=self.initializer.conversation_manager,  # type: ignore[arg-type]
                     consolidation_manager=self.initializer.consolidation_manager,
                 )
+                self.event_handler.start_idle_summary()
 
             # 创建命令处理器（幂等）
             if not self.command_handler:
@@ -606,10 +607,10 @@ class LivingMemoryPlugin(Star):
     @permission_type(PermissionType.ADMIN)
     @lmem.command("rebuild-index")
     async def rebuild_index(
-        self, event: AstrMessageEvent
+        self, event: AstrMessageEvent, mode: str = ""
     ) -> AsyncGenerator[MessageEventResult, None]:
         """[Admin] Manually rebuild index"""
-        async for message in self._run_command(event, "handle_rebuild_index"):
+        async for message in self._run_command(event, "handle_rebuild_index", mode):
             yield message
 
     @permission_type(PermissionType.ADMIN)

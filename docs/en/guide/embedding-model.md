@@ -50,7 +50,7 @@ Save and enable the provider, then click "Test". The test sends one real Embeddi
 
 ### 3. Connect LivingMemory
 
-Open the LivingMemory plugin configuration and set `provider_settings.embedding_provider_id` to the Provider ID shown by AstrBot, such as `openai_embedding`. Save and reload the plugin.
+In LivingMemory settings, select the model under `provider_settings.embedding_provider_id` on AstrBot 4.30.4+. On older hosts, enter the provider ID, such as `openai_embedding`. Save and reload the plugin.
 
 After a few conversation turns, run:
 
@@ -69,3 +69,7 @@ If status is healthy and search returns memories, the vector pipeline is working
 - **429 or rate limiting**: While rebuilding the index, increase `index_rebuild_settings.request_delay` and keep the batch size small.
 
 Changing the embedding model changes the vector space. A provider-fingerprint check triggers a full vector rebuild, or you can run `/lmem rebuild-index` manually. The graph index is rebuilt separately with `/lmem rebuild-graph` when needed. Avoid frequent model changes after choosing one.
+
+## Model-specific prefixes
+
+In Dashboard → Settings → Advanced, search for `embedding_query_prefix` and `embedding_doc_prefix`. Only fill these in if your model requires them. For example, a model that expects `query: ` and `passage: ` needs the trailing space. These strings only affect encoder input. After changing the document prefix, run `/lmem rebuild-index full` and, if enabled, `/lmem rebuild-graph`. This re-embeds stored content and may incur provider charges.

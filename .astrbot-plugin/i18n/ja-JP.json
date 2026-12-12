@@ -44,7 +44,7 @@
             "hint": "記憶システムが使用する AI モデルを設定します",
             "embedding_provider_id": {
                 "description": "Embedding モデル ID",
-                "hint": "必須：AstrBot で有効な Embedding Provider の ID（例: openai_embedding）。空欄にすると利用可能な最初の Embedding Provider にフォールバックするため、意図しないモデルが選ばれたり、ベクトル/グラフインデックスの初期化に失敗することがあります。先に AstrBot の LLM 設定で Embedding Provider を作成・有効化し、その ID をここに入力してください。"
+                "hint": "有効な埋め込みモデルを選択します。空欄の場合は最初に利用可能なモデルを使用します。"
             },
             "llm_provider_id": {
                 "description": "LLM モデル ID",
@@ -139,13 +139,21 @@
                 "description": "純ベクトル検索へのフォールバック",
                 "hint": "ハイブリッド検索が失敗したか結果が空の場合、自動的に純ベクトル検索へフォールバックします。有効化を推奨します。"
             },
+            "embedding_query_prefix": {
+                "description": "検索用の接頭辞",
+                "hint": "モデルが必要とする場合のみ入力します。末尾の空白も含めます。"
+            },
+            "embedding_doc_prefix": {
+                "description": "文書用の接頭辞",
+                "hint": "空欄なら原文を使います。変更後は /lmem rebuild-index full と、グラフ使用時は /lmem rebuild-graph を実行します。"
+            },
             "rerank_enabled": {
                 "description": "Rerank（リランク）を有効化",
                 "hint": "RRF 融合後に Rerank モデルを呼び出し、クエリとの関連性で候補記憶を並べ替え、RRF 順位の代わりに関連性スコアの根拠とします。事前に AstrBot の「サービスプロバイダー」で Rerank タイプのプロバイダーを設定する必要があります。"
             },
             "rerank_provider_id": {
                 "description": "Rerank プロバイダー ID",
-                "hint": "AstrBot「サービスプロバイダー」にある Rerank タイプのプロバイダー ID。空欄の場合、並べ替えを有効にしても自動的にスキップされます。"
+                "hint": "空欄の場合は再ランキングを行いません。"
             },
             "rerank_candidates": {
                 "description": "並べ替え候補の件数",
@@ -184,7 +192,7 @@
             },
             "inject_with_recent_context": {
                 "description": "ターンをまたぐコンテキスト拡張検索を有効化",
-                "hint": "有効にすると、メモリ検索時に直近 2 ターンの会話（現在のメッセージ + Bot の直前の返信 + ユーザーの直前のメッセージ）を拡張クエリとして自動連結し、想起されるメモリと現在の話題の関連性を高め、無関係なメモリの混入を減らします。"
+                "hint": "最近の会話を検索に含めます。短い追質問では空きがあれば前回の記憶を1件参照します。"
             },
             "recent_context_max_age_seconds": {
                 "description": "拡張コンテキストの最大間隔（秒）",
@@ -310,7 +318,11 @@
             },
             "idle_summary_minutes": {
                 "description": "アイドル補完要約のしきい値（分）",
-                "hint": "セッションがこの分数以上アイドル状態になると、次のターンでトリガーしきい値を一時的に 1 ターンに下げて補完要約を行います。0 にすると無効になり、要約トリガーターン数のみで判定します。「アイドル間隔による分割」（発火後のウィンドウ分割）とは異なり、早期トリガーの有無を制御します。（許容範囲：0–1440）"
+                "hint": "この時間に達したアイドル中のセッションは早期要約の対象になります。バックグラウンド要約が有効な場合は定期チェックで、無効な場合は次のターンで起動します。0 にすると両方のアイドル起動を無効にします。範囲は 0～1440 分です。"
+            },
+            "background_idle_summary_enabled": {
+                "description": "バックグラウンドのアイドル要約",
+                "hint": "アイドル時間のしきい値を超えたら、新しいメッセージを待たずに完了済みの未要約の会話を要約します。モデルの呼び出し回数が増える場合があります。"
             },
             "include_source_time_tags": {
                 "description": "ソースの時刻タグを書き込む",

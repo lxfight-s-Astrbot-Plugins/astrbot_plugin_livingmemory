@@ -44,7 +44,7 @@
             "hint": "Configure the AI models used by the memory system",
             "embedding_provider_id": {
                 "description": "Embedding Model ID",
-                "hint": "Required: ID of an enabled Embedding Provider in AstrBot (for example openai_embedding). Leaving it empty only falls back to the first available Embedding Provider and may pick the wrong model or break vector/graph index initialization. Create and enable an Embedding Provider in the AstrBot LLM settings first, then fill in its ID here."
+                "hint": "Choose an enabled embedding model. Leave blank to use the first available model."
             },
             "llm_provider_id": {
                 "description": "LLM Model ID",
@@ -139,13 +139,21 @@
                 "description": "Fallback to Pure Vector Search",
                 "hint": "Automatically fall back to pure vector search when hybrid retrieval fails or returns empty results. Recommended to keep enabled."
             },
+            "embedding_query_prefix": {
+                "description": "Embedding query prefix",
+                "hint": "Only for models that require a prefix, e.g. query: followed by a space."
+            },
+            "embedding_doc_prefix": {
+                "description": "Embedding document prefix",
+                "hint": "Leave empty for plain text. After changes run /lmem rebuild-index full and, for graphs, /lmem rebuild-graph."
+            },
             "rerank_enabled": {
                 "description": "Enable Rerank Reordering",
                 "hint": "After RRF fusion, call a Rerank model to reorder candidate memories by query relevance, replacing the RRF ranking as the relevance score source. Requires a Rerank-type provider configured in AstrBot."
             },
             "rerank_provider_id": {
                 "description": "Rerank Provider ID",
-                "hint": "The ID of a Rerank-type provider in AstrBot. Leave empty to skip reranking even when enabled."
+                "hint": "Leave blank to skip reranking."
             },
             "rerank_candidates": {
                 "description": "Rerank Candidate Count",
@@ -184,7 +192,7 @@
             },
             "inject_with_recent_context": {
                 "description": "Enable Cross-Turn Context Expansion",
-                "hint": "When enabled, memory retrieval appends the recent two dialogue turns to the current query, improving relevance for follow-up questions and reducing unrelated recalls."
+                "hint": "Include recent conversation in the query. Short follow-ups can reuse one previous hit if there is room."
             },
             "recent_context_max_age_seconds": {
                 "description": "Maximum Context Age (seconds)",
@@ -310,7 +318,11 @@
             },
             "idle_summary_minutes": {
                 "description": "Idle Catch-Up Summary Threshold (minutes)",
-                "hint": "After a session is idle for this many minutes, the next turn temporarily lowers the trigger threshold to 1 round for a catch-up summary; set to 0 to disable idle catch-up and trigger strictly by summary_trigger_rounds. Unlike Idle Gap Split (which splits windows after triggering), this controls whether idle time triggers early. Allowed range: 0-1440."
+                "hint": "An idle session becomes eligible for an early summary after this many minutes. The background check triggers the summary when enabled. Otherwise, the next turn triggers it. Set to 0 to disable both idle triggers. Allowed range is 0–1440 minutes."
+            },
+            "background_idle_summary_enabled": {
+                "description": "Background Idle Summaries",
+                "hint": "After the idle threshold, summarize completed conversations with pending messages without waiting for a new message. This may increase model calls."
             },
             "include_source_time_tags": {
                 "description": "Include Source Time Tags",

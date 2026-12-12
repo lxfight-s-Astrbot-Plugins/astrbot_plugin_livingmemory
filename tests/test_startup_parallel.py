@@ -60,7 +60,7 @@ async def test_open_vector_storage_opens_main_and_graph_faiss_concurrently(
         embedding_storage = None
 
         def __init__(self, *args):
-            pass
+            self.document_storage = SimpleNamespace(fts5_available=True)
 
         async def initialize(self):
             nonlocal entered_count

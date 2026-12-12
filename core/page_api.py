@@ -202,6 +202,12 @@ class PluginPageApi:
             ["POST"],
             "LivingMemory Page run consolidation",
         ),
+        (
+            "memories/merge",
+            "merge_memories",
+            ["POST"],
+            "Merge selected memories and archive originals",
+        ),
         ("profiles", "list_profiles", ["GET"], "LivingMemory Page profiles"),
         (
             "profiles/detail",
@@ -532,6 +538,15 @@ class PluginPageApi:
             ready["memory_engine"],
             ready["consolidation_manager"],
             ready["config_manager"],
+        )
+
+    async def merge_memories(self):
+        """Consolidate a selection independently of scheduled consolidation."""
+        ready, error = await self._ensure_plugin_ready()
+        if error:
+            return error
+        return await self.consolidation_handler.merge_selected(
+            ready["consolidation_manager"]
         )
 
     async def run_consolidation(self):

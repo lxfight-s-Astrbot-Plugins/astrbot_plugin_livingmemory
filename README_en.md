@@ -32,9 +32,9 @@ LivingMemory gives AstrBot a durable store of preferences, relationships, projec
 - **Agent tools** — `recall_long_term_memory` and `memorize_long_term_memory` let the agent read and write long-term memory when needed.
 - **Visible and maintainable** — Browse 2D/3D graphs, zoom into nodes and inspect their memories, edit memories, test recall, manage prompts and inspect system status in official Plugin Views.
 
-## One workspace, four styles
+## One workspace, five styles
 
-**macOS 26** offers floating Liquid Glass over a wallpaper; **Studio** uses soft cards; **Paper** pairs warm surfaces with serif headings; **Terminal** combines monospace type with instrument panels.
+**macOS 26** offers floating Liquid Glass over a wallpaper; **Studio** uses soft cards; **Paper** pairs warm surfaces with serif headings; **Terminal** combines monospace type with instrument panels. **Ink** pairs pine green with a mountain landscape and compact settings.
 
 Every style supports light, dark and automatic modes. Switch from “Appearance” in the dashboard; preferences stay in the current browser. Graph labels settle during zoomed reading, and mobile controls support session filtering and memory focus.
 

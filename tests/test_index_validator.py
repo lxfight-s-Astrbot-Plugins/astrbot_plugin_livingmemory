@@ -465,7 +465,8 @@ async def test_provider_change_forces_full_vector_generation(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-async def test_cancelled_full_rebuild_resumes_from_shadow_checkpoint(tmp_path: Path):
+@pytest.mark.parametrize("prefix", ["", "passage: "])
+async def test_cancelled_full_rebuild_resumes_from_shadow_checkpoint(tmp_path: Path, prefix):
     db_path = tmp_path / "memory.db"
     index_path = tmp_path / "memory.index"
     _prepare_db(db_path, count=5)
@@ -512,6 +513,7 @@ async def test_cancelled_full_rebuild_resumes_from_shadow_checkpoint(tmp_path: P
     resumed_engine = _DummyMemoryEngine(
         db_path, index_path, resumed_provider, batch_size=2
     )
+    resumed_engine.config["embedding_doc_prefix"] = prefix
     resumed_validator = IndexValidator(str(db_path), faiss_db=resumed_engine.faiss_db)
 
     result = await resumed_validator.rebuild_indexes(
@@ -520,6 +522,22 @@ async def test_cancelled_full_rebuild_resumes_from_shadow_checkpoint(tmp_path: P
     )
 
     assert result["success"] is True
-    assert resumed_provider.calls == [["doc-2", "doc-3"], ["doc-4"]]
+    start = 0 if prefix else 2
+    assert [text for batch in resumed_provider.calls for text in batch] == [
+        prefix + f"doc-{i}" for i in range(start, 5)
+    ]
     assert resumed_engine.faiss_db.embedding_storage.index.ntotal == 5
     assert not checkpoint_path.exists()
+
+
+@pytest.mark.asyncio
+async def test_rebuild_uses_document_prefix_without_rewriting_text(tmp_path):
+    db_path = tmp_path / "memory.db"
+    _prepare_db(db_path, count=2)
+    provider = _DummyEmbeddingProvider()
+    engine = _DummyMemoryEngine(db_path, tmp_path / "memory.index", provider)
+    engine.config["embedding_doc_prefix"] = "passage: "
+    validator = IndexValidator(str(db_path), faiss_db=engine.faiss_db)
+    result = await validator.rebuild_indexes(engine, force_full_vector=True)
+    assert result["success"]
+    assert provider.calls == [["passage: doc-0", "passage: doc-1"]]

@@ -37,7 +37,7 @@ const CHECK = process.argv.includes("--check");
 const FIRST_LOAD_GZIP_BUDGET = 80 * 1024;
 const FIRST_LOAD_ASSETS = ["styles.min.css", "base.min.js", "graph.min.js", "app.min.js"];
 
-const CSS_SOURCES = ["styles.css", "workflows.css", "graph-3d.css", "tokens.css", "art-direction.css"];
+const CSS_SOURCES = ["styles.css", "workflows.css", "graph-3d.css", "tokens.css", "art-direction.css", "ink.css"];
 const BASE_SOURCES = ["appearance.js", "i18n.js"];
 const GRAPH_SOURCES = [
   "graph-shared.js",

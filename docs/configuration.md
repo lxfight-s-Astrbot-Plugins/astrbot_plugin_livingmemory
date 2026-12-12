@@ -21,7 +21,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 
 ## 适配器互通与旧记忆
 
-在设置页的访问与隔离分组中选择“互通的适配器”（`filtering_settings.shared_adapter_ids`）。选中的适配器实例共享记忆候选，未选中的实例各自隔离；同类型的两个机器人也按不同实例 ID 区分。未设置名单时不额外限制适配器，实际范围由会话和人格配置决定；保存其他选项不会自动启用名单；启用名单后，新增加且未选中的适配器默认隔离。
+在高级设置的访问与隔离分组中选择“互通的适配器”（`filtering_settings.shared_adapter_ids`）。选中的适配器实例共享记忆候选，未选中的实例各自隔离；同类型的两个机器人也按不同实例 ID 区分。未设置名单时不额外限制适配器，实际范围由会话和人格配置决定；保存其他选项不会自动启用名单；启用名单后，新增加且未选中的适配器默认隔离。
 
 | 适配器 | 会话隔离 | 可见范围 |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 
 | 配置项 | 默认 | 说明 |
 | --- | --- | --- |
-| `provider_settings.embedding_provider_id` | 空（不建议） | 用于向量化记忆，应填写已启用的 Embedding Provider ID。留空只在 AstrBot 存在可用 Embedding Provider 时回退到第一个，可能选错模型或导致向量/图索引初始化失败 |
+| `provider_settings.embedding_provider_id` | 空（不建议） | AstrBot 4.30.4 起可直接选择已启用的嵌入模型，旧版填写提供商 ID。留空使用第一个可用模型。 |
 | `provider_settings.llm_provider_id` | 空 | 用于总结对话和评估记忆重要性。留空使用 AstrBot 默认 LLM |
 | `provider_settings.llm_stream_mode` | `auto` | 记忆处理调用 LLM 的方式：`auto` 优先非流式、遇“不支持非流式”错误自动转流式；`always` 始终流式；`never` 始终非流式（旧行为） |
 | `provider_settings.llm_fallback_provider_ids` | `[]` | 主 LLM 不可用时按顺序尝试的备用 Provider ID 列表（JSON 数组）；超时、限流（429）、5xx 或鉴权失败时切换，解析/格式错误不切换；留空不启用回退 |
@@ -101,17 +101,19 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | `recall_engine.recent_memory_count` | `0` | 相关性结果不足时用近期记忆补位的条数；不再保留固定槽位 |
 | `recall_engine.recent_memory_max_age_hours` | `72` | 近期记忆保底的时间窗口 |
 | `recall_engine.memory_type_filter` | `all` | 设为 `event_only` 可排除明确的纯偏好/关系记忆 |
-| `recall_engine.tokenizer` | `jieba` | 中文分词器：`jieba` 词级分词；`builtin` 内置分词、不导入 jieba、省约 55 MB 内存；切换后需 `/lmem rebuild-index` |
+| `recall_engine.tokenizer` | `jieba` | 中文分词器：`jieba` 词级分词；`builtin` 内置分词，避免插件额外加载 Jieba 词典；切换后需 `/lmem rebuild-index` |
 | `recall_engine.fallback_to_vector` | `true` | 混合检索失败时降级到向量检索 |
+| `recall_engine.embedding_query_prefix` | `""` | 向量召回使用的查询前缀，包含末尾空格。 |
+| `recall_engine.embedding_doc_prefix` | `""` | 写入、查重、恢复和重建时的文档前缀。更改或清空后执行 `/lmem rebuild-index full`，使用图谱时再执行 `/lmem rebuild-graph`。 |
 | `recall_engine.rerank_enabled` | `false` | 启用 Rerank 模型对融合候选按查询相关性重排序 |
-| `recall_engine.rerank_provider_id` | `""` | AstrBot 中 Rerank 类型提供商的 ID，留空则跳过 |
+| `recall_engine.rerank_provider_id` | `""` | 在 Dashboard 的「设置 → 高级设置 → 记忆召回」选择重排序模型。启用重排序后，保存的选择从下一次召回生效。留空跳过。 |
 | `recall_engine.rerank_candidates` | `20` | 送入 Rerank 的融合候选数量（2–100），重排序后保留 top_k |
 | `recall_engine.fusion_mode` | `score` | 结果融合策略：`score` 按归一化分数加权融合，`rrf` 为旧的排名级融合 |
 | `recall_engine.fusion_bm25_weight` | `0.5` | `score` 融合时 BM25 路权重（0–1），向量路为 `1 - 该值` |
 | `recall_engine.recall_candidate_multiplier` | `3` | 融合前每路召回的候选数相对 `k` 的倍数（1–10） |
 | `recall_engine.fusion_agreement_bonus` | `0.25` | 两路都召回且名次接近时的共识奖励强度（0 关闭）；中文集网格显示 0.4–0.6 略优，但英文集 0.25 更稳，故保持默认 |
 | `recall_engine.injection_method` | `extra_user_content` | 记忆注入方式（唯一支持 add-only 临时片段注入） |
-| `recall_engine.inject_with_recent_context` | `false` | 是否拼接最近对话扩展查询 |
+| `recall_engine.inject_with_recent_context` | `false` | 结合最近对话检索。简短追问时，若结果未满，可补入同一发言者上一轮的首条有效记忆。 |
 | `recall_engine.search_cache_enabled` | `true` | 是否启用短期检索缓存 |
 | `recall_engine.private_memory_notice_enabled` | `true` | 为 `visibility=private` 且 `disclosed=false` 的记忆追加“用户并不知道”的注入提示；关闭后不追加 |
 
@@ -162,6 +164,8 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | 配置项 | 默认 | 说明 |
 | --- | --- | --- |
 | `reflection_engine.summary_trigger_rounds` | `10` | 达到多少轮对话后触发总结 |
+| `reflection_engine.idle_summary_minutes` | `60` | 空闲总结触发阈值，设为 `0` 关闭空闲触发 |
+| `reflection_engine.background_idle_summary_enabled` | `false` | 达到空闲阈值后，总结以机器人完整回复结尾的待总结会话 |
 | `reflection_engine.max_messages_per_segment` | `120` | 每段总结的消息条数上限；同一天连续对话也按此分段 |
 | `reflection_engine.max_segments_per_run` | `10` | 单次触发最多连续总结的切分片段数；达到上限后剩余积压留到下次触发 |
 | `reflection_engine.window_split_by_day` | `true` | 跨天时只总结最老的一天，避免跨天对话合并进同一条记忆 |
@@ -175,7 +179,11 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 
 如果你希望机器人更快记住短期上下文，可以降低 `summary_trigger_rounds`；如果希望减少 LLM 调用成本，可以提高它。
 
-总结窗口虽然仍按未总结轮次触发，但不会再跨天或跨长空闲合并：存在边界时按最老的连续片段依次总结，并在同一次后台任务内继续消费后续片段，直到清空积压或达到 `max_segments_per_run`。达到片段上限后，剩余积压会在下一次触发继续消费。消息入库时间优先使用平台消息时间戳，缺失或异常（例如毫秒时间戳、平台时钟明显超前）时回退到接收时间，因此窗口边界与消息实际发生时间一致。
+启用后台空闲总结后，插件会记录完整回复的来源。开启群聊全量捕获时，如果最新消息来自群成员，会话需要等到机器人完成回复后才会触发后台空闲总结。较早的会话缓存也会随待总结窗口处理。
+
+每 30 秒最多检查 64 个会话，一次排队一个待总结片段。反思任务满载时暂停扫描，有空位时从原位置继续。同一会话的片段总结失败后，后台扫描至少等待 5 分钟才会再次尝试。后台沿用现有的总结窗口、人格、适配器和访问控制，并可能增加模型调用。
+
+消息触发的总结按未总结轮次启动。遇到跨天或长空闲间隔时，按最老的连续片段依次总结，在同一次任务内继续处理后续片段，直到清空积压或达到 `max_segments_per_run`。达到片段上限后，剩余积压会在下一次触发继续处理。消息入库时间优先使用平台消息时间戳，缺失或异常（例如毫秒时间戳、平台时钟明显超前）时回退到接收时间，因此窗口边界与消息实际发生时间一致。
 
 保留的原文只写入 SQLite `memory_sources` 表，不进入向量、BM25、图或原子索引，因此不会增加向量数量。它会增加数据库磁盘占用。Dashboard 详情的重新总结会调用一次 LLM，并替换原记忆、重新生成 Embedding 和全部派生索引。
 

@@ -44,7 +44,7 @@
             "hint": "配置记忆系统使用的 AI 模型",
             "embedding_provider_id": {
                 "description": "Embedding 模型 ID",
-                "hint": "必填：用于生成记忆向量的 Embedding Provider ID（如 openai_embedding）。留空仅在 AstrBot 存在可用 Embedding Provider 时回退到第一个，可能选错模型或导致向量/图索引初始化失败；请先在 AstrBot 后台「LLM 配置」中启用 Embedding Provider，再在此填写其 ID。"
+                "hint": "选择已启用的嵌入模型。留空使用第一个可用模型。"
             },
             "llm_provider_id": {
                 "description": "LLM 模型 ID",
@@ -139,13 +139,21 @@
                 "description": "降级到纯向量检索",
                 "hint": "混合检索失败或结果为空时，自动降级为纯向量检索。建议开启。"
             },
+            "embedding_query_prefix": {
+                "description": "向量查询前缀",
+                "hint": "仅在嵌入模型要求时填写，如 query: 后跟一个空格。"
+            },
+            "embedding_doc_prefix": {
+                "description": "向量文档前缀",
+                "hint": "留空使用原文。修改后执行 /lmem rebuild-index full，启用图谱时再执行 /lmem rebuild-graph。"
+            },
             "rerank_enabled": {
                 "description": "启用 Rerank 重排序",
                 "hint": "在 RRF 融合后调用 Rerank 模型对候选记忆按查询相关性重排序，替代 RRF 排名作为相关性评分来源。需先在 AstrBot「服务提供商」中配置一个 Rerank 类型提供商。"
             },
             "rerank_provider_id": {
                 "description": "Rerank 提供商 ID",
-                "hint": "AstrBot「服务提供商」中 Rerank 类型提供商的 ID。留空时即使开启重排序也会自动跳过。"
+                "hint": "留空跳过重排序。"
             },
             "rerank_candidates": {
                 "description": "重排序候选数量",
@@ -184,7 +192,7 @@
             },
             "inject_with_recent_context": {
                 "description": "启用跨轮次上下文扩展检索",
-                "hint": "启用后检索记忆时会自动拼接最近 2 轮对话（当前消息 + Bot 上一条回复 + 用户上一条消息）作为扩展查询，提升召回记忆与当前话题的相关性，减少无关记忆干扰。"
+                "hint": "结合最近对话检索。简短追问且结果未满时，可补入上一轮的一条相关记忆。"
             },
             "recent_context_max_age_seconds": {
                 "description": "扩展上下文最大间隔（秒）",
@@ -310,7 +318,11 @@
             },
             "idle_summary_minutes": {
                 "description": "空闲补总结阈值（分钟）",
-                "hint": "会话空闲超过该分钟数后，下一轮对话会将触发阈值临时降为 1 轮以补做总结；设为 0 表示关闭空闲补总结，仅按总结触发轮数触发。与「空闲间隔切分」不同，本项控制是否提前触发，后者仅控制触发后的窗口切分。（允许范围：0–1440）"
+                "hint": "会话空闲达到该时长时，可以提前触发总结。开启后台空闲总结时由定时检查触发，关闭时由下一轮对话触发。设为 0 关闭两种空闲触发。允许范围为 0–1440 分钟。"
+            },
+            "background_idle_summary_enabled": {
+                "description": "后台空闲总结",
+                "hint": "达到空闲阈值后，后台会为已完成且有待总结消息的会话发起总结，无需等待新消息。可能增加模型调用。"
             },
             "include_source_time_tags": {
                 "description": "写入来源时间标签",

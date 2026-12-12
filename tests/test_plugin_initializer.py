@@ -453,3 +453,31 @@ def test_load_faiss_vec_db_class_installs_ascii_bridge_markers(
     assert getattr(faiss.read_index, "__lmem_ascii_bridge__", False) is True
     assert getattr(faiss.write_index, "__lmem_ascii_bridge__", False) is True
     assert bridge_installed() is True
+
+
+@pytest.mark.asyncio
+async def test_builtin_tokenizer_keeps_keyword_search_without_host_fts(tmp_path, monkeypatch):
+    from astrbot.core.db.vec_db.faiss_impl import document_storage
+
+    def host_tokenize(*args):
+        raise AssertionError("unexpected host sparse indexing")
+
+    monkeypatch.setattr(document_storage, "to_fts5_search_text", host_tokenize)
+    llm = _RealChatProvider()
+    host = _HostContext(embeddings=[_RealDimEmbeddingProvider()], llms=[llm], using_llm=llm)
+    config = ConfigManager({
+        "recall_engine": {"tokenizer": "builtin"},
+        "graph_memory": {"enabled": True},
+        "backup_settings": {"enabled": False},
+    })
+    init = PluginInitializer(host, config, str(tmp_path))
+    try:
+        assert await init.initialize()
+        engine = init.memory_engine
+        mid = await engine.add_memory("咖啡与茶", session_id="s", metadata={"topics": ["咖啡"]})
+        hits = await engine.bm25_retriever.search("咖啡", session_id="s")
+        assert [hit.doc_id for hit in hits] == [mid]
+        await engine.delete_memory(mid)
+        assert not await engine.bm25_retriever.search("咖啡", session_id="s")
+    finally:
+        await _shutdown_initializer(init)

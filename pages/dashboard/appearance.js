@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const STYLES = ["macos", "studio", "paper", "terminal"];
+  const STYLES = ["macos", "studio", "paper", "terminal", "ink"];
   const MODES = ["system", "light", "dark"];
   const WALLPAPERS = ["aurora", "dusk", "forest", "graphite", "none", "image"];
   const FONTS = ["serif", "mono"];
@@ -136,12 +136,10 @@
     setAttr("wallpaper", custom.wallpaper);
     setAttr("font", custom.font);
     root.style.colorScheme = theme;
-    const effectiveAccent = custom.accent || hostAccent;
-    const effectiveOnAccent = custom.accent
-      ? onAccent(custom.accent)
-      : hostOnAccent || (hostAccent && onAccent(hostAccent));
-    setVar("--accent", effectiveAccent);
-    setVar("--on-accent", effectiveOnAccent);
+    // Ink has its own day/night palette. An explicit user color still wins.
+    const accent = custom.accent || (style === "ink" ? undefined : hostAccent);
+    setVar("--accent", accent);
+    setVar("--on-accent", accent && (custom.accent ? onAccent(accent) : hostOnAccent || onAccent(accent)));
     setVar("--glass-strength", custom.glass);
     setVar("--radius-scale", RADIUS[custom.radius]);
     setVar("--density", DENSITY[custom.density]);
