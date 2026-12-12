@@ -258,13 +258,11 @@ class SettingsHandler:
                         "fields": fields,
                     }
                 )
-        initializer = getattr(self.plugin, "initializer", None)
-        engine = (
-            initializer.memory_engine
-            if initializer is not None and initializer.is_initialized
-            else None
-        )
-        ownership = await engine.adapter_migrator.survey() if engine is not None else []
+        ownership = []
+        if request.args.get("ownership") != "0":
+            initializer = getattr(self.plugin, "initializer", None)
+            if initializer is not None and initializer.is_initialized:
+                ownership = await initializer.memory_engine.adapter_migrator.survey()
         return self.utils.ok({"sections": sections, "adapter_ownership": ownership})
 
     async def assign_adapter(self):

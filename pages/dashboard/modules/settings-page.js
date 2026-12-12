@@ -1,27 +1,32 @@
-/**
- * Settings Page - advanced plugin configuration moved out of the host page.
- * Sections render as categorized groups with tab/pill navigation, instant search,
- * modified-only filter, and clear visual hierarchy.
- */
-
 import { esc, showToast, confirmAction, canDiscardChanges } from "./utils.js";
 
-const QUICK_PATHS = [
-  "graph_memory.enabled",
-  "memory_dedup.enabled",
-  "memory_dedup.similarity_threshold",
-  "memory_consolidation.enabled",
-  "recall_engine.top_k",
-  "reflection_engine.summary_trigger_rounds",
-  "filtering_settings.memory_scope_mode",
-  "agent_tools.enable_recall_tool",
+const ROUNDS = "reflection_engine.summary_trigger_rounds";
+const TOP_K = "recall_engine.top_k";
+const SCOPE = "filtering_settings.memory_scope_mode";
+const QUICK_GROUPS = [
+  ["pace", [[ROUNDS, "rounds"], [TOP_K, "amount"]]],
+  ["sharing", [[SCOPE, "scope"], ["filtering_settings.use_persona_filtering", "persona"]]],
+  ["capture", [["session_manager.enable_full_group_capture", "group"], ["profile_settings.enabled", "profile"]]],
 ];
+const PRESETS = [
+  ["light", 20, 3],
+  ["balanced", 10, 5],
+  ["detailed", 5, 8],
+];
+const DEPENDENCIES = {
+  "recall_engine.rerank_provider_id": "recall_engine.rerank_enabled",
+  "recall_engine.rerank_candidates": "recall_engine.rerank_enabled",
+  "recall_engine.recent_context_max_age_seconds": "recall_engine.inject_with_recent_context",
+  "recall_engine.search_cache_ttl_seconds": "recall_engine.search_cache_enabled",
+  "recall_engine.search_cache_max_size": "recall_engine.search_cache_enabled",
+  "access_control.allowed_ids": "access_control.whitelist_enabled",
+  "agent_tools.forget_tool_max_memories": "agent_tools.enable_forget_tool",
+  "agent_tools.forget_tool_cooldown_seconds": "agent_tools.enable_forget_tool",
+};
 
 const CATEGORIES = [
   {
-    key: "memory",
     titleKey: "settings.catMemory",
-    icon: "database",
     sections: [
       "reflection_engine",
       "importance_decay",
@@ -32,9 +37,7 @@ const CATEGORIES = [
     ],
   },
   {
-    key: "recall",
     titleKey: "settings.catRecall",
-    icon: "scan-search",
     sections: [
       "recall_engine",
       "fusion_strategy",
@@ -43,15 +46,11 @@ const CATEGORIES = [
     ],
   },
   {
-    key: "graph",
     titleKey: "settings.catGraph",
-    icon: "network",
     sections: ["graph_memory"],
   },
   {
-    key: "scope",
     titleKey: "settings.catScope",
-    icon: "user",
     sections: [
       "access_control",
       "filtering_settings",
@@ -60,9 +59,7 @@ const CATEGORIES = [
     ],
   },
   {
-    key: "system",
     titleKey: "settings.catSystem",
-    icon: "chart-no-axes-combined",
     sections: [
       "backup_settings",
       "migration_settings",
@@ -99,11 +96,9 @@ export class SettingsPage {
     this.api = apiClient;
     this.sections = [];
     this.adapterOwnership = [];
-    this._open = new Set();
     this._query = "";
-    this._activeTab = "all";
-    this._activeSubgroup = "";
-    this._filterModified = false;
+    this._activeTab = "quick";
+    this._section = "recall_engine";
     this._busy = false;
     this._bound = false;
     /* 编辑中的值在搜索/展开重渲染后仍需保留，避免输入被丢掉。 */
@@ -118,7 +113,7 @@ export class SettingsPage {
     return "zh";
   }
 
-  async fetch() {
+  async fetch(preserveDraft = false) {
     const container = document.getElementById("settings-container");
     if (!container) return;
     if (!this._bound) this.bindEvents();
@@ -127,10 +122,10 @@ export class SettingsPage {
         '<p class="text-tertiary">' + esc(window.t("settings.loading")) + "</p>";
     }
     try {
-      const data = await this.api.get("config", { lang: this.currentLang() });
+      const data = await this.api.get("config", { lang: this.currentLang(), ownership: 0 });
       this.sections = Array.isArray(data.sections) ? data.sections : [];
-      this.adapterOwnership = data.adapter_ownership || [];
-      this._formValues = {};
+      this.adapterOwnership = null;
+      if (!preserveDraft) this._formValues = {};
       this.renderFeedback("");
       this._suppressCapture = true;
       try {
@@ -144,14 +139,8 @@ export class SettingsPage {
           baseline[field.path] = field.value;
         });
       });
-      if (typeof document.querySelectorAll === "function") {
-        try {
-          Object.assign(baseline, this.collectValues());
-        } catch (_error) {
-          /* ignore malformed initial DOM */
-        }
-      }
       this._baseline = JSON.stringify(baseline);
+      this.updateSave();
     } catch (error) {
       this.renderFeedback(error.message || window.t("settings.loadFailed"), true);
       container.innerHTML =
@@ -198,6 +187,11 @@ export class SettingsPage {
     return current === null || current !== this._baseline;
   }
 
+  updateSave() {
+    const save = document.getElementById("settings-save-btn");
+    if (save) save.disabled = this._busy || !this.hasUnsavedChanges();
+  }
+
   canLeave() {
     return canDiscardChanges(this._busy, this.hasUnsavedChanges());
   }
@@ -213,7 +207,7 @@ export class SettingsPage {
   }
 
   matches(field, query) {
-    if (this._filterModified && !this._isFieldModified(field)) return false;
+    if (!query && this._activeTab === "modified") return this._isFieldModified(field);
     if (!query) return true;
     const haystack = [field.label, field.hint, field.path].join(" ").toLowerCase();
     return haystack.includes(query);
@@ -253,248 +247,100 @@ export class SettingsPage {
     }
 
     const query = this._query.trim().toLowerCase();
-    const bySection = new Map();
-    this.sections.forEach((section) => bySection.set(section.key, section));
+    const sections = new Map(this.sections.map(section => [section.key, section]));
+    const fields = new Map(this.sections.flatMap(s => s.fields.map(f => [f.path, f])));
+    const value = key => fields.has(key) && this._fieldValue(fields.get(key));
+    const tab = this._activeTab;
+    const t = key => esc(window.t("settings." + key));
+    const modified = tab === "modified";
+    let html = '<div class="settings-tabs">' +
+      [["quick", "quickTitle"], ["advanced", "advancedTitle"], ["modified", "tabModified"]]
+        .map(([id, title]) => `<button type="button" class="settings-tab-btn" data-settings-tab="${id}" aria-pressed="${!query && tab === id}">${t(title)}</button>`).join("") +
+      '</div>';
 
-    const covered = new Set(CATEGORIES.flatMap((c) => c.sections));
-    const extraKeys = Array.from(bySection.keys()).filter((k) => !covered.has(k));
-    const categories = extraKeys.length
-      ? [
-          ...CATEGORIES,
-          { key: "other", titleKey: "settings.catOther", icon: "braces", sections: extraKeys },
-        ]
-      : CATEGORIES;
-
-    const quickSet = new Set(QUICK_PATHS);
-    const quickFields = [];
-    bySection.forEach((section) => {
-      (section.fields || []).forEach((field) => {
-        if (quickSet.has(field.path) && this.matches(field, query)) {
-          quickFields.push(field);
-        }
-      });
-    });
-
-    let totalMatchingFields = 0;
-    let totalModifiedCount = 0;
-    const categoryCounts = new Map();
-
-    categories.forEach((cat) => {
-      let count = 0;
-      cat.sections.forEach((secKey) => {
-        const sec = bySection.get(secKey);
-        if (!sec) return;
-        (sec.fields || []).forEach((f) => {
-          if (this._isFieldModified(f)) totalModifiedCount++;
-          if (this.matches(f, query)) count++;
-        });
-      });
-      categoryCounts.set(cat.key, count);
-      totalMatchingFields += count;
-    });
-
-    let html = '<div class="settings-nav-wrap">';
-    html += '<div class="settings-tabs" role="tablist">';
-    html +=
-      '<button type="button" class="settings-tab-btn' +
-      (this._activeTab === "all" ? " active" : "") +
-      '" data-settings-tab="all">' +
-      '<i data-lucide="layout-dashboard"></i>' +
-      "<span>" + esc(window.t("settings.tabAll")) + "</span>" +
-      '<span class="settings-tab-badge">' + totalMatchingFields + "</span>" +
-      "</button>";
-
-    html +=
-      '<button type="button" class="settings-tab-btn' +
-      (this._activeTab === "quick" ? " active" : "") +
-      '" data-settings-tab="quick">' +
-      '<i data-lucide="check"></i>' +
-      "<span>" + esc(window.t("settings.quickTitle")) + "</span>" +
-      '<span class="settings-tab-badge">' + quickFields.length + "</span>" +
-      "</button>";
-
-    categories.forEach((cat) => {
-      const cCount = categoryCounts.get(cat.key) || 0;
-      html +=
-        '<button type="button" class="settings-tab-btn' +
-        (this._activeTab === cat.key ? " active" : "") +
-        '" data-settings-tab="' + esc(cat.key) + '">' +
-        (cat.icon ? '<i data-lucide="' + esc(cat.icon) + '"></i>' : "") +
-        "<span>" + esc(window.t(cat.titleKey)) + "</span>" +
-        '<span class="settings-tab-badge">' + cCount + "</span>" +
-        "</button>";
-    });
-    html += "</div>";
-
-    html +=
-      '<button type="button" class="settings-filter-chip' +
-      (this._filterModified ? " active" : "") +
-      '" data-filter-modified="1">' +
-      '<i data-lucide="rotate-ccw"></i>' +
-      "<span>" + esc(window.t("settings.tabModified")) + "</span>" +
-      (totalModifiedCount > 0 ? '<span class="settings-badge">' + totalModifiedCount + "</span>" : "") +
-      "</button>";
-    html += "</div>";
-
-    if (query) {
-      html +=
-        '<div class="settings-search-bar">' +
-        "<span>" + esc(window.t("settings.matchesCount", totalMatchingFields)) + "</span>" +
-        '<button type="button" class="btn btn-sm btn-ghost settings-clear-search-btn">' +
-        esc(window.t("settings.clearSearch")) +
-        "</button>" +
-        "</div>";
-    }
-
-    const showQuick =
-      (this._activeTab === "all" || this._activeTab === "quick") &&
-      quickFields.length > 0;
-    if (showQuick) {
-      html +=
-        '<section class="settings-quick">' +
-        '<div class="settings-quick-title">' +
-        esc(window.t("settings.quickTitle")) +
-        "</div>" +
-        '<div class="settings-fields">' +
-        quickFields.map((field) => this.renderField(field)).join("") +
-        "</div>" +
-        "</section>";
-    }
-
-    const catsToRender = query
-      ? categories
-      : this._activeTab === "all"
-      ? categories
-      : this._activeTab === "quick"
-      ? []
-      : categories.filter((c) => c.key === this._activeTab);
-
-    const categoryHtml = catsToRender
-      .map((category) => {
-        let subgroupNav = "";
-        const availableSections = category.sections
-          .map((key) => bySection.get(key))
-          .filter(Boolean);
-
-        if (this._activeTab === category.key && availableSections.length > 1 && !query) {
-          subgroupNav =
-            '<div class="settings-subgroup-nav">' +
-            '<button type="button" class="settings-sub-pill' +
-            (!this._activeSubgroup ? " active" : "") +
-            '" data-settings-subgroup="">' +
-            esc(window.t("settings.tabAll")) +
-            "</button>" +
-            availableSections
-              .map((sec) => {
-                const sCount = (sec.fields || []).filter((f) => this.matches(f, query)).length;
-                return (
-                  '<button type="button" class="settings-sub-pill' +
-                  (this._activeSubgroup === sec.key ? " active" : "") +
-                  '" data-settings-subgroup="' +
-                  esc(sec.key) +
-                  '">' +
-                  esc(sec.title) +
-                  ' <span class="settings-sub-badge">' +
-                  sCount +
-                  "</span></button>"
-                );
-              })
-              .join("") +
-            "</div>";
-        }
-
-        const groups = availableSections
-          .filter((section) => !this._activeSubgroup || this._activeSubgroup === section.key)
-          .map((section) => {
-            const fields = (section.fields || []).filter(
-              (field) =>
-                (this._activeTab !== "all" || !quickSet.has(field.path)) &&
-                this.matches(field, query)
-            );
-            if (!fields.length) return "";
-            return (
-              '<div class="settings-subgroup">' +
-              '<div class="settings-subgroup-title">' +
-              esc(section.title) +
-              "</div>" +
-              '<div class="settings-fields">' +
-              fields.map((field) => this.renderField(field)).join("") +
-              "</div>" +
-              "</div>"
-            );
-          })
-          .filter(Boolean)
-          .join("");
-
-        if (!groups) return "";
-        const open =
-          this._activeTab === category.key ||
-          this._open.has(category.key) ||
-          Boolean(query);
-        return (
-          '<details class="settings-group settings-category" data-category="' +
-          esc(category.key) +
-          '"' +
-          (open ? " open" : "") +
-          ">" +
-          '<summary><i data-lucide="chevron-right" class="settings-chevron"></i>' +
-          '<span class="settings-group-title">' +
-          esc(window.t(category.titleKey)) +
-          "</span>" +
-          '<span class="settings-count">' +
-          (categoryCounts.get(category.key) || 0) +
-          "</span>" +
-          "</summary>" +
-          subgroupNav +
-          groups +
-          "</details>"
-        );
-      })
-      .filter(Boolean)
-      .join("");
-
-    if (this._activeTab === "all" || query) {
-      if (categoryHtml) {
-        html +=
-          '<div class="settings-categories-title">' +
-          esc(window.t("settings.advancedTitle")) +
-          "</div>" +
-          categoryHtml;
+    if (!query && tab === "quick") {
+      for (const [name, paths] of QUICK_GROUPS) {
+        const rows = paths.filter(([path]) => fields.has(path));
+        if (!rows.length) continue;
+        const presets = name === "pace" && rows.length === 2
+          ? '<div class="settings-presets">' + PRESETS.map(([key, rounds, amount], i) =>
+              `<button type="button" data-preset="${i}" aria-pressed="${Number(value(ROUNDS)) === rounds && Number(value(TOP_K)) === amount}">
+                <strong>${t(key)}</strong><span>${esc(window.t("settings.presetDetail", rounds, amount))}</span></button>`
+            ).join("") + '</div>'
+          : "";
+        html += `<section class="settings-quick"><h2>${t(name)}</h2><div class="settings-fields">${presets}` +
+          rows.map(([path, key]) => {
+            const f = fields.get(path);
+            const row = {...f, label: window.t("settings." + key), hint: window.t("settings." + key + "Hint")};
+            if (path === SCOPE) {
+              row.option_labels = f.options.map(mode => window.t("settings.scope_" + mode));
+            }
+            return this.renderField(row, true);
+          }).join("") + '</div></section>';
       }
     } else {
-      html += categoryHtml;
+      const selected = sections.has(this._section) ? this._section : this.sections[0].key;
+      if (!query && !modified) {
+        const sectionsLeft = new Set(sections.keys());
+        let choices = "";
+        for (const cat of [...CATEGORIES, {titleKey: "settings.catOther", sections: [...sections.keys()]}]) {
+          const opts = cat.sections.filter(key => sectionsLeft.delete(key)).map(key =>
+            `<option value="${esc(key)}"${selected === key ? " selected" : ""}>${esc(sections.get(key).title)}</option>`).join("");
+          if (opts) choices += `<optgroup label="${esc(window.t(cat.titleKey))}">${opts}</optgroup>`;
+        }
+        html += `<select class="input settings-section-select" data-settings-section aria-label="${t("advancedTitle")}">${choices}</select>`;
+      }
+      let count = 0;
+      const result = this.sections.map(section => {
+        if (!query && !modified && section.key !== selected) return "";
+        const toggle = section.key + ".enabled";
+        const shown = section.fields.filter(f => {
+          if (query || modified) return this.matches(f, query);
+          if (f.path !== toggle && fields.has(toggle) && !value(toggle)) return false;
+          if (f.path === "filtering_settings.use_session_filtering") return value(SCOPE) === "legacy";
+          if (["filtering_settings.user_scope_ignore_platform", "filtering_settings.scope_platform_aliases"].includes(f.path)) return value(SCOPE) === "user";
+          return !DEPENDENCIES[f.path] || value(DEPENDENCIES[f.path]);
+        });
+        if (!shown.length) return "";
+        count += shown.length;
+        const heading = query || modified ? `<h2>${esc(section.title)}</h2>` : "";
+        return `<section class="settings-group" data-section="${esc(section.key)}">${heading}<div class="settings-fields">${shown.map(f => this.renderField(f)).join("")}</div></section>`;
+      }).join("");
+      if (query) html += `<div class="settings-search-bar">${esc(window.t("settings.matchesCount", count))}<button type="button" class="btn btn-sm btn-ghost settings-clear-search-btn">${t("clearSearch")}</button></div>`;
+      html += result || `<p class="settings-empty">${t(query ? "noMatches" : "noModified")}</p>`;
     }
 
-    if (this._activeTab === "all" || this._activeTab === "system" || query) {
-      const ownership = this.adapterOwnership;
+    if (query || (tab === "advanced" && this._section === "filtering_settings")) {
+      const ownership = this.adapterOwnership || [];
       const adapterField = this.sections.flatMap(section => section.fields || [])
         .find(field => field.type === "adapter-list");
-      if ((!query || window.t("settings.adapterOwnership").toLowerCase().includes(query)) && ownership.length && adapterField?.options?.length) {
-        const options = adapterField.options.map((id, i) => '<option value="' + esc(id) + '">' +
-          esc(adapterField.option_labels[i]) + '</option>').join("");
-        html += '<details class="settings-group"' + (query ? ' open' : '') + '><summary><i data-lucide="chevron-right" class="settings-chevron"></i>' +
-          esc(window.t("settings.adapterOwnership")) + '</summary>' + ownership.map((row, i) =>
-          '<div class="adapter-ownership-row"><span>' + (row.adapter_id ? '' : esc(window.t("settings.adapterUnassigned")) + ' · ') + esc(row.adapter_id || row.session_id || window.t("settings.adapterUnknown")) +
-          ' · ' + esc(window.t('settings.adapterCount', row.count)) + '</span><select class="input" data-adapter-target="' + i + '">' +
-          options.replace('value="' + esc(row.adapter_id) + '"', 'value="' + esc(row.adapter_id) + '" selected') + '</select><button class="btn btn-secondary" data-adapter-assign="' + i + '"' + (row.adapter_id && adapterField.options.includes(row.adapter_id) ? ' disabled' : '') + '>' +
-          esc(window.t("settings.adapterAssign")) + '</button></div>'
-        ).join("") + '</details>';
+      if ((!query || window.t("settings.adapterOwnership").toLowerCase().includes(query)) && adapterField?.options?.length) {
+        if (!this.adapterOwnership) {
+          html += `<button type="button" class="btn btn-secondary" data-load-ownership>${t("adapterOwnership")}</button>`;
+        } else if (!ownership.length) {
+          html += `<p>${t("adapterOwnership")} · 0</p>`;
+        } else {
+          const options = adapterField.options.map((id, i) => '<option value="' + esc(id) + '">' +
+            esc(adapterField.option_labels[i]) + '</option>').join("");
+          html += '<details class="settings-group" open><summary><i data-lucide="chevron-right" class="settings-chevron"></i>' +
+            esc(window.t("settings.adapterOwnership")) + '</summary>' + ownership.map((row, i) =>
+            '<div class="adapter-ownership-row"><span>' + (row.adapter_id ? '' : esc(window.t("settings.adapterUnassigned")) + ' · ') + esc(row.adapter_id || row.session_id || window.t("settings.adapterUnknown")) +
+            ' · ' + esc(window.t('settings.adapterCount', row.count)) + '</span><select class="input" data-adapter-target="' + i + '">' +
+            options.replace('value="' + esc(row.adapter_id) + '"', 'value="' + esc(row.adapter_id) + '" selected') + '</select><button class="btn btn-secondary" data-adapter-assign="' + i + '"' + (row.adapter_id && adapterField.options.includes(row.adapter_id) ? ' disabled' : '') + '>' +
+            esc(window.t("settings.adapterAssign")) + '</button></div>'
+          ).join("") + '</details>';
+        }
       }
-    }
-
-    if (this._filterModified && totalModifiedCount === 0) {
-      html += '<div class="settings-empty"><p class="text-tertiary">' + esc(window.t("settings.noModified")) + "</p></div>";
-    } else if (!showQuick && !categoryHtml) {
-      html += '<p class="text-tertiary">' + esc(window.t("settings.noMatches")) + "</p>";
     }
 
     container.innerHTML = html;
+    this.updateSave();
     window.lmHydrateIcons?.();
   }
 
-  renderField(field) {
+  renderField(field, quick = false) {
     const path = esc(field.path);
-    const common =
+    const common = `aria-label="${esc(field.label)}" ` +
       'data-setting-path="' + path + '" data-type="' + esc(field.type) + '"';
     const value = this._fieldValue(field);
     const isModified = this._isFieldModified(field);
@@ -508,7 +354,7 @@ export class SettingsPage {
           ? value
           : [];
       const cssClass = field.type === "adapter-list" ? "adapter-options" : "group-options";
-      control = '<fieldset class="' + cssClass + '" aria-label="' + esc(field.label) + '" ' + common +
+      control = '<fieldset class="' + cssClass + '" ' + common +
         ' data-original="' + (value === null ? "null" : "set") + '">' + (field.options.length ? field.options.map((id, i) =>
         '<label><input type="checkbox" value="' + esc(id) + '"' +
         (Array.isArray(selected) && selected.includes(id) ? ' checked' : '') + '> ' + esc(field.option_labels[i]) + '</label>'
@@ -606,8 +452,9 @@ export class SettingsPage {
       '<div class="settings-field-head">' +
       '<div class="settings-field-meta">' +
       labelHtml +
-      '<span class="settings-path">' + esc(field.name || field.path.split(".").pop()) + "</span>" +
-      (field.hint ? '<div class="settings-hint">' + esc(field.hint) + "</div>" : "") +
+      (quick
+        ? '<div class="settings-hint">' + esc(field.hint) + '</div>'
+        : '<details class="settings-help"><summary>' + esc(window.t("settings.help")) + '</summary><code>' + path + '</code><div class="settings-hint">' + esc(field.hint || "") + '</div></details>') +
       "</div>" +
       '<div class="settings-field-control">' +
       control +
@@ -683,25 +530,6 @@ export class SettingsPage {
       save.dataset.bound = "1";
       save.addEventListener("click", () => this.save());
     }
-    const expand = document.getElementById("settings-expand-all");
-    if (expand && !expand.dataset.bound) {
-      expand.dataset.bound = "1";
-      expand.addEventListener("click", () => {
-        CATEGORIES.forEach((category) => this._open.add(category.key));
-        this.render();
-      });
-    }
-    const collapse = document.getElementById("settings-collapse-all");
-    if (collapse && !collapse.dataset.bound) {
-      collapse.dataset.bound = "1";
-      collapse.addEventListener("click", () => {
-        this._open.clear();
-        this._query = "";
-        const search = document.getElementById("settings-search");
-        if (search) search.value = "";
-        this.render();
-      });
-    }
     const search = document.getElementById("settings-search");
     if (search && !search.dataset.bound) {
       search.dataset.bound = "1";
@@ -715,11 +543,34 @@ export class SettingsPage {
       container.dataset.bound = "1";
       container.addEventListener("input", (event) => {
         const control = event.target.closest?.("[data-setting-path]");
-        if (control) this._rememberValue(control);
+        if (control) {
+          this._rememberValue(control);
+          this.updateSave();
+          const row = control.closest?.(".settings-field");
+          if (row) {
+            const field = this.sections.flatMap(s => s.fields).find(f => f.path === control.dataset.settingPath);
+            row.classList.toggle("is-modified", this._isFieldModified(field));
+          }
+          if ([TOP_K, ROUNDS].includes(control.dataset.settingPath) && container.querySelectorAll) {
+            for (const btn of container.querySelectorAll("[data-preset]")) {
+              const [, rounds, amount] = PRESETS[btn.dataset.preset];
+              btn.setAttribute("aria-pressed", String(Number(container.querySelector(`[data-setting-path="${ROUNDS}"]`).value) === rounds && Number(container.querySelector(`[data-setting-path="${TOP_K}"]`).value) === amount));
+            }
+          }
+        }
       });
       container.addEventListener("change", (event) => {
         const control = event.target.closest?.("[data-setting-path]");
-        if (control) this._rememberValue(control);
+        if (control) {
+          this._rememberValue(control);
+          this.updateSave();
+        }
+        if (event.target.dataset.settingsSection !== undefined) {
+          this._section = event.target.value;
+          this.render();
+        } else if (control && (control.dataset.type === "bool" || control.tagName === "SELECT")) {
+          this.render();
+        }
         if (event.target.dataset.adapterTarget !== undefined) {
           const index = event.target.dataset.adapterTarget;
           container.querySelector('[data-adapter-assign="' + index + '"]').disabled =
@@ -727,27 +578,20 @@ export class SettingsPage {
         }
       });
       container.addEventListener("click", async (event) => {
-        const tabBtn = event.target.closest?.("[data-settings-tab]");
-        if (tabBtn) {
-          const tab = tabBtn.dataset.settingsTab;
-          if (tab && tab !== this._activeTab) {
-            this._activeTab = tab;
-            this._activeSubgroup = "";
-            this.render();
+        const preset = event.target.closest?.("[data-preset]");
+        if (preset) {
+          const [, rounds, amount] = PRESETS[preset.dataset.preset];
+          for (const [key, val] of [[ROUNDS, rounds], [TOP_K, amount]]) {
+            container.querySelector(`[data-setting-path="${key}"]`).value = val;
           }
-          return;
-        }
-
-        const subBtn = event.target.closest?.("[data-settings-subgroup]");
-        if (subBtn) {
-          this._activeSubgroup = subBtn.dataset.settingsSubgroup || "";
           this.render();
           return;
         }
-
-        const filterChip = event.target.closest?.("[data-filter-modified]");
-        if (filterChip) {
-          this._filterModified = !this._filterModified;
+        const tabBtn = event.target.closest?.("[data-settings-tab]");
+        if (tabBtn) {
+          this._activeTab = tabBtn.dataset.settingsTab;
+          this._query = "";
+          search.value = "";
           this.render();
           return;
         }
@@ -774,6 +618,19 @@ export class SettingsPage {
           return;
         }
 
+        const load = event.target.closest?.("[data-load-ownership]");
+        if (load) {
+          load.disabled = true;
+          try {
+            const data = await this.api.get("config", {lang: this.currentLang()});
+            this.adapterOwnership = data.adapter_ownership;
+            this.render();
+          } catch (error) {
+            load.disabled = false;
+            this.renderFeedback(error.message, true);
+          }
+          return;
+        }
         const button = event.target.closest?.("[data-adapter-assign]");
         if (!button || button.disabled) return;
         const index = Number(button.dataset.adapterAssign);
@@ -786,23 +643,12 @@ export class SettingsPage {
             source_adapter_id: row.adapter_id,
             session_id: row.session_id,
           });
-          await this.fetch();
+          await this.fetch(true);
         } catch (error) {
           this.renderFeedback(error.message, true);
           button.disabled = false;
         }
       });
-      container.addEventListener(
-        "toggle",
-        (event) => {
-          const details = event.target;
-          const key = details?.dataset?.category;
-          if (!key) return;
-          if (details.open) this._open.add(key);
-          else this._open.delete(key);
-        },
-        true
-      );
     }
     this._bound = true;
   }
@@ -866,7 +712,7 @@ export class SettingsPage {
       showToast(message, true);
     } finally {
       this._busy = false;
-      if (button) button.disabled = false;
+      this.updateSave();
     }
   }
 }

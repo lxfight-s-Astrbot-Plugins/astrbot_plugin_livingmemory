@@ -408,19 +408,13 @@
         <section class="page" id="page-settings">
           <header class="page-header">
             <div class="page-heading"><h1 class="page-title" data-i18n="nav.settings">Settings</h1></div>
+            <input class="input settings-search" id="settings-search" type="search" data-i18n-placeholder="settings.searchPlaceholder" data-i18n-aria="settings.searchPlaceholder" />
+            <button class="btn btn-primary" id="settings-save-btn" type="button" data-i18n="settings.save" disabled>Save</button>
           </header>
           <div class="page-body">
             <div id="settings-feedback" class="request-feedback" role="status" aria-live="polite" hidden>
               <span id="settings-feedback-message"></span>
               <button id="settings-retry" class="btn btn-sm btn-secondary" type="button" data-i18n="common.retry" hidden>Retry</button>
-            </div>
-            <div class="settings-toolbar">
-              <div class="settings-actions">
-                <input class="input settings-search" id="settings-search" type="search" data-i18n-placeholder="settings.searchPlaceholder" data-i18n-aria="settings.searchPlaceholder" />
-                <button class="btn btn-secondary btn-sm" id="settings-expand-all" type="button" data-i18n="settings.expandAll">Expand all</button>
-                <button class="btn btn-secondary btn-sm" id="settings-collapse-all" type="button" data-i18n="settings.collapseAll">Collapse all</button>
-                <button class="btn btn-primary" id="settings-save-btn" type="button" data-i18n="settings.save">Save</button>
-              </div>
             </div>
             <div id="settings-container"></div>
           </div>

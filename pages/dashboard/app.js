@@ -282,7 +282,7 @@ import {
       promptPage.render();
       promptPage.refreshEditorTitle();
     }
-    if (state.page === "settings" && lazyPages.settings) lazyPages.settings.fetch();
+    if (state.page === "settings" && lazyPages.settings) lazyPages.settings.fetch(true);
     if (state.page === "profile" && lazyPages.profile) lazyPages.profile.render();
     if (state.page === "diagnostics" && lazyPages.diagnostics) lazyPages.diagnostics.render();
 

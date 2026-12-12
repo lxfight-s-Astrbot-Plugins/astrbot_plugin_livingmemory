@@ -665,56 +665,6 @@ input[type="range"] { accent-color: var(--accent); }
 .badge-json-warn { color: var(--warning); background: var(--warning-light); border-color: transparent; }
 .prompt-editor { padding: 22px; background: var(--surface); border: 0; border-radius: var(--r-lg); box-shadow: var(--card-edge); }
 
-/* ---------- Settings ---------- */
-
-.settings-toolbar {
-  padding: 10px 14px;
-  background: var(--surface);
-  border-radius: var(--r-lg);
-  box-shadow: var(--card-edge);
-}
-.settings-tabs {
-  padding: 4px;
-  background: var(--surface);
-  border-radius: var(--r-ctl);
-  box-shadow: var(--card-edge);
-}
-.settings-tab-btn {
-  border: 0;
-  border-radius: calc(var(--r-ctl) - 2px);
-  background: transparent;
-  font-weight: 550;
-}
-.settings-tab-btn:hover { background: var(--bg-hover); }
-.settings-tab-btn.active {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: inset 0 1px 0 #ffffff40, 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent);
-}
-.settings-group, .settings-quick {
-  background: var(--surface);
-  border: 0;
-  border-radius: var(--r-lg);
-  box-shadow: var(--card-edge);
-}
-.settings-subgroup { border-top-color: var(--border-light); }
-.settings-badge { border-radius: 99px; border-color: var(--border-light); }
-.settings-field {
-  background: var(--bg-tint);
-  border: 1px solid var(--border-light);
-  border-radius: var(--r-md);
-  transition: background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
-}
-.settings-field:hover {
-  background: var(--bg-card);
-  border-color: var(--border-normal);
-  box-shadow: var(--shadow-xs);
-}
-.settings-field.is-modified {
-  border-left: 3.5px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 6%, var(--bg-card));
-}
-
 /* ---------- Drawer, dialogs, feedback ---------- */
 
 .peek-overlay { background: var(--screen-overlay); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
