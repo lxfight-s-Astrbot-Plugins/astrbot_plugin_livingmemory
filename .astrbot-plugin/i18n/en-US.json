@@ -44,7 +44,7 @@
             "hint": "Configure the AI models used by the memory system",
             "embedding_provider_id": {
                 "description": "Embedding Model ID",
-                "hint": "Required: ID of an enabled Embedding Provider in AstrBot (for example openai_embedding). Leaving it empty only falls back to the first available Embedding Provider and may pick the wrong model or break vector/graph index initialization. Create and enable an Embedding Provider in the AstrBot LLM settings first, then fill in its ID here."
+                "hint": "Choose an enabled embedding model. Leave blank to use the first available model."
             },
             "llm_provider_id": {
                 "description": "LLM Model ID",
@@ -145,7 +145,7 @@
             },
             "rerank_provider_id": {
                 "description": "Rerank Provider ID",
-                "hint": "The ID of a Rerank-type provider in AstrBot. Leave empty to skip reranking even when enabled."
+                "hint": "Leave blank to skip reranking."
             },
             "rerank_candidates": {
                 "description": "Rerank Candidate Count",

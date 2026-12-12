@@ -50,7 +50,7 @@ Save and enable the provider, then click "Test". The test sends one real Embeddi
 
 ### 3. Connect LivingMemory
 
-Open the LivingMemory plugin configuration and set `provider_settings.embedding_provider_id` to the Provider ID shown by AstrBot, such as `openai_embedding`. Save and reload the plugin.
+In LivingMemory settings, select the model under `provider_settings.embedding_provider_id` on AstrBot 4.30.4+. On older hosts, enter the provider ID, such as `openai_embedding`. Save and reload the plugin.
 
 After a few conversation turns, run:
 

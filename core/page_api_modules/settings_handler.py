@@ -202,6 +202,14 @@ class SettingsHandler:
                 "default": meta.get("default"),
                 "value": config_manager.get(f"{group}.{path}", meta.get("default")),
             }
+            if meta.get("_special") == "select_provider_rerank":
+                get_providers = getattr(
+                    self.plugin.context, "get_all_rerank_providers", None
+                )
+                if get_providers:
+                    ids = [provider.meta().id for provider in get_providers()]
+                    options = list(dict.fromkeys(["", *ids, field["value"]]))
+                    labels = ["—", *options[1:]]
             if isinstance(options, list):
                 field["options"] = options
                 field["option_labels"] = labels or options

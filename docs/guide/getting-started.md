@@ -32,7 +32,7 @@ SQLModel 从 0.0.45 起将默认的 `datetime` 字段改为 UTC 时区类型；A
 
 | 配置项 | 作用 | 建议 |
 | --- | --- | --- |
-| `provider_settings.embedding_provider_id` | 生成记忆向量，用于语义检索 | 必填：填写 AstrBot 中已启用的 Embedding Provider ID（如 `openai_embedding`） |
+| `provider_settings.embedding_provider_id` | 生成记忆向量，用于语义检索 | AstrBot 4.30.4 起可直接选择已启用的嵌入模型，旧版填写提供商 ID。留空使用第一个可用模型。 |
 | `provider_settings.llm_provider_id` | 总结对话、评估记忆 | 留空可使用默认 LLM，建议选择推理能力稳定的模型 |
 | `bot_language` | 命令与状态回复语言 | `zh`、`en`、`ru`、`ja` |
 

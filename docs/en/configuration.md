@@ -64,7 +64,7 @@ During summarization the model may optionally output `profile_updates` in the sa
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `provider_settings.embedding_provider_id` | empty (not recommended) | Generates memory vectors; fill in an enabled Embedding Provider ID. An empty value only falls back to the first available provider, which may pick the wrong model or break vector/graph index initialization |
+| `provider_settings.embedding_provider_id` | empty (not recommended) | Select an enabled embedding model on AstrBot 4.30.4+. On earlier hosts enter its provider ID. An empty value uses the first available model. |
 | `provider_settings.llm_provider_id` | empty | Summarizes conversations and evaluates memory importance. Empty means AstrBot's default LLM |
 | `provider_settings.llm_stream_mode` | `auto` | How memory processing calls the LLM: `auto` tries non-streaming first and switches to streaming when the provider reports non-stream requests are unsupported; `always` always streams; `never` always uses non-streaming (previous behavior) |
 | `provider_settings.llm_fallback_provider_ids` | `[]` | Ordered fallback Provider IDs tried when the primary LLM fails (JSON array). Switches on timeout, rate limit (429), 5xx or authentication failures; parsing/format errors do not switch. Empty disables fallback |
@@ -106,7 +106,7 @@ History above `max_messages_per_session` first discards summarized messages. If 
 | `recall_engine.tokenizer` | `jieba` | Chinese tokenizer: `jieba` word segmentation, or `builtin` (no jieba import, ~55 MB less memory); run `/lmem rebuild-index` after switching |
 | `recall_engine.fallback_to_vector` | `true` | Falls back to vector search if hybrid retrieval fails |
 | `recall_engine.rerank_enabled` | `false` | Reranks fused candidates by query relevance with a Rerank model |
-| `recall_engine.rerank_provider_id` | `""` | ID of a Rerank-type provider in AstrBot; leave empty to skip |
+| `recall_engine.rerank_provider_id` | `""` | Choose a reranker in Dashboard Settings. Changes apply on the next recall when reranking is enabled. Leave blank to skip. |
 | `recall_engine.rerank_candidates` | `20` | Fused candidates sent to the Rerank model (2-100); top_k kept after reranking |
 | `recall_engine.fusion_mode` | `score` | Fusion strategy: `score` fuses normalized scores, `rrf` keeps the legacy rank fusion |
 | `recall_engine.fusion_bm25_weight` | `0.5` | BM25 route weight for `score` fusion (0-1); the vector route gets `1 - value` |

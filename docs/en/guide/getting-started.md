@@ -32,7 +32,7 @@ Since 0.0.45, SQLModel infers UTC-aware types for ordinary `datetime` fields. Ol
 
 | Key | Purpose | Recommendation |
 | --- | --- | --- |
-| `provider_settings.embedding_provider_id` | Generates vectors for semantic retrieval | Required: fill in an enabled Embedding Provider ID from AstrBot (for example `openai_embedding`) |
+| `provider_settings.embedding_provider_id` | Generates vectors for semantic retrieval | Select an enabled embedding model on AstrBot 4.30.4+. On earlier hosts enter its provider ID. An empty value uses the first available model. |
 | `provider_settings.llm_provider_id` | Summarizes conversations and evaluates memory | Leave empty to use the default LLM; a stable reasoning model is recommended |
 | `bot_language` | Language for command and status replies | `zh`, `en`, `ru`, or `ja` |
 

@@ -50,7 +50,7 @@ Provider ID 由 AstrBot 生成并在提供商列表或配置标题中显示。�
 
 ### 3. 接入 LivingMemory
 
-打开 LivingMemory 插件配置，把 `provider_settings.embedding_provider_id` 填为 AstrBot 里显示的 Provider ID，例如 `openai_embedding`。保存后重载插件。
+打开 LivingMemory 插件配置，在 `provider_settings.embedding_provider_id` 选择模型（AstrBot 4.30.4 起）。旧版填写提供商 ID，例如 `openai_embedding`。保存后重载插件。
 
 发送几轮对话，再执行：
 

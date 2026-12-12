@@ -64,7 +64,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 
 | 配置项 | 默认 | 说明 |
 | --- | --- | --- |
-| `provider_settings.embedding_provider_id` | 空（不建议） | 用于向量化记忆，应填写已启用的 Embedding Provider ID。留空只在 AstrBot 存在可用 Embedding Provider 时回退到第一个，可能选错模型或导致向量/图索引初始化失败 |
+| `provider_settings.embedding_provider_id` | 空（不建议） | AstrBot 4.30.4 起可直接选择已启用的嵌入模型，旧版填写提供商 ID。留空使用第一个可用模型。 |
 | `provider_settings.llm_provider_id` | 空 | 用于总结对话和评估记忆重要性。留空使用 AstrBot 默认 LLM |
 | `provider_settings.llm_stream_mode` | `auto` | 记忆处理调用 LLM 的方式：`auto` 优先非流式、遇“不支持非流式”错误自动转流式；`always` 始终流式；`never` 始终非流式（旧行为） |
 | `provider_settings.llm_fallback_provider_ids` | `[]` | 主 LLM 不可用时按顺序尝试的备用 Provider ID 列表（JSON 数组）；超时、限流（429）、5xx 或鉴权失败时切换，解析/格式错误不切换；留空不启用回退 |
@@ -104,7 +104,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | `recall_engine.tokenizer` | `jieba` | 中文分词器：`jieba` 词级分词；`builtin` 内置分词、不导入 jieba、省约 55 MB 内存；切换后需 `/lmem rebuild-index` |
 | `recall_engine.fallback_to_vector` | `true` | 混合检索失败时降级到向量检索 |
 | `recall_engine.rerank_enabled` | `false` | 启用 Rerank 模型对融合候选按查询相关性重排序 |
-| `recall_engine.rerank_provider_id` | `""` | AstrBot 中 Rerank 类型提供商的 ID，留空则跳过 |
+| `recall_engine.rerank_provider_id` | `""` | 在 Dashboard 的「设置 → 记忆召回」选择重排序模型。启用重排序后，保存的选择从下一次召回生效。留空跳过。 |
 | `recall_engine.rerank_candidates` | `20` | 送入 Rerank 的融合候选数量（2–100），重排序后保留 top_k |
 | `recall_engine.fusion_mode` | `score` | 结果融合策略：`score` 按归一化分数加权融合，`rrf` 为旧的排名级融合 |
 | `recall_engine.fusion_bm25_weight` | `0.5` | `score` 融合时 BM25 路权重（0–1），向量路为 `1 - 该值` |

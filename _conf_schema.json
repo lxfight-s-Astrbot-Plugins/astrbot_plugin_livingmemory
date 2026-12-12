@@ -45,8 +45,9 @@
         "items": {
             "embedding_provider_id": {
                 "description": "Embedding 模型 ID",
-                "hint": "必填：AstrBot 中已启用的 Embedding Provider ID（如 openai_embedding）。留空只在 AstrBot 存在可用 Embedding Provider 时回退到第一个，可能选错模型或导致向量/图索引初始化失败，建议始终显式填写。",
+                "hint": "选择已启用的嵌入模型。留空使用第一个可用模型。",
                 "type": "string",
+                "_special": "select_provider_embedding",
                 "default": ""
             },
             "llm_provider_id": {
@@ -272,8 +273,9 @@
             },
             "rerank_provider_id": {
                 "description": "Rerank 提供商 ID",
-                "hint": "AstrBot「服务提供商」中 Rerank 类型提供商的 ID。留空时即使开启重排序也会自动跳过。",
+                "hint": "留空跳过重排序。",
                 "type": "string",
+                "_special": "select_provider_rerank",
                 "default": ""
             },
             "rerank_candidates": {

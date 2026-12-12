@@ -44,7 +44,7 @@
             "hint": "記憶システムが使用する AI モデルを設定します",
             "embedding_provider_id": {
                 "description": "Embedding モデル ID",
-                "hint": "必須：AstrBot で有効な Embedding Provider の ID（例: openai_embedding）。空欄にすると利用可能な最初の Embedding Provider にフォールバックするため、意図しないモデルが選ばれたり、ベクトル/グラフインデックスの初期化に失敗することがあります。先に AstrBot の LLM 設定で Embedding Provider を作成・有効化し、その ID をここに入力してください。"
+                "hint": "有効な埋め込みモデルを選択します。空欄の場合は最初に利用可能なモデルを使用します。"
             },
             "llm_provider_id": {
                 "description": "LLM モデル ID",
@@ -145,7 +145,7 @@
             },
             "rerank_provider_id": {
                 "description": "Rerank プロバイダー ID",
-                "hint": "AstrBot「サービスプロバイダー」にある Rerank タイプのプロバイダー ID。空欄の場合、並べ替えを有効にしても自動的にスキップされます。"
+                "hint": "空欄の場合は再ランキングを行いません。"
             },
             "rerank_candidates": {
                 "description": "並べ替え候補の件数",

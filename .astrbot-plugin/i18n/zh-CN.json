@@ -44,7 +44,7 @@
             "hint": "配置记忆系统使用的 AI 模型",
             "embedding_provider_id": {
                 "description": "Embedding 模型 ID",
-                "hint": "必填：用于生成记忆向量的 Embedding Provider ID（如 openai_embedding）。留空仅在 AstrBot 存在可用 Embedding Provider 时回退到第一个，可能选错模型或导致向量/图索引初始化失败；请先在 AstrBot 后台「LLM 配置」中启用 Embedding Provider，再在此填写其 ID。"
+                "hint": "选择已启用的嵌入模型。留空使用第一个可用模型。"
             },
             "llm_provider_id": {
                 "description": "LLM 模型 ID",
@@ -145,7 +145,7 @@
             },
             "rerank_provider_id": {
                 "description": "Rerank 提供商 ID",
-                "hint": "AstrBot「服务提供商」中 Rerank 类型提供商的 ID。留空时即使开启重排序也会自动跳过。"
+                "hint": "留空跳过重排序。"
             },
             "rerank_candidates": {
                 "description": "重排序候选数量",
