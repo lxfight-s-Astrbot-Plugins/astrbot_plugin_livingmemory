@@ -34,11 +34,12 @@ def with_cjk_bigrams(tokens: list[str], text: str) -> list[str]:
     Returns:
         追加二元组后的词元列表（去重保序）
     """
-    merged = list(tokens)
+    merged = dict.fromkeys(tokens)
     for match in _CJK_RUN.finditer(str(text or "")):
         run = match.group(0)
-        merged.extend(run[i : i + 2] for i in range(len(run) - 1))
-    return list(dict.fromkeys(merged))
+        for i in range(len(run) - 1):
+            merged[run[i : i + 2]] = None
+    return list(merged)
 
 
 @dataclass
@@ -179,11 +180,10 @@ class BM25Retriever:
             content: 文档内容(原始文本)
             metadata: 文档元数据(可选,用于过滤但不索引)
         """
-        # 使用TextProcessor预处理文本（异步卸载 jieba 分词到线程池）
-        tokens = await self.text_processor.tokenize_async(
-            content, remove_stopwords=True
+        # Keep indexed documents out of the query cache.
+        processed_content = await asyncio.to_thread(
+            self.text_processor.preprocess_for_bm25, content
         )
-        processed_content = " ".join(with_cjk_bigrams(tokens, content))
 
         async with self._connect() as db:
             # 插入到FTS表
@@ -332,14 +332,10 @@ class BM25Retriever:
         Returns:
             bool: 是否成功更新
         """
-        from astrbot.api import logger
-
         try:
-            # Re-tokenize content with CJK bigrams to stay consistent with add_document/search
-            tokens = await self.text_processor.tokenize_async(
-                content, remove_stopwords=True
+            processed_content = await asyncio.to_thread(
+                self.text_processor.preprocess_for_bm25, content
             )
-            processed_content = " ".join(with_cjk_bigrams(tokens, content))
 
             async with self._connect() as db:
                 # 先删除旧索引

@@ -398,17 +398,13 @@ class MemoryReflection(MemoryReflectionStorageMixin):
 
         await self.message_utils.enforce_message_limit(session_id)
 
-        # Read the retained history length used by the reflection cursor.
-        actual_message_count = await self.conversation_manager.store.get_message_count(
-            session_id
-        )
-
-        # 在读取总结范围之前捕获会话修订号：范围计算与后台任务启动之间
-        # 若发生 WebUI 编辑/重试回滚，任务必须整体失效（否则会用回滚前的
-        # 消息范围写入已撤销内容）
+        # Capture the revision before reading the post-trim cursor and count together.
         expected_revision = await self._read_session_revision(session_id)
-
-        total_messages = actual_message_count
+        session = await self.conversation_manager.store.get_session(session_id)
+        if session is None:
+            return None
+        total_messages = session.message_count
+        metadata = session.metadata
         trigger_rounds = self.config_manager.get(
             "reflection_engine.summary_trigger_rounds", 10
         )
@@ -420,11 +416,7 @@ class MemoryReflection(MemoryReflectionStorageMixin):
                 _DEFAULT_IDLE_SUMMARY_MINUTES,
             )
         )
-        idle_summary_pending = bool(
-            await self.conversation_manager.get_session_metadata(
-                session_id, "idle_summary_pending", False
-            )
-        )
+        idle_summary_pending = metadata.get("idle_summary_pending", False)
         if idle_summary_pending and idle_minutes <= 0:
             await self.conversation_manager.update_session_metadata(
                 session_id, "idle_summary_pending", False
@@ -432,34 +424,8 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             idle_summary_pending = False
         if idle_summary_pending:
             trigger_rounds = 1
-        last_summarized_index = await self.conversation_manager.get_session_metadata(
-            session_id, "last_summarized_index", 0
-        )
-
-        # 消息被删除后游标可能超出实际消息数；调整为当前总数，而非归零
-        # （避免重复处理已总结的内容）
-        if last_summarized_index > total_messages:
-            logger.warning(
-                f"[DEBUG-Reflection] [{session_id}] last_summarized_index({last_summarized_index}) "
-                f"> 实际消息数({total_messages})，调整为当前消息总数"
-            )
-            last_summarized_index = total_messages
-            await self.conversation_manager.update_session_metadata(
-                session_id, "last_summarized_index", total_messages
-            )
-
+        last_summarized_index = metadata.get("last_summarized_index", 0)
         unsummarized_rounds = (total_messages - last_summarized_index) // 2
-        pending_summary = await self.conversation_manager.get_session_metadata(
-            session_id, "pending_summary", None
-        )
-        logger.info(
-            f"[DEBUG-Reflection] [{session_id}] 总消息数: {total_messages}, "
-            f"上次总结位置: {last_summarized_index}, "
-            f"未总结轮数: {unsummarized_rounds}, "
-            f"触发阈值: {trigger_rounds}轮, "
-            f"空闲补总结: {idle_summary_pending}, "
-            f"待处理失败总结: {pending_summary is not None}"
-        )
         if unsummarized_rounds < trigger_rounds:
             return None
 

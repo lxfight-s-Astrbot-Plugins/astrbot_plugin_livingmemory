@@ -195,29 +195,12 @@ class MessageUtils:
         # Consume the one-shot count captured by the latest insertion transaction;
         # when absent (e.g. direct store writes or concurrent consumer) or above
         # the cap, fall back to a fresh DB count check.
-        pop_count = getattr(self.conversation_manager, "pop_recent_message_count", None)
-        recent_count = pop_count(session_id) if callable(pop_count) else None
-        if (
-            isinstance(recent_count, int)
-            and not isinstance(recent_count, bool)
-            and recent_count <= max_messages
-        ):
+        recent_count = self.conversation_manager.pop_recent_message_count(session_id)
+        if recent_count is not None and recent_count <= max_messages:
             return
         cleanup_batch_size = self.config_manager.get(
             "session_manager.cleanup_batch_size", 50
         )
-        try:
-            cleanup_batch_size = int(cleanup_batch_size)
-        except (TypeError, ValueError):
-            cleanup_batch_size = 50
-        cleanup_batch_size = max(1, cleanup_batch_size)
-
-        if (
-            not self.conversation_manager.store
-            or not self.conversation_manager.store.connection
-        ):
-            return
-
         try:
             actual_count = await self.conversation_manager.store.get_message_count(
                 session_id
@@ -248,23 +231,10 @@ class MessageUtils:
                     f"[{session_id}] History cap requires dropping "
                     f"{safe_to_delete - last_summarized_index} unsummarized oldest messages"
                 )
-            if delete_unsummarized:
-                actually_deleted = (
-                    await self.conversation_manager.trim_session_messages(
-                        session_id, safe_to_delete, delete_unsummarized=True
-                    )
-                )
-            else:
-                actually_deleted = (
-                    await self.conversation_manager.trim_session_messages(
-                        session_id, safe_to_delete
-                    )
-                )
-
-            new_actual_count = max(0, actual_count - actually_deleted)
-            # 清除缓存（使用公共接口）
-            await self.conversation_manager.invalidate_cache(session_id)
-
+            actually_deleted = await self.conversation_manager.trim_session_messages(
+                session_id, safe_to_delete, delete_unsummarized=delete_unsummarized
+            )
+            new_actual_count = actual_count - actually_deleted
             logger.info(
                 f"[{session_id}] History trimmed: deleted={actually_deleted}, "
                 f"retained={new_actual_count}, previous_summary_cursor={last_summarized_index}"

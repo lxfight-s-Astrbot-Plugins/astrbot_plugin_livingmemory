@@ -59,10 +59,15 @@ async def retrieve_documents(
         sql += " LIMIT :limit OFFSET :offset"
         values.update(limit=limit, offset=offset or 0)
     async with db.document_storage.get_session() as session:
-        rows = (await session.execute(text(sql), values)).mappings().all()
-    if ids_only:
-        return [dict(row) for row in rows]
-    return [dict(row, metadata=json.loads(row["metadata"] or "{}")) for row in rows]
+        result = await session.execute(text(sql), values)
+        if ids_only:
+            import numpy as np
+
+            return np.fromiter(result.scalars(), dtype=np.int64)
+        return [
+            dict(row, metadata=json.loads(row["metadata"] or "{}"))
+            for row in result.mappings()
+        ]
 
 
 async def retrieve_vectors(db, query, k, filters, *, source_key="id"):
@@ -102,23 +107,21 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id"):
             # 先把作用域内的文档 id 取出来，用 IDSelectorBatch 一次过滤。
             # 否则 ANN 只按相似度取候选，再在 Python 里丢弃其他会话的命中，
             # 稀疏作用域要翻倍重查 6-7 轮，每轮取回整行 text/metadata。
-            candidates = await retrieve_documents(
+            allowed_ids = await retrieve_documents(
                 db,
                 filters,
                 limit=None if adapter_restricted else cap + 1,
                 ids_only=True,
             )
-            if not candidates:
+            if not allowed_ids.size:
                 return []
-            allowed_ids = np.asarray(
-                [int(row["id"]) for row in candidates], dtype=np.int64
-            )
             if adapter_restricted or len(allowed_ids) <= cap:
                 search_options["params"] = faiss.SearchParameters(
                     sel=faiss.IDSelectorBatch(allowed_ids)
                 )
                 cap = min(len(allowed_ids), cap)
                 fetch_k = min(fetch_k, cap)
+            del allowed_ids
 
         provider = db.embedding_provider
         cache = query_embeddings.get()

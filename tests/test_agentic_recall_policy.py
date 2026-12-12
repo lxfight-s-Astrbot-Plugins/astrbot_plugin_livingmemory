@@ -41,13 +41,7 @@ def _make_handler(agent_tools, **recall_engine):
     conversation_manager.add_message_from_event = AsyncMock(
         return_value=Mock(id=1, metadata={})
     )
-    conversation_manager.store = Mock()
-    conversation_manager.store.get_message_count = AsyncMock(return_value=12)
-    conversation_manager.store.connection = Mock()
-    conversation_manager.store.connection.execute = AsyncMock(
-        return_value=Mock(rowcount=1)
-    )
-    conversation_manager.store.connection.commit = AsyncMock()
+    conversation_manager.pop_recent_message_count.return_value = 12
     handler = EventHandler(
         context=Mock(),
         config_manager=config_manager,
