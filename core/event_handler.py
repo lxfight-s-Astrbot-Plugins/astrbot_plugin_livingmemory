@@ -4,7 +4,7 @@
 """
 
 import asyncio
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
@@ -19,8 +19,11 @@ from .event_handler_modules import (
 )
 from .managers.conversation_manager import ConversationManager
 from .managers.memory_engine import MemoryEngine
-from .memory_scope import adapter_access
+from .memory_scope import adapter_access, group_personal_enabled
 from .processors.memory_processor import MemoryProcessor
+
+if TYPE_CHECKING:
+    from .event_handler_modules.group_personal_capture import GroupPersonalCapture
 
 
 class EventHandler:
@@ -59,6 +62,7 @@ class EventHandler:
         self._group_capture = GroupCapture(
             config_manager, conversation_manager, self._message_utils
         )
+        self._group_personal: GroupPersonalCapture | None = None
         # 后台存储任务跟踪
         self._storage_tasks: set[asyncio.Task] = set()
         self._storage_sessions_inflight: set[str] = set()
@@ -92,7 +96,20 @@ class EventHandler:
 
     async def handle_all_group_messages(self, event: AstrMessageEvent):
         """Capture all group messages for memory storage"""
-        await self._group_capture.handle_all_group_messages(event)
+        captured = await self._group_capture.handle_all_group_messages(event)
+        if captured is not None and group_personal_enabled(self.config_manager):
+            try:
+                if self._group_personal is None:
+                    from .event_handler_modules.group_personal_capture import (
+                        GroupPersonalCapture,
+                    )
+
+                    self._group_personal = GroupPersonalCapture(self._memory_reflection)
+                await self._group_personal.capture(event, captured)
+            except Exception:
+                logger.warning(
+                    "[GroupPersonal] Could not buffer personal evidence", exc_info=True
+                )
 
     async def handle_memory_recall(self, event: AstrMessageEvent, req: ProviderRequest):
         """Query and inject long-term memory before LLM request"""

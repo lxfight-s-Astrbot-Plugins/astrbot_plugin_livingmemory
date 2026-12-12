@@ -205,6 +205,12 @@ class ChannelMemoryConfig(BaseModel):
     min_user_slots: int = Field(default=1, ge=0, le=5)
     min_channel_slots: int = Field(default=1, ge=0, le=5)
     include_archived: bool = False
+    personal_capture_enabled: bool = False
+    personal_audience: str = Field(
+        default="source_group", pattern="^(source_group|user_scope)$"
+    )
+    personal_min_messages: int = Field(default=20, ge=2, le=120)
+    personal_calls_per_hour: int = Field(default=6, ge=1, le=60)
 
 
 class MemoryConsolidationConfig(BaseModel):

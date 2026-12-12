@@ -60,6 +60,45 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             self.connection = None
             logger.info("[ConversationStore] 数据库连接已关闭")
 
+    async def reserve_group_personal_call(self, hour: int, limit: int) -> bool:
+        """Reserve one additional model request across reloads and restarts."""
+        if limit <= 0:
+            return False
+        async with self._write_lock:
+            try:
+                await self.connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS group_personal_call_budget (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        hour INTEGER NOT NULL,
+                        calls INTEGER NOT NULL
+                    )
+                    """
+                )
+                async with self.connection.execute(
+                    """
+                    INSERT INTO group_personal_call_budget (id, hour, calls)
+                    VALUES (1, ?, 1)
+                    ON CONFLICT(id) DO UPDATE SET
+                        calls = CASE WHEN excluded.hour > hour THEN 1 ELSE calls + 1 END,
+                        hour = excluded.hour
+                    WHERE excluded.hour > hour OR (excluded.hour = hour AND calls < ?)
+                    """,
+                    (hour, limit),
+                ) as cursor:
+                    reserved = cursor.rowcount == 1
+                await self.connection.commit()
+                return reserved
+            except BaseException:
+                await self.connection.rollback()
+                raise
+
+    async def count_group_personal_sources(self, pattern: str) -> int:
+        async with self.connection.execute(
+            "SELECT COUNT(*) FROM sessions WHERE session_id GLOB ?", (pattern,)
+        ) as cursor:
+            return (await cursor.fetchone())[0]
+
     async def _create_tables(self) -> None:
         """创建数据库表结构"""
         # sessions 表 - 会话元数据

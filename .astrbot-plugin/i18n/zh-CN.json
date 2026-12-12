@@ -443,6 +443,23 @@
                 "description": "启用频道公共记忆",
                 "hint": "群聊总结写入 livingmemory:channel:<平台>:<群ID> 公共作用域，个人记忆（私聊总结、显式写入）仍按各自作用域保存。"
             },
+            "personal_capture_enabled": {
+                "description": "按群发言人生成个人记忆",
+                "hint": "从发言人自己的偏好和习惯中提取个人记忆。需开启频道记忆和群聊全量采集，并使用用户记忆作用域。"
+            },
+            "personal_audience": {
+                "labels": ["来源群和私聊","也允许在其他群召回"],
+                "description": "群来源个人记忆可见范围",
+                "hint": "source_group 允许本人在来源群和私聊召回。user_scope 另外允许本人在其他群召回，群内回复可能公开这些内容。"
+            },
+            "personal_min_messages": {
+                "description": "个人总结最少发言数",
+                "hint": "同一发言人在一个来源群积累到该条数的待总结发言时，可以发起额外总结。"
+            },
+            "personal_calls_per_hour": {
+                "description": "个人总结每小时调用上限",
+                "hint": "每个 UTC 小时内，插件全部群聊发起个人总结的模型调用总上限。重载后仍沿用已使用额度。"
+            },
             "min_user_slots": {
                 "description": "个人作用域保底槽位",
                 "hint": "联合召回时至少保留的个人/会话作用域结果条数，不足时由频道结果补齐。（允许范围：0–5）"

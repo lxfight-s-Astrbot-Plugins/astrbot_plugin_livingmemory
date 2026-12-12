@@ -6,12 +6,16 @@ from contextvars import ContextVar
 from types import SimpleNamespace
 
 from ..faiss_async_persist import get_async_persister
+from ..group_personal import is_group_personal_scope
 from ..memory_scope import (
     adapter_sql,
     adapter_visible,
     current_adapter_access,
+    memory_scope_sql,
+    memory_scope_visible,
     normalize_memory_scopes,
 )
+from ..utils.json_utils import safe_json_dict
 
 query_embeddings = ContextVar("livingmemory_query_embeddings", default=None)
 
@@ -24,10 +28,22 @@ async def retrieve_documents(
     multi_value_filters = any(
         isinstance(value, (list, tuple, set)) for value in metadata_filters.values()
     )
-    if not ids_only and not adapters and not multi_value_filters:
-        return await db.document_storage.get_documents(
+    access = current_adapter_access.get()
+    scoped = normalize_memory_scopes(metadata_filters.get("session_id")) or []
+    if (
+        not ids_only
+        and (access is None or access.adapter_ids is None)
+        and not multi_value_filters
+        and not any(is_group_personal_scope(scope) for scope in scoped)
+    ):
+        documents = await db.document_storage.get_documents(
             metadata_filters=metadata_filters, ids=ids, limit=limit, offset=offset
         )
+        return [
+            doc
+            for doc in documents
+            if adapter_visible(safe_json_dict(doc.get("metadata")))
+        ]
     from sqlalchemy import text
 
     values = {f"adapter_{i}": value for i, value in enumerate(adapters)}
@@ -35,6 +51,17 @@ async def retrieve_documents(
         predicate = predicate.replace("?", f":adapter_{i}", 1)
     conditions = [predicate]
     for key, value in metadata_filters.items():
+        if key == "session_id":
+            clause, scope_params = memory_scope_sql(
+                "json_extract(metadata, '$.session_id')", value
+            )
+            for index, scope in enumerate(scope_params):
+                name = f"session_scope_{index}"
+                clause = clause.replace("?", f":{name}", 1)
+                values[name] = scope
+            if clause:
+                conditions.append(clause)
+            continue
         scopes = normalize_memory_scopes(value)
         if scopes is not None:
             placeholders = ",".join(
@@ -185,6 +212,7 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id"):
                 key: value
                 for key, value in filters.items()
                 if not isinstance(value, (list, tuple, set))
+                and not (key == "session_id" and is_group_personal_scope(value))
             }
             raw = await db.retrieve(
                 query=query,
@@ -212,7 +240,9 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id"):
                 continue
             if any(
                 (
-                    metadata.get(key) not in scopes
+                    not memory_scope_visible(metadata, scopes)
+                    if key == "session_id" and scopes is not None
+                    else metadata.get(key) not in scopes
                     if scopes is not None
                     else metadata.get(key) != raw_value
                 )

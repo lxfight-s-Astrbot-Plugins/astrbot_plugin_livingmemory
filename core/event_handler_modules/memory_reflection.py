@@ -7,13 +7,16 @@ import asyncio
 import math
 from dataclasses import dataclass
 from datetime import datetime
+from time import time
 from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 from astrbot.api.provider import LLMResponse
 
+from .. import memory_scope
 from ..astrbot_compat import get_event_turn_checkpoint, is_synthetic_wakeup_event
+from ..group_personal import GroupPersonalWindow
 from ..memory_scope import (
     is_event_memory_allowed,
     is_suspicious_session_id,
@@ -112,6 +115,7 @@ class _ReflectionPlan:
     retry_count: int
     memory_scope: str
     expected_revision: int | None
+    personal_window: GroupPersonalWindow | None = None
 
 
 if TYPE_CHECKING:
@@ -172,6 +176,7 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         self._shutting_down = False
         # 全局反思并发额度：跨会话共享，限制同时进行的 LLM 总结数量
         self._reflection_semaphore = asyncio.Semaphore(_MAX_CONCURRENT_REFLECTIONS)
+        self._group_personal_lock = asyncio.Lock()
 
     def _schedule_consolidation(self) -> None:
         """反思触发时在后台顺带检查记忆整合（带冷却，不会频繁执行）。"""
@@ -467,11 +472,15 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         expected_revision: int | None,
         persona_id: Any,
         memory_scope: str,
+        *,
+        window_limit: int | None = None,
     ) -> _ReflectionPlan | None:
         """处理待重试范围、窗口切分并取回总结输入消息。"""
         max_messages = self.config_manager.get(
             "reflection_engine.max_messages_per_segment", 120
         )
+        if window_limit is not None:
+            max_messages = min(max_messages, window_limit)
         (
             start_index,
             history_messages,
@@ -566,8 +575,64 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         信号量用 ``async with`` 管理，任务被取消或总结抛异常时都会自动释放
         额度，不会出现额度泄漏导致后续反思永久排队。
         """
-        async with self._reflection_semaphore:
-            await self._consume_reflection_segments(plan)
+        if plan.personal_window is None:
+            async with self._reflection_semaphore:
+                await self._consume_reflection_segments(plan)
+        else:
+            async with self._group_personal_lock, self._reflection_semaphore:
+                await self._run_group_personal_window(plan)
+
+    async def _run_group_personal_window(self, plan: _ReflectionPlan) -> None:
+        if self._shutting_down or not memory_scope.group_personal_enabled(
+            self.config_manager
+        ):
+            return
+        window = plan.personal_window
+        manager = self.conversation_manager
+        if (
+            window is None
+            or memory_scope.group_personal_target(self.config_manager, window.event)
+            != plan.memory_scope
+            or not await self._revision_still_valid(
+                plan.session_id, plan.expected_revision
+            )
+        ):
+            return
+        connection = self.memory_engine.db_connection
+        if connection is None:
+            return
+        # A previous run may have stored the document before committing its cursor.
+        async with connection.execute(
+            """
+            SELECT 1 FROM documents
+            WHERE json_extract(metadata, '$.session_id') = ?
+              AND json_extract(metadata, '$.group_personal_window') = ?
+            LIMIT 1
+            """,
+            (plan.memory_scope, window.key),
+        ) as cursor:
+            exists = await cursor.fetchone()
+        if exists:
+            await manager.commit_summary_cursor(
+                plan.session_id, plan.history_messages[-1], plan.expected_revision
+            )
+            return
+        if not await manager.store.reserve_group_personal_call(
+            int(time()) // 3600,
+            self.config_manager.get("channel_memory.personal_calls_per_hour", 6),
+        ):
+            return
+        await self._storage_task(
+            plan.session_id,
+            plan.history_messages,
+            plan.persona_id,
+            plan.start_index,
+            plan.end_index,
+            plan.retry_count,
+            memory_scope=plan.memory_scope,
+            expected_revision=plan.expected_revision,
+            personal_window=window,
+        )
 
     async def _consume_reflection_segments(self, plan: _ReflectionPlan) -> None:
         """在同一后台任务内逐段消费积压，直到清空或达到单次片段预算。"""

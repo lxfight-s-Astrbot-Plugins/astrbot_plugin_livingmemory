@@ -156,8 +156,18 @@ Aliases are matched in this order: `platform:user ID`, user ID, then current use
 | `channel_memory.min_user_slots` | `1` | Minimum personal/session results kept during merged recall (0-5) |
 | `channel_memory.min_channel_slots` | `1` | Minimum channel-scope results kept during merged recall (0-5) |
 | `channel_memory.include_archived` | `false` | Archived memories stay excluded by default; enabling relaxes the status filter only for channel-scope results |
+| `channel_memory.personal_capture_enabled` | `false` | Generate personal memories from the speaker's own statements in a group |
+| `channel_memory.personal_audience` | `source_group` | `source_group` lets the speaker recall memories in the source group and private chats. `user_scope` additionally allows recall in other groups |
+| `channel_memory.personal_min_messages` | `20` | Minimum pending statements from one speaker in a source group, from 2 to 120 |
+| `channel_memory.personal_calls_per_hour` | `6` | Limit across all groups for additional summary model calls in each UTC hour, from 1 to 60 |
 
 The channel scope is `livingmemory:channel:<platform>:<group id>`, derived from group events. `enabled` is off by default and changes neither writes nor recall while off. When on, group summaries land in the channel pool while personal memories (private summaries and explicit writes) keep their own scopes; automatic group recall searches the current scope and the channel scope together within one `top_k` budget, keeping `min_user_slots` / `min_channel_slots` results when available. Persona, adapter and allowlist isolation still apply, and toggling the feature never migrates existing memories.
+
+Group-derived personal memories require channel memory, full group capture, and user memory scope. Each source uses the adapter, bot account, source group, and authenticated speaker. The first version keeps short self-reported preferences and habits that the model selects verbatim. Messages with quotes, forwards, or media components are skipped by personal capture. Channel summaries continue on their own history.
+
+The normal summary concurrency limit is shared with at most one running personal summary and three waiting. Each personal summary makes one model request. Failures keep their window for a later qualifying message. The hourly budget is stored across reloads. The buffer keeps up to 1,024 sources and 120 statements per source. When a buffer fills, processed statements are reclaimed first, and another qualifying statement can resume pending work.
+
+With `user_scope`, a speaker can recall their group-derived memories in other groups. Group replies may disclose recalled statements. These memories are available through scoped keyword, vector, and atom retrieval in requests with the speaker's identity. The shared graph, automatic consolidation, and profiles keep their existing memory sources.
 
 ## Reflection and lifecycle
 
