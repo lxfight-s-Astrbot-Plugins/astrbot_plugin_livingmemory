@@ -21,7 +21,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 
 ## 适配器互通与旧记忆
 
-在设置页的访问与隔离分组中选择“互通的适配器”（`filtering_settings.shared_adapter_ids`）。选中的适配器实例共享记忆候选，未选中的实例各自隔离；同类型的两个机器人也按不同实例 ID 区分。未设置名单时不额外限制适配器，实际范围由会话和人格配置决定；保存其他选项不会自动启用名单；启用名单后，新增加且未选中的适配器默认隔离。
+在高级设置的访问与隔离分组中选择“互通的适配器”（`filtering_settings.shared_adapter_ids`）。选中的适配器实例共享记忆候选，未选中的实例各自隔离；同类型的两个机器人也按不同实例 ID 区分。未设置名单时不额外限制适配器，实际范围由会话和人格配置决定；保存其他选项不会自动启用名单；启用名单后，新增加且未选中的适配器默认隔离。
 
 | 适配器 | 会话隔离 | 可见范围 |
 | --- | --- | --- |
@@ -101,19 +101,19 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | `recall_engine.recent_memory_count` | `0` | 相关性结果不足时用近期记忆补位的条数；不再保留固定槽位 |
 | `recall_engine.recent_memory_max_age_hours` | `72` | 近期记忆保底的时间窗口 |
 | `recall_engine.memory_type_filter` | `all` | 设为 `event_only` 可排除明确的纯偏好/关系记忆 |
-| `recall_engine.tokenizer` | `jieba` | 中文分词器：`jieba` 词级分词；`builtin` 内置分词、不导入 jieba、省约 55 MB 内存；切换后需 `/lmem rebuild-index` |
+| `recall_engine.tokenizer` | `jieba` | 中文分词器：`jieba` 词级分词；`builtin` 内置分词，避免插件额外加载 Jieba 词典；切换后需 `/lmem rebuild-index` |
 | `recall_engine.fallback_to_vector` | `true` | 混合检索失败时降级到向量检索 |
 | `recall_engine.embedding_query_prefix` | `""` | 向量召回使用的查询前缀，包含末尾空格。 |
 | `recall_engine.embedding_doc_prefix` | `""` | 写入、查重、恢复和重建时的文档前缀。更改或清空后执行 `/lmem rebuild-index full`，使用图谱时再执行 `/lmem rebuild-graph`。 |
 | `recall_engine.rerank_enabled` | `false` | 启用 Rerank 模型对融合候选按查询相关性重排序 |
-| `recall_engine.rerank_provider_id` | `""` | 在 Dashboard 的「设置 → 记忆召回」选择重排序模型。启用重排序后，保存的选择从下一次召回生效。留空跳过。 |
+| `recall_engine.rerank_provider_id` | `""` | 在 Dashboard 的「设置 → 高级设置 → 记忆召回」选择重排序模型。启用重排序后，保存的选择从下一次召回生效。留空跳过。 |
 | `recall_engine.rerank_candidates` | `20` | 送入 Rerank 的融合候选数量（2–100），重排序后保留 top_k |
 | `recall_engine.fusion_mode` | `score` | 结果融合策略：`score` 按归一化分数加权融合，`rrf` 为旧的排名级融合 |
 | `recall_engine.fusion_bm25_weight` | `0.5` | `score` 融合时 BM25 路权重（0–1），向量路为 `1 - 该值` |
 | `recall_engine.recall_candidate_multiplier` | `3` | 融合前每路召回的候选数相对 `k` 的倍数（1–10） |
 | `recall_engine.fusion_agreement_bonus` | `0.25` | 两路都召回且名次接近时的共识奖励强度（0 关闭）；中文集网格显示 0.4–0.6 略优，但英文集 0.25 更稳，故保持默认 |
 | `recall_engine.injection_method` | `extra_user_content` | 记忆注入方式（唯一支持 add-only 临时片段注入） |
-| `recall_engine.inject_with_recent_context` | `false` | 是否拼接最近对话扩展查询 |
+| `recall_engine.inject_with_recent_context` | `false` | 结合最近对话检索。简短追问时，若结果未满，可补入同一发言者上一轮的首条有效记忆。 |
 | `recall_engine.search_cache_enabled` | `true` | 是否启用短期检索缓存 |
 | `recall_engine.private_memory_notice_enabled` | `true` | 为 `visibility=private` 且 `disclosed=false` 的记忆追加“用户并不知道”的注入提示；关闭后不追加 |
 

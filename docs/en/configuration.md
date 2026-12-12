@@ -103,7 +103,7 @@ History above `max_messages_per_session` first discards summarized messages. If 
 | `recall_engine.recent_memory_count` | `0` | Recent memories used only to fill remaining slots when relevant results are insufficient |
 | `recall_engine.recent_memory_max_age_hours` | `72` | Time window for recent-memory slots |
 | `recall_engine.memory_type_filter` | `all` | Use `event_only` to exclude known preference-only or relationship-only memories |
-| `recall_engine.tokenizer` | `jieba` | Chinese tokenizer: `jieba` word segmentation, or `builtin` (no jieba import, ~55 MB less memory); run `/lmem rebuild-index` after switching |
+| `recall_engine.tokenizer` | `jieba` | Chinese tokenizer: `jieba` word segmentation, or `builtin` (avoids loading the Jieba dictionary for this plugin); run `/lmem rebuild-index` after switching |
 | `recall_engine.fallback_to_vector` | `true` | Falls back to vector search if hybrid retrieval fails |
 | `recall_engine.embedding_query_prefix` | `""` | Optional query prefix for document and graph retrieval. Preserve trailing spaces. |
 | `recall_engine.embedding_doc_prefix` | `""` | Prefix for documents, duplicate comparisons, restored records and index rebuilds. After changing or clearing it run `/lmem rebuild-index full`, then `/lmem rebuild-graph` if enabled. |
@@ -115,7 +115,7 @@ History above `max_messages_per_session` first discards summarized messages. If 
 | `recall_engine.recall_candidate_multiplier` | `3` | Per-route candidate count as a multiple of `k` before fusion (1-10) |
 | `recall_engine.fusion_agreement_bonus` | `0.25` | Bonus when both routes return a document at similar ranks (0 disables); the Chinese grid preferred 0.4-0.6 but English data is steadier at 0.25 |
 | `recall_engine.injection_method` | `extra_user_content` | Memory injection mode (the only supported add-only temporary-part injection) |
-| `recall_engine.inject_with_recent_context` | `false` | Expands the query with recent conversation |
+| `recall_engine.inject_with_recent_context` | `false` | Expand with recent conversation. Short follow-ups may fill one remaining slot from the same speaker’s previous turn. |
 | `recall_engine.search_cache_enabled` | `true` | Enables short-term retrieval caching |
 | `recall_engine.private_memory_notice_enabled` | `true` | Appends a "the user has not been told" notice to memories with `visibility=private` and `disclosed=false`; disable to omit it |
 

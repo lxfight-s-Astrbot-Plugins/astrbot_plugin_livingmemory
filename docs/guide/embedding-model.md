@@ -72,4 +72,4 @@ Provider ID 由 AstrBot 生成并在提供商列表或配置标题中显示。�
 
 ## 模型专用前缀
 
-在 Dashboard 设置页搜索“向量查询前缀”和“向量文档前缀”。只在模型要求时填写，例如 `query: ` 和 `passage: `，注意保留末尾空格。前缀只发送给嵌入模型，不写入记忆正文。更改文档前缀后执行 `/lmem rebuild-index full`，启用图谱时再执行 `/lmem rebuild-graph`。重建会重新调用嵌入模型，可能产生费用。
+在 Dashboard 设置页搜索“向量查询前缀”（`embedding_query_prefix`）和“向量文档前缀”（`embedding_doc_prefix`）。只在模型要求时填写，例如 `query: ` 和 `passage: `，注意保留末尾空格。前缀只发送给嵌入模型，不写入记忆正文。更改文档前缀后执行 `/lmem rebuild-index full`，启用图谱时再执行 `/lmem rebuild-graph`。重建会重新调用嵌入模型，可能产生费用。
