@@ -2,6 +2,8 @@
 
 from typing import TYPE_CHECKING, Any
 
+from quart import request
+
 from astrbot.api import logger
 
 if TYPE_CHECKING:
@@ -34,6 +36,23 @@ class ConsolidationHandler:
                 **counts,
             }
         )
+
+    async def merge_selected(self, consolidation_manager) -> dict[str, Any]:
+        """Merge the selected records in chronological order."""
+        payload = await request.get_json(silent=True)
+        ids = payload.get("memory_ids") if isinstance(payload, dict) else None
+        if not isinstance(ids, list) or any(type(i) is not int or i < 1 for i in ids):
+            return self.utils.error("需要提供记忆 ID 列表")
+        ids = list(dict.fromkeys(ids))
+        if len(ids) < 2:
+            return self.utils.error("请至少选择两条记忆")
+        try:
+            return self.utils.ok(await consolidation_manager.merge_selected(ids))
+        except ValueError as exc:
+            return self.utils.error(str(exc))
+        except Exception:
+            logger.exception("Failed to merge selected memories")
+            return self.utils.error("合并失败，请查看插件日志")
 
     async def run(self, consolidation_manager) -> dict[str, Any]:
         """手动触发一轮记忆整合（强制，忽略冷却）。"""
