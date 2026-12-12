@@ -17,6 +17,7 @@ from .event_handler_modules import (
     MemoryReflection,
     MessageUtils,
 )
+from .event_handler_modules.idle_summary import IdleSummaryMonitor
 from .managers.conversation_manager import ConversationManager
 from .managers.memory_engine import MemoryEngine
 from .memory_scope import adapter_access
@@ -89,6 +90,12 @@ class EventHandler:
             consolidation_manager,
             storage_session_tasks=self._storage_session_tasks,
         )
+        self._idle_summary = IdleSummaryMonitor(self._memory_reflection)
+        self._idle_summary_task: asyncio.Task | None = None
+
+    def start_idle_summary(self) -> None:
+        if not self._shutting_down and self._idle_summary_task is None:
+            self._idle_summary_task = asyncio.create_task(self._idle_summary.run())
 
     async def handle_all_group_messages(self, event: AstrMessageEvent):
         """Capture all group messages for memory storage"""
@@ -121,6 +128,10 @@ class EventHandler:
         """关闭事件处理器，限时等待存储任务完成，超时则取消。"""
         self._shutting_down = True
         self._memory_reflection.set_shutting_down(True)
+        if self._idle_summary_task is not None:
+            self._idle_summary_task.cancel()
+            await asyncio.gather(self._idle_summary_task, return_exceptions=True)
+            self._idle_summary_task = None
         pending = [task for task in self._storage_tasks if not task.done()]
         if pending:
             logger.info(f"等待 {len(pending)} 个存储任务完成（最多 10 秒）...")

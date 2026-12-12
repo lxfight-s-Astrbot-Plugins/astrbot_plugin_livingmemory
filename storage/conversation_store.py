@@ -231,6 +231,23 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             )
             await self.connection.commit()
 
+    async def get_idle_summary_scan_page(
+        self, *, after_id: int, limit: int
+    ) -> list[Session]:
+        """Read at most one bounded page from the session primary-key index."""
+        async with self.connection.execute(
+            """
+            SELECT id, session_id, platform, created_at, last_active_at,
+                   message_count, metadata
+            FROM sessions
+            WHERE id > ?
+            ORDER BY id
+            LIMIT ?
+            """,
+            (after_id, limit),
+        ) as cursor:
+            return [Session.from_dict(dict(row)) for row in await cursor.fetchall()]
+
     async def get_recent_sessions(self, limit: int = 10) -> list[Session]:
         """
         获取最近活跃的会话

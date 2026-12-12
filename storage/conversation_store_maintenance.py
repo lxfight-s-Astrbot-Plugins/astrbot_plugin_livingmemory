@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from time import time
 from typing import Any
 
 from astrbot.api import logger
@@ -42,6 +43,7 @@ class ConversationStoreMaintenanceMixin:
                     "start_index": cursor,
                     "end_index": end,
                     "retry_count": retry_count,
+                    "failed_at": time(),
                 }
             try:
                 await self.connection.execute(
