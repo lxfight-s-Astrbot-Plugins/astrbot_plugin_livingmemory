@@ -133,3 +133,30 @@ async def test_model_prefixes_separate_search_and_document_vectors(tmp_path):
         assert calls == ["doc: morning coffee", "query: coffee", "doc: afternoon tea"]
     finally:
         await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_graph_embedding_prefixes_leave_source_text_intact(tmp_path):
+    from tests.real_engine_support import make_engine, close_engine
+    from tests.integration.test_real_db_end_to_end import _DeterministicEmbeddingProvider
+    from astrbot_plugin_livingmemory.core.retrieval.graph_vector_retriever import GraphVectorRetriever
+
+    calls = []
+
+    class GraphProvider(_DeterministicEmbeddingProvider):
+        async def get_embedding(self, text):
+            calls.append(text)
+            return await super().get_embedding(text)
+
+    engine, db = await make_engine(tmp_path, embedding_provider=GraphProvider())
+    try:
+        graph = GraphVectorRetriever(db, {
+            "embedding_doc_prefix": "doc: ", "embedding_query_prefix": "q: ",
+        })
+        ids = await graph.add_memory_entries_batch([[("coffee", {"source_memory_id": 9})]])
+        assert (await engine.get_memory(ids[0]))["text"] == "coffee"
+        hits = await graph.search("tea")
+        assert [hit.doc_id for hit in hits] == [9]
+        assert calls == ["doc: coffee", "q: tea"]
+    finally:
+        await close_engine(engine, db)

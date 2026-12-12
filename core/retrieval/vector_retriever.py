@@ -227,6 +227,7 @@ class VectorRetriever:
             k: 返回的结果数量
             session_id: 会话ID过滤(可选)
             persona_id: 人格ID过滤(可选)
+            document_query: Use the document prefix for duplicate comparisons.
 
         Returns:
             List[VectorResult]: 向量检索结果,按相似度降序排列

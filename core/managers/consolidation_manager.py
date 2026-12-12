@@ -131,13 +131,10 @@ class MemoryConsolidationManager:
                 )
                 for m in group
             }
+            if len(group) != len(ids):
+                raise ValueError("选中的部分记忆已不可用")
             groups = self._split_by_scope(group)
-            if (
-                len(group) != len(ids)
-                or len(origins) != 1
-                or len(groups) != 1
-                or len(groups[0]) != len(ids)
-            ):
+            if len(origins) != 1 or len(groups) != 1 or len(groups[0]) != len(ids):
                 raise ValueError("请选择同一会话、人格、适配器和可见范围的记忆")
             group.sort(
                 key=lambda m: (float(m["metadata"].get("create_time") or 0), m["id"])

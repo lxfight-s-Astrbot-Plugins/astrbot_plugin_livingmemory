@@ -128,15 +128,13 @@ class IndexVectorRebuildMixin:
         max_failure_ratio = float(options["max_failure_ratio"])
         batch_index = 0
 
+        prefix = memory_engine.config.get("embedding_doc_prefix", "")
         async for batch in self._iter_document_batches(
             int(options["batch_size"]), missing_ids
         ):
             batch_index += 1
             ids = [int(row[0]) for row in batch]
-            contents = [
-                memory_engine.config.get("embedding_doc_prefix", "") + (row[2] or "")
-                for row in batch
-            ]
+            contents = [prefix + (row[2] or "") for row in batch]
             logger.info(
                 "向量补写批次开始: "
                 f"batch={batch_index}, size={len(ids)}, "
@@ -208,7 +206,9 @@ class IndexVectorRebuildMixin:
         index_path = getattr(embedding_storage, "path", None)
         temp_path = f"{index_path}.rebuild.tmp" if index_path else None
         metadata_path = f"{temp_path}.json" if temp_path else None
-        provider_fingerprint = self.get_provider_fingerprint()
+        # Resuming a batch encoded with another document prefix mixes vector spaces.
+        prefix = memory_engine.config.get("embedding_doc_prefix", "")
+        provider_fingerprint = self.get_provider_fingerprint() + prefix
         active_document_ids = await self._get_document_ids()
 
         temp_index = None
@@ -269,11 +269,7 @@ class IndexVectorRebuildMixin:
             ):
                 batch_index += 1
                 ids = [int(row[0]) for row in batch]
-                contents = [
-                    memory_engine.config.get("embedding_doc_prefix", "")
-                    + (row[2] or "")
-                    for row in batch
-                ]
+                contents = [prefix + (row[2] or "") for row in batch]
                 logger.info(
                     "向量重建批次开始: "
                     f"batch={batch_index}, size={len(ids)}, "
