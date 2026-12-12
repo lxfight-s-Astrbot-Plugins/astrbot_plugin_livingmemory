@@ -17,6 +17,7 @@ from astrbot.api import logger
 from ..core.memory_scope import adapter_sql, memory_scope_sql
 from ..core.utils.json_utils import safe_json_dict
 from ..core.utils.number_utils import safe_float
+from .schema import DOCUMENT_STATUS_EXPRESSION, DOCUMENT_STATUS_INDEX_NAME
 
 # 扩展候选先按 3 倍 limit 取回，再按 hub 惩罚重排后截断；
 # 3 倍足以让低 degree 邻居/入口挤进前 limit，不会放大成全表扫描。
@@ -24,6 +25,77 @@ _EXPANSION_OVERFETCH = 3
 
 # 1～2 个汉字走 bigram FTS；更长的词走 trigram 索引或 LIKE（含通配符时）。
 _SHORT_CJK_TOKEN = re.compile(r"^[一-鿿]{1,2}$")
+
+
+# NULL metadata and missing status are treated as active by the index expression.
+_NON_ACTIVE_DOCUMENTS_SQL = (
+    f"SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} <> 'active'"
+)
+
+# COALESCE makes these disjoint ranges equivalent to <>. Put them in
+# separate SELECTs so each can seek the expression index independently.
+_NON_ACTIVE_DOCUMENTS_RANGES_SQL = f"""
+    SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} < 'active'
+    UNION ALL
+    SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} > 'active'
+"""
+
+
+# Compare at most this many links before considering the archive-first path.
+_ARCHIVE_LINK_PROBE_LIMIT = 32
+# Only materialize the archive set when it is small, even for a hub that
+# outgrows the link probe. Allow more archives than the link-count sample.
+_ARCHIVE_SET_SIZE_LIMIT = 128
+
+
+def _node_archive_filter(documents_sql: str, *, indexed: bool) -> str:
+    # Compare the bounded archive count with the number of links. Only use
+    # the indexed set path while the archive set itself is small: reaching
+    # the count limit doesn't tell us which side is smaller. With no status
+    # index, keep the single-link shortcut without another documents scan.
+    if indexed:
+        link_probe_offset = f"(SELECT COUNT(*) FROM ({documents_sql} LIMIT {_ARCHIVE_LINK_PROBE_LIMIT}))"
+        large_archive_set = (
+            f"OR EXISTS ({documents_sql} LIMIT 1 OFFSET {_ARCHIVE_SET_SIZE_LIMIT})"
+        )
+    else:
+        link_probe_offset = "1"
+        large_archive_set = ""
+    # Both the probe and exclusion share the node SELECT's snapshot.
+    return f"""
+        CASE WHEN NOT EXISTS ({documents_sql}) THEN 1
+        WHEN NOT EXISTS (
+            SELECT 1 FROM graph_entry_nodes
+            WHERE node_id = graph_nodes.id
+            LIMIT 1 OFFSET {link_probe_offset}
+        ) {large_archive_set} THEN NOT EXISTS (
+            SELECT 1 FROM graph_entry_nodes gen
+            JOIN graph_entries ge ON ge.id = gen.entry_id
+            WHERE gen.node_id = graph_nodes.id
+              AND EXISTS (
+                  SELECT 1 FROM documents
+                  WHERE id = ge.source_memory_id
+                    AND {DOCUMENT_STATUS_EXPRESSION} <> 'active'
+              )
+        ) ELSE NOT EXISTS (
+            SELECT 1 FROM graph_entry_nodes gen
+            JOIN graph_entries ge ON ge.id = gen.entry_id
+            WHERE gen.node_id = graph_nodes.id
+              AND ge.source_memory_id IN ({documents_sql})
+        ) END
+    """
+
+
+# Choose the fallback in the same statement; when the status index doesn't
+# exist a single predicate needs only one scan rather than two ranges.
+_NODE_ARCHIVE_FILTER_SQL = f"""
+    AND CASE WHEN EXISTS (
+        SELECT 1 FROM sqlite_master
+        WHERE type = 'index' AND tbl_name = 'documents'
+          AND name = '{DOCUMENT_STATUS_INDEX_NAME}'
+    ) THEN {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_RANGES_SQL, indexed=True)}
+    ELSE {_node_archive_filter(_NON_ACTIVE_DOCUMENTS_SQL, indexed=False)} END
+"""
 
 
 class GraphStoreReadMixin:
@@ -46,15 +118,6 @@ class GraphStoreReadMixin:
         self._documents_table_available = await cursor.fetchone() is not None
         return self._documents_table_available
 
-    # Non-active sources in the host ``documents`` table. The expression must
-    # match `idx_doc_status` (storage/schema.py) literally, otherwise every
-    # graph-route query degrades into a full documents scan with per-row JSON
-    # parsing. NULL metadata has no status and stays recallable.
-    _NON_ACTIVE_DOCUMENTS_SQL: str = (
-        "SELECT id FROM documents "
-        "WHERE COALESCE(json_extract(metadata, '$.status'), 'active') <> 'active'"
-    )
-
     async def _archived_memory_exclusion(
         self, db: aiosqlite.Connection, column: str
     ) -> str | None:
@@ -75,7 +138,7 @@ class GraphStoreReadMixin:
         """
         if not await self._documents_table_exists(db):
             return None
-        return f"{column} NOT IN ({self._NON_ACTIVE_DOCUMENTS_SQL})"
+        return f"{column} NOT IN ({_NON_ACTIVE_DOCUMENTS_SQL})"
 
     @staticmethod
     def _hub_penalty(degree: int) -> float:
@@ -277,7 +340,7 @@ class GraphStoreReadMixin:
         """Find graph nodes whose canonical values overlap query tokens.
 
         归档过滤用相关 NOT EXISTS：只对命中的节点探测其入口，避免每次召回
-        都扫一遍全部 ``graph_entry_nodes``；库里没有归档记忆时整条子句省略。
+        都扫一遍全部 ``graph_entry_nodes``；库里没有归档记忆时跳过图关联检查。
         """
         normalized_tokens = list(dict.fromkeys(str(token).strip() for token in tokens))
         normalized_tokens = [token for token in normalized_tokens if token]
@@ -295,22 +358,11 @@ class GraphStoreReadMixin:
         rows_by_id: dict[int, aiosqlite.Row] = {}
         async with self._read_connect() as db:
             db.row_factory = aiosqlite.Row
-            archived_filter = ""
-            if await self._documents_table_exists(db):
-                cursor = await db.execute(
-                    f"SELECT COUNT(*) FROM ({self._NON_ACTIVE_DOCUMENTS_SQL})"
-                )
-                if (await cursor.fetchone())[0]:
-                    archived_filter = f"""
-                    AND NOT EXISTS (
-                        SELECT 1 FROM graph_entry_nodes gen
-                        JOIN graph_entries ge ON ge.id = gen.entry_id
-                        WHERE gen.node_id = graph_nodes.id
-                          AND ge.source_memory_id IN (
-                              {self._NON_ACTIVE_DOCUMENTS_SQL}
-                          )
-                    )
-                    """
+            archived_filter = (
+                _NODE_ARCHIVE_FILTER_SQL
+                if await self._documents_table_exists(db)
+                else ""
+            )
             for start in range(
                 0, len(normalized_tokens), self._NODE_TOKEN_QUERY_BATCH_SIZE
             ):

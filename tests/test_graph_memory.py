@@ -29,6 +29,7 @@ from astrbot_plugin_livingmemory.core.retrieval.graph_vector_retriever import (
 )
 from astrbot_plugin_livingmemory.core.retrieval.rrf_fusion import RRFFusion
 from astrbot_plugin_livingmemory.storage.graph_store import GraphStore
+from astrbot_plugin_livingmemory.storage.schema import DOCUMENTS_INDEX_STATEMENTS
 
 
 @dataclass
@@ -887,10 +888,14 @@ async def test_graph_retrieval_skips_archived_memory_entries(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_graph_retrieval_keeps_memories_without_status(tmp_path):
-    """NULL metadata and metadata without a status key stay recallable."""
+@pytest.mark.parametrize("indexed", [False, True])
+@pytest.mark.parametrize("non_active_status", ["archived", False])
+async def test_graph_retrieval_keeps_memories_without_status(
+    tmp_path, monkeypatch, indexed, non_active_status
+):
+    """NULL metadata and missing status remain active with or without the index."""
     db_path = tmp_path / "graph_statusless.db"
-    store = GraphStore(str(db_path))
+    store = GraphStore(str(db_path), cache_reads=True)
     await store.initialize()
     async with aiosqlite.connect(str(db_path)) as db:
         await db.execute(
@@ -901,14 +906,18 @@ async def test_graph_retrieval_keeps_memories_without_status(tmp_path):
             [
                 (1, None),
                 (2, "{}"),
-                (3, json.dumps({"status": "archived"})),
+                (3, json.dumps({"status": "active"})),
+                (4, json.dumps({"status": None})),
             ],
         )
+        if indexed:
+            for statement in DOCUMENTS_INDEX_STATEMENTS:
+                await db.execute(statement)
         await db.commit()
 
     nodes = {
         memory_id: GraphNode("topic", f"苏州{memory_id}", f"苏州{memory_id}")
-        for memory_id in (1, 2, 3)
+        for memory_id in (1, 2, 3, 4, 5)
     }
     node_ids = await store.upsert_nodes(list(nodes.values()))
     for memory_id, node in nodes.items():
@@ -920,26 +929,153 @@ async def test_graph_retrieval_keeps_memories_without_status(tmp_path):
                 persona_id="p",
                 entry_type="topic",
                 content=f"苏州 {memory_id}",
-                node_keys=[node.node_key],
+                node_keys=[node.node_key]
+                + ([nodes[1].node_key] if memory_id == 3 else []),
             ),
             node_ids,
         )
 
-    bm25_hits = await store.search_entries_by_bm25('"苏州"', 10)
-    assert {hit["source_memory_id"] for hit in bm25_hits} == {1, 2}
+    try:
+        nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
+        assert [node["node_key"] for node in nodes_found] == [
+            node.node_key for node in nodes.values()
+        ]
 
-    nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
-    assert {node["node_key"] for node in nodes_found} == {
-        nodes[1].node_key,
-        nodes[2].node_key,
-    }
+        # Commit from another connection just before the node SELECT, after
+        # a separate archive probe would have seen only active documents.
+        async with store._read_connect() as reader:
+            execute = reader.execute
+            changed = False
 
-    expansion_hits = await store.get_entries_for_node_ids(
-        list(node_ids.values()), limit=10
-    )
-    assert {hit["source_memory_id"] for hit in expansion_hits} == {1, 2}
+            async def archive_before_node_select(sql, parameters=None):
+                nonlocal changed
+                if not changed and "FROM graph_nodes" in sql:
+                    async with aiosqlite.connect(str(db_path)) as writer:
+                        await writer.execute(
+                            "UPDATE documents SET metadata = ? WHERE id = 3",
+                            (json.dumps({"status": non_active_status}),),
+                        )
+                        await writer.commit()
+                    changed = True
+                return await execute(sql, parameters)
 
-    await store.close()
+            with monkeypatch.context() as patch:
+                patch.setattr(reader, "execute", archive_before_node_select)
+                nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
+        assert changed
+        # A node with both active and archived sources is excluded; a missing
+        # document, missing status, or explicit null status is still active.
+        assert [node["node_key"] for node in nodes_found] == [
+            nodes[memory_id].node_key for memory_id in (2, 4, 5)
+        ]
+
+        bm25_hits = await store.search_entries_by_bm25('"苏州"', 10)
+        assert {hit["source_memory_id"] for hit in bm25_hits} == {1, 2, 4, 5}
+
+        expansion_hits = await store.get_entries_for_node_ids(
+            list(node_ids.values()), limit=10
+        )
+        assert {hit["source_memory_id"] for hit in expansion_hits} == {1, 2, 4, 5}
+    finally:
+        await store.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("non_active_status", "first_archived_id", "source_memory_ids"),
+    [
+        pytest.param(None, 12000, [12000], id="no-archives"),
+        pytest.param(False, 12000, [12000], id="linked-below-active"),
+        pytest.param("archived", 12000, [12000], id="linked-above-active"),
+        pytest.param("archived", 6001, [1], id="many-unlinked-archives"),
+        pytest.param("archived", 6001, [1, 2], id="two-links-many-archives"),
+        pytest.param(False, 6001, [1, 6001], id="two-links-mixed-status"),
+        pytest.param("archived", 6001, range(1, 65), id="64-links-many-archives"),
+        pytest.param(False, 6001, range(1, 65), id="64-links-many-below-active"),
+        pytest.param(
+            "archived", 6001, [*range(1, 65), 12000], id="65-links-mixed-status"
+        ),
+        pytest.param("archived", 12000, range(1, 3001), id="hub-one-archive"),
+        pytest.param("archived", 11937, range(1, 3001), id="hub-64-archives"),
+    ],
+)
+async def test_indexed_node_archive_filter_avoids_document_scans(
+    tmp_path, non_active_status, first_archived_id, source_memory_ids
+):
+    """Keep archive checks cheap for both small nodes and hubs with few archives."""
+    db_path = tmp_path / "graph_status_index.db"
+    store = GraphStore(str(db_path), cache_reads=True)
+    await store.initialize()
+    try:
+        async with aiosqlite.connect(str(db_path)) as db:
+            await db.execute(
+                "CREATE TABLE documents (id INTEGER PRIMARY KEY, metadata TEXT)"
+            )
+            await db.execute("""
+                WITH RECURSIVE ids(id) AS (
+                    VALUES (1) UNION ALL SELECT id + 1 FROM ids WHERE id < 12000
+                )
+                INSERT INTO documents SELECT id, '{"status":"active"}' FROM ids
+            """)
+            for statement in DOCUMENTS_INDEX_STATEMENTS:
+                await db.execute(statement)
+            await db.execute(
+                "UPDATE documents SET metadata = ? WHERE id >= ?",
+                (json.dumps({"status": non_active_status}), first_archived_id),
+            )
+            await db.commit()
+
+        node = GraphNode("topic", "苏州", "苏州")
+        node_ids = await store.upsert_nodes([node])
+        async with store._connect() as db:
+            # Seed graph entries in one transaction; this test only searches
+            # nodes and doesn't need the separate graph-entry FTS index.
+            await db.executemany(
+                """
+                INSERT INTO graph_entries (id, entry_key, source_memory_id, entry_type,
+                                           content, created_at, updated_at)
+                VALUES (?, ?, ?, 'topic', '苏州', '', '')
+                """,
+                (
+                    (i, f"status-index-entry-{i}", source_memory_id)
+                    for i, source_memory_id in enumerate(source_memory_ids, 1)
+                ),
+            )
+            await db.executemany(
+                "INSERT INTO graph_entry_nodes (entry_id, node_id) VALUES (?, ?)",
+                (
+                    (i, node_ids[node.node_key])
+                    for i in range(1, len(source_memory_ids) + 1)
+                ),
+            )
+            await db.execute("ANALYZE")
+            await db.commit()
+
+        progress_calls = 0
+
+        def count_progress():
+            nonlocal progress_calls
+            progress_calls += 1
+            return 0
+
+        async with store._read_connect() as reader:
+            await reader.set_progress_handler(count_progress, 100)
+            try:
+                found = await store.search_nodes_by_tokens(["苏州"])
+            finally:
+                await reader.set_progress_handler(None, 0)
+
+        linked_archive = non_active_status is not None and any(
+            memory_id >= first_archived_id for memory_id in source_memory_ids
+        )
+        assert [item["node_key"] for item in found] == (
+            [] if linked_archive else [node.node_key]
+        )
+        # Budget for FTS and bounded probes, but not a scan of all documents,
+        # all archived IDs, or all of a hub's sources when archives are sparse.
+        assert progress_calls < 30, f"{progress_calls} callbacks per 100 VM steps"
+    finally:
+        await store.close()
 
 
 @pytest.mark.asyncio
