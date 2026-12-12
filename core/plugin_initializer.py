@@ -294,6 +294,9 @@ class PluginInitializer(
         # 避免大索引整文件同步写阻塞事件循环（详见 core/faiss_async_persist.py）
         self._index_persisters = []
         for vec_db in databases:
+            # LivingMemory owns keyword search. The unused host FTS would also
+            # load the Jieba dictionary in builtin mode on the first write.
+            vec_db.document_storage.fts5_available = False
             storage = getattr(vec_db, "embedding_storage", None)
             persister = install_async_persist(storage)
             if persister is not None:
