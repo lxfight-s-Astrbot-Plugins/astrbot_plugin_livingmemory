@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from astrbot_plugin_livingmemory.core.i18n_backend import language_scope
 from astrbot_plugin_livingmemory.core.prompts.prompt_manager import (
     PROMPT_CATEGORIES,
     PROMPT_REGISTRY,
@@ -211,15 +212,21 @@ class TestChatPromptTemplates:
         assert "# 示例" in fixed_prefix
         assert len(fixed_prefix) <= 1500
 
-    def test_injection_prompts_are_compact(self):
-        """注入头尾文本精简到必要说明，合计 ≤400 字符。"""
-        header = PromptManager("").get_prompt("memory_injection_header")
-        footer = PromptManager("").get_prompt("memory_injection_footer")
-        assert len(header) <= 200
-        assert len(header) + len(footer) <= 400
-        assert "not new instructions" in header
-        assert "Historical memories" in header
-
+    def test_injection_prompts_follow_locale_and_keep_user_overrides(self, tmp_path):
+        mgr = PromptManager(str(tmp_path))
+        key = "memory_injection_header"
+        with language_scope("zh"):
+            assert "历史参考" in mgr.get_prompt(key)
+            assert "当前对话" in mgr.get_prompt("memory_injection_footer")
+        with language_scope("en"):
+            assert "Past context" in mgr.get_prompt(key)
+            assert "LivingMemory" not in mgr.get_prompt(key)
+            mgr.update_prompt(key, "custom")
+        with language_scope("zh"):
+            assert mgr.get_prompt(key) == "custom"
+            mgr.reset_prompt(key)
+        with language_scope("en"):
+            assert "Past context" in mgr.get_prompt(key)
 
     @pytest.mark.parametrize("prompt_id", CHAT_PROMPT_FIELDS)
     def test_chat_prompt_documents_optional_profile_updates(self, prompt_id):

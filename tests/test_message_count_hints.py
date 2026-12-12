@@ -88,8 +88,7 @@ async def test_message_routes_avoid_redundant_count_queries(tmp_path, route):
             await handler._memory_reflection._reflection_plan(
                 event, event.unified_msg_origin, "reply"
             )
-        # Normal reflection still needs one fresh count for its summary cursor.
-        assert store.get_message_count.await_count == (1 if route == "reply" else 0)
+        store.get_message_count.assert_not_awaited()
         assert await store.get_message_count(event.unified_msg_origin) == 1
     finally:
         await close_handler(*bundle)

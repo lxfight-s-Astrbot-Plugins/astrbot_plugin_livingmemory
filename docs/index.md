@@ -14,7 +14,7 @@ hero:
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
-      text: 2.16.2 稳定版
+      text: 2.16.3 稳定版
       link: /releases
 features:
   - title: 自动长期记忆
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard 与 Agent 工具"]
 ```
 
-## 2.16.2 已发布
+## 2.16.3 已发布
 
-2.16.2 为稳定性与可靠性维护版本，修复 Windows FAISS 并发检索 OpenMP 线程膨胀、跨 SQLite 升级浮点表达式索引失配、旧图谱共享边级联误删、总结 JSON 反斜杠修复丢失与仅开备份时调度器未启动等问题，新增 `migration_settings.sqlite_journal_mode` 逃生阀与限频连接诊断，并接入 AstrBot 官方 `async def initialize()` 生命周期钩子。下载与升级步骤见[版本与升级](/releases)。
+2.16.3 将全局共享记忆与个人档案分开，修复 WebChat 编辑和重试后的历史对齐，减少图谱检索、向量筛选与会话处理的开销。 [版本与升级](/releases)
 
 ## 这份文档适合谁？
 

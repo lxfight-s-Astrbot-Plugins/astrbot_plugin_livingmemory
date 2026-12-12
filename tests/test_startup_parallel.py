@@ -43,7 +43,6 @@ async def test_open_vector_storage_opens_main_and_graph_faiss_concurrently(
         config_manager=config_mgr,
         data_dir=str(tmp_path),
     )
-    initializer.embedding_provider = SimpleNamespace()
     initializer.llm_provider = _DummyProvider()
 
     seen_policies: list[str] = []
@@ -54,20 +53,24 @@ async def test_open_vector_storage_opens_main_and_graph_faiss_concurrently(
 
     monkeypatch.setattr(init_mod, "resolve_journal_mode", fake_resolve_journal_mode)
     monkeypatch.setattr(init_mod, "install_async_persist", lambda _storage: None)
-    monkeypatch.setattr(initializer, "_load_faiss_vec_db_class", lambda: object)
-
     both_entered = asyncio.Event()
     entered_count = 0
 
-    async def fake_open_faiss(_cls, doc_path, _index_path):
-        nonlocal entered_count
-        entered_count += 1
-        if entered_count == 2:
-            both_entered.set()
-        await asyncio.wait_for(both_entered.wait(), timeout=2.0)
-        return SimpleNamespace(path=doc_path, embedding_storage=None), False
+    class VectorDB:
+        embedding_storage = None
 
-    monkeypatch.setattr(initializer, "_open_faiss_db", fake_open_faiss)
+        def __init__(self, *args):
+            pass
+
+        async def initialize(self):
+            nonlocal entered_count
+            entered_count += 1
+            if entered_count == 2:
+                both_entered.set()
+            await asyncio.wait_for(both_entered.wait(), timeout=2.0)
+
+    initializer.embedding_provider = SimpleNamespace(get_dim=lambda: 8)
+    monkeypatch.setattr(initializer, "_load_faiss_vec_db_class", lambda: VectorDB)
 
     storage = await initializer._open_vector_storage()
     assert entered_count == 2
@@ -75,3 +78,39 @@ async def test_open_vector_storage_opens_main_and_graph_faiss_concurrently(
     assert initializer.graph_db is not None
     assert storage["graph_memory_enabled"] is True
     assert seen_policies == ["auto"]
+
+
+@pytest.mark.asyncio
+async def test_graph_startup_failure_closes_both_vector_stores(tmp_path, monkeypatch):
+    from tests.test_plugin_initializer import _HostContext, _RealChatProvider, _RealDimEmbeddingProvider
+
+    opened = set()
+    main_ready = asyncio.Event()
+
+    class VectorDB:
+        embedding_storage = None
+
+        def __init__(self, db_path, *args):
+            self.name = Path(db_path).name
+
+        async def initialize(self):
+            opened.add(self.name)
+            if self.name == "livingmemory.db":
+                main_ready.set()
+            else:
+                await main_ready.wait()
+                raise OSError("graph storage unavailable")
+
+        async def close(self):
+            opened.remove(self.name)
+
+    llm = _RealChatProvider()
+    host = _HostContext(embeddings=[_RealDimEmbeddingProvider()], llms=[llm], using_llm=llm)
+    init = PluginInitializer(host, ConfigManager({"graph_memory": {"enabled": True}}), str(tmp_path))
+    monkeypatch.setattr(init, "_load_faiss_vec_db_class", lambda: VectorDB)
+    try:
+        assert not await init.initialize()
+        assert "graph storage unavailable" in init.error_message
+        assert not opened
+    finally:
+        await init.stop_background_tasks()

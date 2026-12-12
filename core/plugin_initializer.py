@@ -144,7 +144,7 @@ class PluginInitializer(
             logger.error(f"LivingMemory 插件初始化失败: {e}", exc_info=True)
             self._initialization_error = str(e)
             # 清理半初始化资源并交由后台重试，避免瞬态错误永久禁用插件。
-            await self._teardown_partial_init()
+            await self.close_storage()
             self._start_retry_task_if_needed()
             return False
 
@@ -270,20 +270,30 @@ class PluginInitializer(
                     self._graph_index_requires_rebuild,
                 ),
             ) = await asyncio.gather(
-                self._open_faiss_db(faiss_vec_db_cls, db_path, index_path),
-                self._open_faiss_db(faiss_vec_db_cls, graph_doc_path, graph_index_path),
+                self._prepare_faiss_db(faiss_vec_db_cls, db_path, index_path),
+                self._prepare_faiss_db(
+                    faiss_vec_db_cls, graph_doc_path, graph_index_path
+                ),
             )
         else:
-            self.db, _ = await self._open_faiss_db(
+            self.db, _ = await self._prepare_faiss_db(
                 faiss_vec_db_cls, db_path, index_path
             )
             self.graph_db = None
+        # Own both pools before opening either, and let both finish before teardown.
+        databases = [self.db, self.graph_db] if graph_memory_enabled else [self.db]
+        results = await asyncio.gather(
+            *(db.initialize() for db in databases), return_exceptions=True
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
         logger.info(f"数据库已初始化。数据目录: {self.data_dir}")
 
         # 实例级替换 save_index：变更锁 + 线程内直写 + 防抖合并，
         # 避免大索引整文件同步写阻塞事件循环（详见 core/faiss_async_persist.py）
         self._index_persisters = []
-        for vec_db in (self.db, self.graph_db):
+        for vec_db in databases:
             storage = getattr(vec_db, "embedding_storage", None)
             persister = install_async_persist(storage)
             if persister is not None:
@@ -593,7 +603,6 @@ class PluginInitializer(
         """初始化会话存储、会话管理器、记忆处理器与整合管理器。"""
         conversation_db_path = storage["data_dir"] / "conversations.db"
         conversation_store = ConversationStore(str(conversation_db_path))
-        await conversation_store.initialize()
 
         session_config = self.config_manager.session_manager
         self.conversation_manager = ConversationManager(
@@ -605,6 +614,7 @@ class PluginInitializer(
                 "access_control.identity_aliases", ""
             ),
         )
+        await conversation_store.initialize()
         logger.info("ConversationManager 已初始化")
 
         await self._repair_message_counts(conversation_store)
@@ -644,10 +654,6 @@ class PluginInitializer(
 
     async def _init_index_and_scheduling(self, storage: dict[str, Any]) -> None:
         """Initialize index validator, stopwords, and decay scheduler."""
-        if self.memory_engine and self.memory_engine.text_processor:
-            await self.memory_engine.text_processor.async_init()
-            logger.info("TextProcessor stopwords loaded")
-
         self.index_validator = IndexValidator(str(storage["db_path"]), self.db)
         await self._auto_rebuild_index_if_needed()
 
@@ -692,34 +698,27 @@ class PluginInitializer(
             except Exception:
                 logger.warning("关闭索引异步落盘器失败", exc_info=True)
 
-    async def _teardown_partial_init(self) -> None:
-        """关闭初始化过程中已创建的资源，使后续重试可以从干净状态开始。"""
-        # 先落盘索引未写变更，再关闭各存储组件
+    async def close_storage(self) -> None:
+        """Release storage on unload or after an interrupted initialization."""
+        try:
+            await self.stop_scheduler()
+        except Exception:
+            logger.warning("Failed to stop scheduler", exc_info=True)
         await self.shutdown_index_persisters()
-
-        if self.decay_scheduler is not None:
-            try:
-                await self.decay_scheduler.stop()
-            except Exception:
-                logger.warning("停止衰减调度器失败", exc_info=True)
-            self.decay_scheduler = None
-
         if self.conversation_manager is not None:
-            if getattr(self.conversation_manager, "store", None) is not None:
-                try:
-                    await self.conversation_manager.store.close()
-                except Exception:
-                    logger.warning("关闭 ConversationManager 失败", exc_info=True)
+            try:
+                await self.conversation_manager.store.close()
+            except Exception:
+                logger.warning("Failed to close conversation storage", exc_info=True)
             self.conversation_manager = None
 
         if self.memory_engine is not None:
             try:
                 await self.memory_engine.close()
+                self.graph_db = None
             except Exception:
                 logger.warning("关闭 MemoryEngine 失败", exc_info=True)
             self.memory_engine = None
-            # memory_engine.close() 已关闭 graph_vector_db（即 self.graph_db）
-            self.graph_db = None
 
         if self.graph_db is not None:
             try:

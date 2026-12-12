@@ -229,6 +229,14 @@ def resolve_sender_alias(
     return sender_name
 
 
+def global_profile_scope(session_id: str, sender_id: str) -> str | None:
+    """Partition global profiles by adapter instance and actual account ID."""
+    if not sender_id or sender_id == session_id:
+        return None
+    adapter_id = session_id.partition(":")[0]
+    return f"livingmemory:profile:{adapter_id}:{sender_id}"
+
+
 @dataclass(frozen=True, slots=True)
 class EventMemoryAccess:
     """一次事件请求内解析出的白名单、人格与记忆作用域。
@@ -247,6 +255,15 @@ class EventMemoryAccess:
     channel_scope: str | None = None
     recall_persona_id: str | None = None
     legacy_scopes: tuple[str, ...] = ()
+
+    def profile_scope(self, event: Any) -> str | None:
+        """Keep shared memory retrieval separate from personal profile access."""
+        if self.scope == GLOBAL_MEMORY_SCOPE:
+            return global_profile_scope(
+                event.unified_msg_origin,
+                _event_value(event, "get_sender_id", "sender_id"),
+            )
+        return self.scope
 
     @property
     def extra_read_scopes(self) -> list[str]:
@@ -665,6 +682,7 @@ __all__ = [
     "CHANNEL_SCOPE_PREFIX",
     "EventMemoryAccess",
     "GLOBAL_MEMORY_SCOPE",
+    "global_profile_scope",
     "MemoryScopeFilter",
     "channel_scope_parts",
     "is_channel_scope",

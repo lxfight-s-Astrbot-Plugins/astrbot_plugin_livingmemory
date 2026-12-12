@@ -510,7 +510,13 @@ class LivingMemoryPlugin(Star):
         if not self.event_handler:
             return
 
-        await self.event_handler.handle_memory_recall(event, req)
+        locale = None
+        if self.config_manager.get("bot_language") == "auto":
+            locale = await resolve_session_locale(
+                self.context, event.unified_msg_origin
+            )
+        with language_scope(locale):
+            await self.event_handler.handle_memory_recall(event, req)
 
     @filter.on_llm_response()
     async def handle_memory_reflection(
@@ -743,28 +749,5 @@ class LivingMemoryPlugin(Star):
         if self.event_handler:
             await self.event_handler.shutdown()
 
-        # 停止衰减调度器
-        await self.initializer.stop_scheduler()
-
-        # 关闭 ConversationManager
-        if (
-            self.initializer.conversation_manager
-            and self.initializer.conversation_manager.store
-        ):
-            await self.initializer.conversation_manager.store.close()
-            logger.info("ConversationManager 已关闭")
-
-        # 关闭 FaissVecDB 之前，先把索引的未落盘变更写掉
-        await self.initializer.shutdown_index_persisters()
-
-        # 关闭 MemoryEngine
-        if self.initializer.memory_engine:
-            await self.initializer.memory_engine.close()
-            logger.info("MemoryEngine 已关闭")
-
-        # 关闭 FaissVecDB
-        if self.initializer.db:
-            await self.initializer.db.close()
-            logger.info("FaissVecDB 已关闭")
-
+        await self.initializer.close_storage()
         logger.info("LivingMemory 插件已成功停止。")

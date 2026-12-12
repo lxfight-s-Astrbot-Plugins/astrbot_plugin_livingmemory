@@ -106,14 +106,7 @@ class _HostContext:
 
 async def _shutdown_initializer(init: PluginInitializer) -> None:
     await init.stop_background_tasks()
-    await init.stop_scheduler()
-    await init.shutdown_index_persisters()
-    if init.conversation_manager is not None:
-        await init.conversation_manager.store.close()
-    if init.memory_engine is not None:
-        await init.memory_engine.close()
-    if init.db is not None:
-        await init.db.close()
+    await init.close_storage()
 
 
 def test_initializer_default_state(tmp_path) -> None:

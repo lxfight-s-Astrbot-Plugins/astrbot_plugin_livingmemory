@@ -1,5 +1,24 @@
 # 版本与升级
 
+## 2.16.3 · 2026-12-12
+
+2.16.3 将全局共享记忆与个人档案分开，修复 WebChat 编辑和重试后的历史对齐，减少图谱检索、向量筛选与会话处理的开销。 [下载 2.16.3](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.3)
+
+### 修复与优化
+
+- 按发言者归属处理自动总结、手动总结和档案工具写入，避免不同群成员共用一份档案。([#544](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/544))
+- 缩短中、英、日、俄四种语言的记忆注入提示，移除品牌名称，保留自定义模板。([#541](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/541))
+- WebChat 通过宿主提供的会话 ID 和历史分区处理主对话与线程。正常追加先读取最近 4 条记录，必要时扩大到 200 条。
+- 图谱查询复用状态索引，减少归档过滤扫描。FAISS 直接接收候选 ID 数组，BM25 写入不再占用查询分词缓存。([#545](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/545))
+- 合并总结前的会话读取，释放空闲会话锁，清理并行初始化失败时已打开的数据库连接池。
+- 主 CI 固定使用 AstrBot 正式版 `v4.30.4`，保留插件原有版本下限。
+
+### 升级说明
+
+使用 `global` 模式时，长期记忆仍然共享。个人档案按适配器实例、发言者 ID 与人格分别读写，旧的全局档案仍可在管理页查看，不再自动注入或拆分。使用自定义群聊总结模板时，请在每条 `profile_updates` 中提供消息前缀中的 `sender_id`。多人窗口中无法确定发言者的更新会跳过。
+
+更新后重载插件即可，无需迁移数据库或重建索引。持续运行时的 SQLite 522 错误仍在 [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534) 跟踪。
+
 ## 2.16.2 · 2026-12-08
 
 2.16.2 为稳定性与可靠性维护版本，修复 Windows FAISS 并发检索 OpenMP 线程膨胀、SQLite 跨版本升级浮点索引失配、旧图谱共享边级联误删、总结 JSON 反斜杠修复丢失与仅开备份时调度器未启动等问题，新增 `migration_settings.sqlite_journal_mode` 配置与连接失败限频诊断，并将插件激活迁入 AstrBot 官方 `async def initialize()` 钩子。 [下载 2.16.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.2)

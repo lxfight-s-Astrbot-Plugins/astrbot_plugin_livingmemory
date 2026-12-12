@@ -293,7 +293,7 @@ class MemoryRecall:
                 # 用户档案是固定短块：不占 top_k 名额，只计入追加的注入字符预算。
                 # 档案按人格分区存储，读取用真实人格，不受检索开关影响（#438）。
                 profile_text = await self._load_profile_injection_text(
-                    recall_session_id, recall_access.persona_id
+                    recall_access.profile_scope(event), recall_access.persona_id
                 )
 
                 memory_str = ""
@@ -599,92 +599,48 @@ class MemoryRecall:
         return False
 
     async def _extract_active_turn_ids(
-        self, event: AstrMessageEvent, current_turn_id: str
+        self, event: AstrMessageEvent, current_turn_id: str, last_turn_id: str | None
     ) -> list[str] | None:
-        """读取 AstrBot 4.30 WebChat 活跃历史中截至当前 turn（含当前）的有序 turn_id 列表。
+        """Read the active WebChat branch through the current turn.
 
-        将 ``current_turn_id`` 一并纳入活跃序列，既可准确清理被回滚的旧尾部，又能确保
-        Steering 同一轮次重入 ``on_llm_request`` 时不会误删当前轮已入库的用户消息。
-        仅当活跃历史里明确存在 ``current_turn_id`` 时才返回结果；未命中（如分页截断、
-        历史桶不匹配或测试桩未提供管理器）时返回 ``None`` 保守跳过对账。
+        A normal append only needs the previous and current turns. Expand the
+        history window before deciding that an older turn was rolled back.
         """
-        history_mgr = getattr(self.context, "message_history_manager", None)
-        getter = getattr(history_mgr, "get", None)
-        if not callable(getter):
+        history = getattr(self.context, "message_history_manager", None)
+        if history is None:
             return None
-
-        session_key = ""
-        get_session_id = getattr(event, "get_session_id", None)
-        if callable(get_session_id):
-            try:
-                session_key = str(get_session_id() or "").strip()
-            except Exception:
-                session_key = ""
-        if not session_key:
-            umo = str(getattr(event, "unified_msg_origin", "") or "")
-            parts = umo.split(":", 2)
-            session_key = parts[2].strip() if len(parts) == 3 else ""
-        if not session_key:
-            return None
-
-        platform_id = ""
-        get_platform_id = getattr(event, "get_platform_id", None)
-        if callable(get_platform_id):
-            try:
-                platform_id = str(get_platform_id() or "").strip()
-            except Exception:
-                platform_id = ""
-        platform_name = ""
-        get_platform_name = getattr(event, "get_platform_name", None)
-        if callable(get_platform_name):
-            try:
-                platform_name = str(get_platform_name() or "").strip()
-            except Exception:
-                platform_name = ""
-
-        buckets: list[str] = [platform_id or "webchat"]
-        if (platform_name == "webchat" or buckets[0] == "webchat") and (
-            "webchat_thread" not in buckets
-        ):
-            buckets.append("webchat_thread")
+        # The event session is qualified with the user, history uses the raw chat ID.
+        session_key = event.get_extra("view_session_id") or event.get_session_id()
+        bucket = event.get_extra("view_history_platform_id")
+        if bucket:
+            buckets = [bucket]
+        else:
+            platform = event.get_platform_id() or "webchat"
+            buckets = [platform]
+            if platform != "webchat_thread" and event.get_platform_name() == "webchat":
+                buckets.append("webchat_thread")
 
         for bucket in buckets:
-            try:
-                rows = await getter(bucket, session_key, page=1, page_size=200)
-            except Exception as exc:
-                logger.debug(
-                    f"读取 AstrBot 活跃历史失败 (bucket={bucket}, session={session_key}): {exc}"
-                )
-                continue
-            if not isinstance(rows, list) or not rows:
-                continue
-
-            current_index = None
-            for idx, row in enumerate(rows):
-                row_turn_id = getattr(row, "turn_id", None)
-                if row_turn_id is None and isinstance(row, dict):
-                    row_turn_id = row.get("turn_id")
-                if row_turn_id == current_turn_id:
-                    current_index = idx
+            for size in (4, 200):
+                try:
+                    rows = await history.get(
+                        bucket, session_key, page=1, page_size=size
+                    )
+                except Exception as exc:
+                    logger.debug("WebChat history unavailable for %s: %s", bucket, exc)
                     break
-            if current_index is None:
-                continue
-
-            active_turn_ids: list[str] = []
-            seen: set[str] = set()
-            for row in rows[: current_index + 1]:
-                row_turn_id = getattr(row, "turn_id", None)
-                if row_turn_id is None and isinstance(row, dict):
-                    row_turn_id = row.get("turn_id")
-                if (
-                    isinstance(row_turn_id, str)
-                    and row_turn_id
-                    and row_turn_id not in seen
-                ):
-                    seen.add(row_turn_id)
-                    active_turn_ids.append(row_turn_id)
-            return active_turn_ids
-
+                turns = {}
+                for row in rows:
+                    turn_id = row.turn_id
+                    if turn_id:
+                        turns[turn_id] = None
+                    if turn_id == current_turn_id:
+                        break
+                complete = len(rows) < size or size == 200
+                if current_turn_id in turns and (complete or last_turn_id in turns):
+                    return list(turns)
+                if complete:
+                    break
         return None
 
     async def _reconcile_with_llm_context(
@@ -708,8 +664,17 @@ class MemoryRecall:
 
         ctx_checkpoints: list[str] | None = None
         if checkpoint_source == "turn_id":
-            ctx_checkpoints = await self._extract_active_turn_ids(event, checkpoint_id)
+            last = await self.conversation_manager.get_last_message(session_id)
+            if last is None:
+                return
+            last_turn_id = last.metadata.get("llm_checkpoint_id")
+            ctx_checkpoints = await self._extract_active_turn_ids(
+                event, checkpoint_id, last_turn_id
+            )
             if ctx_checkpoints is None:
+                return
+            if last_turn_id in ctx_checkpoints:
+                event._lm_reconciled_turn_id = checkpoint_id
                 return
         else:
             contexts = getattr(req, "contexts", None)

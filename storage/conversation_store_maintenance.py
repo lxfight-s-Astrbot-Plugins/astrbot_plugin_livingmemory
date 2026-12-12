@@ -354,33 +354,19 @@ class ConversationStoreMaintenanceMixin:
 
         pending = metadata.get("pending_summary")
         if isinstance(pending, dict):
-            before = json.dumps(pending, sort_keys=True, ensure_ascii=False)
             try:
-                pending_start = int(pending.get("start_index", 0) or 0)
-                pending_end = int(pending.get("end_index", 0) or 0)
+                start = int(pending.get("start_index", 0) or 0)
+                end = min(int(pending.get("end_index", 0) or 0), kept_count)
             except (TypeError, ValueError):
-                pending = None
-            else:
-                if pending_start >= kept_count:
-                    pending = None
-                else:
-                    clamped_end = min(pending_end, kept_count)
-                    if clamped_end - pending_start < 2:
-                        pending = None
-                    else:
-                        pending["end_index"] = clamped_end
-            if pending is None:
-                metadata.pop("pending_summary", None)
-            else:
-                metadata["pending_summary"] = pending
-            after_obj = metadata.get("pending_summary")
-            after = (
-                json.dumps(after_obj, sort_keys=True, ensure_ascii=False)
-                if after_obj is not None
-                else None
-            )
-            if before != after:
-                repaired["pending_summary"] = after_obj
+                start = end = 0
+            if end - start < 2:
+                metadata.pop("pending_summary")
+                repaired["pending_summary"] = None
+            elif pending.get("end_index") != end:
+                # Replace only the modified range so readers can share other values.
+                updated = {**pending, "end_index": end}
+                metadata["pending_summary"] = updated
+                repaired["pending_summary"] = updated
         return repaired
 
     async def update_session_metadata_atomic(

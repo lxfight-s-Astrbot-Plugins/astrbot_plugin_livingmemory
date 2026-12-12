@@ -22,7 +22,6 @@ from ..managers.profile_manager import (
 )
 from ..memory_scope import (
     adapter_access,
-    is_event_memory_allowed,
     resolve_event_memory_access,
 )
 from .agentic_recall_common import json_result as _json_result
@@ -116,14 +115,15 @@ class UpdateUserProfileTool(FunctionTool[AstrAgentContext]):
         try:
             event = context.context.event
             with adapter_access(self.config_manager, event, write=True):
-                if not is_event_memory_allowed(self.config_manager, event):
-                    return _json_result(
-                        {"updated": False, "error": "memory access is not allowed"}
-                    )
                 access = await resolve_event_memory_access(
                     self.config_manager, self.context, event
                 )
-                if not access.allowed or not access.scope:
+                if not access.allowed:
+                    return _json_result(
+                        {"updated": False, "error": "memory access is not allowed"}
+                    )
+                scope = access.profile_scope(event)
+                if not scope:
                     return _json_result(
                         {"updated": False, "error": "memory scope is unavailable"}
                     )
@@ -150,7 +150,7 @@ class UpdateUserProfileTool(FunctionTool[AstrAgentContext]):
                         }
                     )
                 result = await manager.apply_updates(
-                    access.scope,
+                    scope,
                     persona_id,
                     updates,
                     evidence_memory_ids=list(evidence or []),
@@ -161,7 +161,7 @@ class UpdateUserProfileTool(FunctionTool[AstrAgentContext]):
                         "updated": bool(result.get("applied")),
                         "pending": int(result.get("pending", 0)),
                         "version": result.get("version"),
-                        "scope": access.scope,
+                        "scope": scope,
                         "persona_id": persona_id,
                     }
                 )

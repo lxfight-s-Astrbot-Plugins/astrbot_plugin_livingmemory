@@ -9,7 +9,9 @@ from astrbot.api.platform import MessageType
 from astrbot_plugin_livingmemory.core.base.config_manager import ConfigManager
 from astrbot_plugin_livingmemory.core.command_handler import CommandHandler
 from astrbot_plugin_livingmemory.core.event_handler import EventHandler
+from astrbot_plugin_livingmemory.core.managers.conversation_manager import ConversationManager
 from astrbot_plugin_livingmemory.core.managers.memory_engine import MemoryEngine
+from astrbot_plugin_livingmemory.storage.conversation_store import ConversationStore
 
 from tests.test_graph_memory import _FakeFaissDB
 
@@ -156,11 +158,11 @@ async def test_smoke_rebuild_graph_command_reports_success(tmp_path: Path):
 @pytest.mark.asyncio
 async def test_smoke_event_recall_injects_memory_into_prompt(tmp_path: Path):
     engine = await _create_engine(tmp_path)
+    store = ConversationStore(str(tmp_path / "conversations.db"))
+    await store.initialize()
     try:
         await _seed_memory(engine)
-        conversation_manager = Mock()
-        conversation_manager.add_message_from_event = AsyncMock()
-        conversation_manager.store = None
+        conversation_manager = ConversationManager(store)
 
         handler = EventHandler(
             context=Mock(),
@@ -189,7 +191,8 @@ async def test_smoke_event_recall_injects_memory_into_prompt(tmp_path: Path):
         assert len(req.extra_user_content_parts) == 1
         assert "<RAG-Faiss-Memory>" in req.extra_user_content_parts[0].text
         assert "project sync record" in req.extra_user_content_parts[0].text
-        conversation_manager.add_message_from_event.assert_awaited_once()
+        assert await store.get_message_count(SESSION_ID) == 1
     finally:
+        await store.close()
         await _settle_background_tasks()
         await engine.close()

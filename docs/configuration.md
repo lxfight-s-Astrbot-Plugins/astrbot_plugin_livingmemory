@@ -50,11 +50,13 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 
 | 配置项 | 默认 | 说明 |
 | --- | --- | --- |
-| `profile_settings.enabled` | `true` | 是否启用按「记忆作用域 + 人格」维护的用户档案 |
+| `profile_settings.enabled` | `true` | 是否启用用户档案 |
 | `profile_settings.max_chars` | `300` | 档案注入文本的字符上限，独立于记忆注入预算 |
 | `profile_settings.min_confidence` | `0.6` | 档案更新直接生效所需的最低置信度，未达标进入待确认候选 |
 | `profile_settings.history_limit` | `20` | 每个档案保留的历史版本数量 |
 | `profile_settings.max_pending` | `50` | 待确认候选的最大保留条数 |
+
+使用 `global` 模式时，长期记忆仍然共享。个人档案按适配器实例、发言者 ID 与人格分别读写，旧的全局档案仍可在管理页查看，不再自动注入或拆分。使用自定义群聊总结模板时，请在每条 `profile_updates` 中提供消息前缀中的 `sender_id`。多人窗口中无法确定发言者的更新会跳过。
 
 总结时模型在同一次总结 JSON 中可选输出 `profile_updates`（`basic` / `preferences` / `status` / `task_preferences` 四个分区）：`set` 需要证据与置信度，`append` 去重追加到偏好类列表，`remove` 需要证据。所有生效更新都会写入历史版本，可在 Dashboard 的「用户档案」页查看、编辑、删除并处理待确认候选。档案不占用召回 `top_k` 名额，但计入注入字符预算；关闭 `profile_settings.enabled` 后不读写任何档案。
 

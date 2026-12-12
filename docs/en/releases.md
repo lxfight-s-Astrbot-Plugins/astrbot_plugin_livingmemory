@@ -1,5 +1,24 @@
 # Releases and Upgrades
 
+## 2.16.3 · December 12, 2026
+
+Version 2.16.3 separates personal profiles from shared global memories, fixes WebChat history alignment after edits and retries, and reduces graph, vector and conversation processing costs. [Download 2.16.3](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.3)
+
+### Changes
+
+- Automatic and manual summaries and the profile tool use the speaker’s profile in global mode. ([#544](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/544))
+- Shorter injection prompts follow the configured language and preserve user overrides. ([#541](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/541))
+- WebChat uses the host history IDs for chats and threads. Normal appends read four recent rows before expanding to 200 when necessary.
+- Graph queries use the status index to reduce archive scans. FAISS consumes candidate ID arrays directly. BM25 indexing leaves the query cache available for searches. ([#545](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/545))
+- Summary planning reads the session once. Idle session locks and connection pools from failed parallel startup are released.
+- CI uses the stable AstrBot `v4.30.4` release. The minimum supported host version is unchanged.
+
+### Upgrade
+
+In `global` mode, long-term memories remain shared. Profiles use the adapter instance, sender ID and persona. Existing global profiles remain available on the dashboard without automatic injection or migration. If you customized your group summary prompt, include the speaker’s `sender_id` from the message header in each `profile_updates` entry. Unattributed updates are skipped in multi-speaker windows.
+
+Reload the plugin after updating. No database migration or index rebuild is required. SQLite error 522 during sustained operation remains under investigation in [#534](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/534).
+
 ## 2.16.2 · December 8, 2026
 
 2.16.2 is a stability and reliability maintenance release fixing Windows FAISS OpenMP thread explosion, SQLite float expression index corruption after Python/SQLite upgrades, legacy shared graph-edge cascade deletion, literal backslash loss in JSON repair, and missing daily backup scheduling when only backups are enabled. It also adds the `migration_settings.sqlite_journal_mode` setting with rate-limited connection error diagnostics and moves plugin activation into AstrBot's official `async def initialize()` hook. [Download 2.16.2](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.2)

@@ -11,7 +11,6 @@
 """
 
 import asyncio
-import copy
 import math
 import time
 import weakref
@@ -94,7 +93,9 @@ class ConversationManager:
         # 否则回滚期间正在执行的总结会把已撤销内容写入长期记忆。
         self._session_revisions: dict[str, int] = {}
         # 每会话锁：使"修订号推进"与"带修订校验的游标更新"彼此原子
-        self._session_locks: dict[str, asyncio.Lock] = {}
+        self._session_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = (
+            weakref.WeakValueDictionary()
+        )
 
         logger.info(
             f"[ConversationManager] 初始化完成: "
@@ -860,12 +861,8 @@ class ConversationManager:
         return repaired
 
     def _summary_state_out_of_range(self, metadata: dict[str, Any], count: int) -> bool:
-        """游标倒挂或待处理范围越界？（判定与 store 的钳制规则严格一致）
-
-        直接在副本上跑 store 的 ``_clamp_summary_metadata`` 并看是否有改动，
-        避免"两套规则"漂移（例如不足一轮的 pending、非整数游标）。
-        """
-        return bool(self.store._clamp_summary_metadata(copy.deepcopy(metadata), count))
+        """Check a cursor snapshot without changing the metadata being persisted."""
+        return bool(self.store._clamp_summary_metadata(metadata.copy(), count))
 
     async def _repair_summary_state_locked(self, session_id: str) -> dict[str, Any]:
         """把总结游标/待处理范围钳制回当前消息数量内（调用方须持会话锁）。

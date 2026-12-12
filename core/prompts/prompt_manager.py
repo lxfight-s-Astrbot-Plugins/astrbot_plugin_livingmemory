@@ -15,6 +15,10 @@ from typing import Any
 
 from astrbot.api import logger
 
+from ..i18n_backend import current_language
+
+_LOCALIZED = {"memory_injection_header", "memory_injection_footer"}
+
 # ---------------------------------------------------------------------------
 # 提示词注册表
 # ---------------------------------------------------------------------------
@@ -194,7 +198,7 @@ class PromptManager:
     def __init__(self, data_dir: str = "") -> None:
         self._data_dir = Path(data_dir) if data_dir else None
         self._builtin_dir = Path(__file__).parent
-        self._cache: dict[str, str] = {}
+        self._cache: dict[tuple[str, str], str] = {}
 
     # ---- 公共 API ---------------------------------------------------------
 
@@ -234,12 +238,21 @@ class PromptManager:
         if prompt_id not in PROMPT_REGISTRY:
             raise KeyError(f"未知的提示词 ID: {prompt_id}")
 
-        if prompt_id in self._cache:
-            return self._cache[prompt_id]
+        key = (prompt_id, current_language() if prompt_id in _LOCALIZED else "zh")
+        if key not in self._cache:
+            path = self._builtin_path(prompt_id)
+            if self._data_dir:
+                custom = self._custom_path(prompt_id)
+                if custom.exists():
+                    path = custom
+            self._cache[key] = path.read_text(encoding="utf-8")
+        return self._cache[key]
 
-        content = self._read_prompt(prompt_id)
-        self._cache[prompt_id] = content
-        return content
+    def _builtin_path(self, prompt_id: str) -> Path:
+        directory = self._builtin_dir
+        if prompt_id in _LOCALIZED and current_language() != "zh":
+            directory /= current_language()
+        return directory / PROMPT_REGISTRY[prompt_id]["file"]
 
     def get_prompt_detail(self, prompt_id: str) -> dict[str, Any]:
         """获取单个提示词的完整信息（元数据 + 内容 + 是否自定义）。"""
@@ -266,7 +279,7 @@ class PromptManager:
         custom_path = self._custom_path(prompt_id)
         custom_path.parent.mkdir(parents=True, exist_ok=True)
         custom_path.write_text(content, encoding="utf-8")
-        self._cache[prompt_id] = content
+        self.invalidate_cache(prompt_id)
         logger.info(
             f"[PromptManager] 已保存自定义提示词 '{prompt_id}' -> {custom_path}"
         )
@@ -276,7 +289,7 @@ class PromptManager:
         if prompt_id not in PROMPT_REGISTRY:
             raise KeyError(f"未知的提示词 ID: {prompt_id}")
 
-        self._cache.pop(prompt_id, None)
+        self.invalidate_cache(prompt_id)
 
         if self._data_dir:
             custom_path = self._custom_path(prompt_id)
@@ -288,16 +301,18 @@ class PromptManager:
 
     def invalidate_cache(self, prompt_id: str | None = None) -> None:
         """清除缓存。不传参数则清除全部。"""
-        if prompt_id:
-            self._cache.pop(prompt_id, None)
-        else:
+        if not prompt_id:
             self._cache.clear()
+            return
+        for key in tuple(self._cache):
+            if key[0] == prompt_id:
+                del self._cache[key]
 
     def get_default_content(self, prompt_id: str) -> str:
         """获取内置默认内容（不碰缓存和自定义文件）。"""
         if prompt_id not in PROMPT_REGISTRY:
             raise KeyError(f"未知的提示词 ID: {prompt_id}")
-        builtin_path = self._builtin_dir / PROMPT_REGISTRY[prompt_id]["file"]
+        builtin_path = self._builtin_path(prompt_id)
         return builtin_path.read_text(encoding="utf-8")
 
     # ---- 内部方法 ---------------------------------------------------------
@@ -306,16 +321,3 @@ class PromptManager:
         """获取自定义提示词的文件路径。"""
         meta = PROMPT_REGISTRY[prompt_id]
         return self._data_dir / "prompts" / meta["file"]  # type: ignore[union-attr]
-
-    def _read_prompt(self, prompt_id: str) -> str:
-        """读取提示词内容：用户自定义覆盖优先，否则读内置 .txt。"""
-        file_name = PROMPT_REGISTRY[prompt_id]["file"]
-
-        if self._data_dir:
-            custom_path = self._custom_path(prompt_id)
-            if custom_path.exists():
-                logger.debug(f"[PromptManager] 加载自定义提示词 '{prompt_id}'")
-                return custom_path.read_text(encoding="utf-8")
-
-        logger.debug(f"[PromptManager] 加载内置提示词 '{prompt_id}'")
-        return (self._builtin_dir / file_name).read_text(encoding="utf-8")
