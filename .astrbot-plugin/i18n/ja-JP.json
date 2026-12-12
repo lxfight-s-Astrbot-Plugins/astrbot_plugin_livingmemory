@@ -139,6 +139,14 @@
                 "description": "純ベクトル検索へのフォールバック",
                 "hint": "ハイブリッド検索が失敗したか結果が空の場合、自動的に純ベクトル検索へフォールバックします。有効化を推奨します。"
             },
+            "embedding_query_prefix": {
+                "description": "検索用の接頭辞",
+                "hint": "モデルが必要とする場合のみ入力します。末尾の空白も含めます。"
+            },
+            "embedding_doc_prefix": {
+                "description": "文書用の接頭辞",
+                "hint": "空欄なら原文を使います。変更後は /lmem rebuild-index full と、グラフ使用時は /lmem rebuild-graph を実行します。"
+            },
             "rerank_enabled": {
                 "description": "Rerank（リランク）を有効化",
                 "hint": "RRF 融合後に Rerank モデルを呼び出し、クエリとの関連性で候補記憶を並べ替え、RRF 順位の代わりに関連性スコアの根拠とします。事前に AstrBot の「サービスプロバイダー」で Rerank タイプのプロバイダーを設定する必要があります。"

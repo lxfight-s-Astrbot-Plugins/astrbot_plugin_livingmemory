@@ -34,6 +34,8 @@ class RecallEngineConfig(BaseModel):
     memory_type_filter: str = Field(default="all", pattern="^(all|event_only)$")
     tokenizer: Literal["jieba", "builtin"] = "jieba"
     fallback_to_vector: bool = True
+    embedding_query_prefix: str = ""
+    embedding_doc_prefix: str = ""
     rerank_enabled: bool = False
     rerank_provider_id: str = ""
     rerank_candidates: int = Field(default=20, ge=2, le=100)

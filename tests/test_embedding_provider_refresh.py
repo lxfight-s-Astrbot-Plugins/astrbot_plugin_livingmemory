@@ -106,3 +106,30 @@ async def test_resolver_failure_does_not_break_recall(tmp_path: Path):
 
     assert await engine.search_memories("query") == []
     assert faiss_db.embedding_provider is old
+
+
+@pytest.mark.asyncio
+async def test_model_prefixes_separate_search_and_document_vectors(tmp_path):
+    from tests.real_engine_support import make_engine, close_engine
+    from tests.integration.test_real_db_end_to_end import _DeterministicEmbeddingProvider
+
+    calls = []
+
+    class Provider(_DeterministicEmbeddingProvider):
+        async def get_embedding(self, text):
+            calls.append(text)
+            return await super().get_embedding(text)
+
+    engine, db = await make_engine(tmp_path, embedding_provider=Provider(), config={
+        "embedding_query_prefix": "query: ", "embedding_doc_prefix": "doc: ",
+    })
+    try:
+        mid = await engine.add_memory("morning coffee", session_id="s")
+        assert (await engine.get_memory(mid))["text"] == "morning coffee"
+        await engine.search_memories("coffee", session_id="s")
+        _, vector = await engine.find_similar_memory("afternoon tea", return_embedding=True)
+        assert vector is not None
+        await engine.add_memory("afternoon tea", session_id="s", embedding=vector)
+        assert calls == ["doc: morning coffee", "query: coffee", "doc: afternoon tea"]
+    finally:
+        await close_engine(engine, db)

@@ -178,7 +178,8 @@ class VectorRetriever:
             )
 
         # 无预计算向量且无需截断时，沿用宿主向量库的完整插入路径
-        if embedding is None and insert_content == content:
+        prefix = self.config.get("embedding_doc_prefix", "")
+        if not prefix and embedding is None and insert_content == content:
             return await self.faiss_db.insert(content=content, metadata=metadata)
 
         # The document is the source of truth; only the embedding input is bounded.
@@ -189,7 +190,7 @@ class VectorRetriever:
 
         if embedding is None:
             embedding = await self.faiss_db.embedding_provider.get_embedding(
-                insert_content
+                prefix + insert_content
             )
         vector = np.asarray(embedding, dtype=np.float32)
         storage = self.faiss_db.embedding_storage
@@ -215,6 +216,8 @@ class VectorRetriever:
         k: int = 10,
         session_id: str | None = None,
         persona_id: str | None = None,
+        *,
+        document_query: bool = False,
     ) -> list[VectorResult]:
         """
         执行向量相似度搜索
@@ -231,19 +234,9 @@ class VectorRetriever:
         if not query or not query.strip():
             return []
 
-        processed_query = query
-
-        # 防止 embedding API token 超限：截断过长的查询文本
-        # 大多数 embedding 模型限制在 8192 tokens 以内，按字符数保守截断
-        _MAX_QUERY_CHARS = 2000
-        if len(processed_query) > _MAX_QUERY_CHARS:
-            from astrbot.api import logger as _logger
-
-            _logger.warning(
-                f"[VectorRetriever] 查询文本过长 ({len(processed_query)} 字符)，"
-                f"截断至 {_MAX_QUERY_CHARS} 字符以避免 token 超限"
-            )
-            processed_query = processed_query[:_MAX_QUERY_CHARS]
+        prefix_key = (
+            "embedding_doc_prefix" if document_query else "embedding_query_prefix"
+        )
 
         # 构建元数据过滤器
         metadata_filters = {}
@@ -254,7 +247,11 @@ class VectorRetriever:
             metadata_filters["persona_id"] = persona_id
 
         faiss_results = await retrieve_vectors(
-            self.faiss_db, processed_query, k, metadata_filters
+            self.faiss_db,
+            query,
+            k,
+            metadata_filters,
+            prefix=self.config.get(prefix_key, ""),
         )
 
         # 转换为VectorResult格式

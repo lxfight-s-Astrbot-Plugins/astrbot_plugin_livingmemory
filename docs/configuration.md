@@ -103,6 +103,8 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | `recall_engine.memory_type_filter` | `all` | 设为 `event_only` 可排除明确的纯偏好/关系记忆 |
 | `recall_engine.tokenizer` | `jieba` | 中文分词器：`jieba` 词级分词；`builtin` 内置分词、不导入 jieba、省约 55 MB 内存；切换后需 `/lmem rebuild-index` |
 | `recall_engine.fallback_to_vector` | `true` | 混合检索失败时降级到向量检索 |
+| `recall_engine.embedding_query_prefix` | `""` | 向量召回使用的查询前缀，包含末尾空格。 |
+| `recall_engine.embedding_doc_prefix` | `""` | 写入、查重、恢复和重建时的文档前缀。更改或清空后执行 `/lmem rebuild-index full`，使用图谱时再执行 `/lmem rebuild-graph`。 |
 | `recall_engine.rerank_enabled` | `false` | 启用 Rerank 模型对融合候选按查询相关性重排序 |
 | `recall_engine.rerank_provider_id` | `""` | 在 Dashboard 的「设置 → 记忆召回」选择重排序模型。启用重排序后，保存的选择从下一次召回生效。留空跳过。 |
 | `recall_engine.rerank_candidates` | `20` | 送入 Rerank 的融合候选数量（2–100），重排序后保留 top_k |

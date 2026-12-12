@@ -354,6 +354,7 @@ class MemoryQueryService(EngineService):
                     max(1, min(int(limit), 20)),
                     session_id=session_id,
                     persona_id=persona_id,
+                    document_query=True,
                 )
             except asyncio.CancelledError:
                 raise
@@ -368,7 +369,12 @@ class MemoryQueryService(EngineService):
             if return_embedding and len(content) <= 2000:
                 faiss_db = getattr(self.vector_retriever, "faiss_db", None)
                 provider = getattr(faiss_db, "embedding_provider", None)
-                task = cache.get((id(provider), content))
+                task = cache.get(
+                    (
+                        id(provider),
+                        self.config.get("embedding_doc_prefix", "") + content,
+                    )
+                )
                 if task is not None and task.done() and not task.cancelled():
                     try:
                         embedding = [float(value) for value in task.result()]

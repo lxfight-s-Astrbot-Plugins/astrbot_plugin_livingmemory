@@ -69,3 +69,7 @@ If status is healthy and search returns memories, the vector pipeline is working
 - **429 or rate limiting**: While rebuilding the index, increase `index_rebuild_settings.request_delay` and keep the batch size small.
 
 Changing the embedding model changes the vector space. A provider-fingerprint check triggers a full vector rebuild, or you can run `/lmem rebuild-index` manually. The graph index is rebuilt separately with `/lmem rebuild-graph` when needed. Avoid frequent model changes after choosing one.
+
+## Model-specific prefixes
+
+In Dashboard → Settings → Advanced, search for `embedding_query_prefix` and `embedding_doc_prefix`. Only fill these in if your model requires them. For example, a model that expects `query: ` and `passage: ` needs the trailing space. These strings only affect encoder input. After changing the document prefix, run `/lmem rebuild-index full` and, if enabled, `/lmem rebuild-graph`. This re-embeds stored content and may incur provider charges.

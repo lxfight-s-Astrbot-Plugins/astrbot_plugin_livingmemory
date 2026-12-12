@@ -523,3 +523,16 @@ async def test_cancelled_full_rebuild_resumes_from_shadow_checkpoint(tmp_path: P
     assert resumed_provider.calls == [["doc-2", "doc-3"], ["doc-4"]]
     assert resumed_engine.faiss_db.embedding_storage.index.ntotal == 5
     assert not checkpoint_path.exists()
+
+
+@pytest.mark.asyncio
+async def test_rebuild_uses_document_prefix_without_rewriting_text(tmp_path):
+    db_path = tmp_path / "memory.db"
+    _prepare_db(db_path, count=2)
+    provider = _DummyEmbeddingProvider()
+    engine = _DummyMemoryEngine(db_path, tmp_path / "memory.index", provider)
+    engine.config["embedding_doc_prefix"] = "passage: "
+    validator = IndexValidator(str(db_path), faiss_db=engine.faiss_db)
+    result = await validator.rebuild_indexes(engine, force_full_vector=True)
+    assert result["success"]
+    assert provider.calls == [["passage: doc-0", "passage: doc-1"]]

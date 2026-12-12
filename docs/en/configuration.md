@@ -105,6 +105,8 @@ History above `max_messages_per_session` first discards summarized messages. If 
 | `recall_engine.memory_type_filter` | `all` | Use `event_only` to exclude known preference-only or relationship-only memories |
 | `recall_engine.tokenizer` | `jieba` | Chinese tokenizer: `jieba` word segmentation, or `builtin` (no jieba import, ~55 MB less memory); run `/lmem rebuild-index` after switching |
 | `recall_engine.fallback_to_vector` | `true` | Falls back to vector search if hybrid retrieval fails |
+| `recall_engine.embedding_query_prefix` | `""` | Optional query prefix for document and graph retrieval. Preserve trailing spaces. |
+| `recall_engine.embedding_doc_prefix` | `""` | Prefix for documents, duplicate comparisons, restored records and index rebuilds. After changing or clearing it run `/lmem rebuild-index full`, then `/lmem rebuild-graph` if enabled. |
 | `recall_engine.rerank_enabled` | `false` | Reranks fused candidates by query relevance with a Rerank model |
 | `recall_engine.rerank_provider_id` | `""` | Choose a reranker in Dashboard Settings. Changes apply on the next recall when reranking is enabled. Leave blank to skip. |
 | `recall_engine.rerank_candidates` | `20` | Fused candidates sent to the Rerank model (2-100); top_k kept after reranking |

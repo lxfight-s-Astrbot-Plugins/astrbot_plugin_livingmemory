@@ -400,6 +400,8 @@ class PluginInitializer(
                 "recall_engine.retrieval_timeout_seconds", 10.0
             ),
             "fallback_enabled": get("recall_engine.fallback_to_vector", True),
+            "embedding_query_prefix": get("recall_engine.embedding_query_prefix", ""),
+            "embedding_doc_prefix": get("recall_engine.embedding_doc_prefix", ""),
             "rerank_enabled": get("recall_engine.rerank_enabled", False),
             "rerank_candidates": get("recall_engine.rerank_candidates", 20),
             "fusion_mode": get("recall_engine.fusion_mode", "score"),

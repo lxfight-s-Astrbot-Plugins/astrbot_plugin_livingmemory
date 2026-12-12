@@ -133,7 +133,10 @@ class IndexVectorRebuildMixin:
         ):
             batch_index += 1
             ids = [int(row[0]) for row in batch]
-            contents = [row[2] or "" for row in batch]
+            contents = [
+                memory_engine.config.get("embedding_doc_prefix", "") + (row[2] or "")
+                for row in batch
+            ]
             logger.info(
                 "向量补写批次开始: "
                 f"batch={batch_index}, size={len(ids)}, "
@@ -266,7 +269,11 @@ class IndexVectorRebuildMixin:
             ):
                 batch_index += 1
                 ids = [int(row[0]) for row in batch]
-                contents = [row[2] or "" for row in batch]
+                contents = [
+                    memory_engine.config.get("embedding_doc_prefix", "")
+                    + (row[2] or "")
+                    for row in batch
+                ]
                 logger.info(
                     "向量重建批次开始: "
                     f"batch={batch_index}, size={len(ids)}, "

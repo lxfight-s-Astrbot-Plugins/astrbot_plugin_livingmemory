@@ -139,6 +139,14 @@
                 "description": "Fallback to Pure Vector Search",
                 "hint": "Automatically fall back to pure vector search when hybrid retrieval fails or returns empty results. Recommended to keep enabled."
             },
+            "embedding_query_prefix": {
+                "description": "Embedding query prefix",
+                "hint": "Only for models that require a prefix, e.g. query: followed by a space."
+            },
+            "embedding_doc_prefix": {
+                "description": "Embedding document prefix",
+                "hint": "Leave empty for plain text. After changes run /lmem rebuild-index full and, for graphs, /lmem rebuild-graph."
+            },
             "rerank_enabled": {
                 "description": "Enable Rerank Reordering",
                 "hint": "After RRF fusion, call a Rerank model to reorder candidate memories by query relevance, replacing the RRF ranking as the relevance score source. Requires a Rerank-type provider configured in AstrBot."

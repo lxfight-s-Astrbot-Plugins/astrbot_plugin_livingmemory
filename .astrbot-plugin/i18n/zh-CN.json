@@ -139,6 +139,14 @@
                 "description": "降级到纯向量检索",
                 "hint": "混合检索失败或结果为空时，自动降级为纯向量检索。建议开启。"
             },
+            "embedding_query_prefix": {
+                "description": "向量查询前缀",
+                "hint": "仅在嵌入模型要求时填写，如 query: 后跟一个空格。"
+            },
+            "embedding_doc_prefix": {
+                "description": "向量文档前缀",
+                "hint": "留空使用原文。修改后执行 /lmem rebuild-index full，启用图谱时再执行 /lmem rebuild-graph。"
+            },
             "rerank_enabled": {
                 "description": "启用 Rerank 重排序",
                 "hint": "在 RRF 融合后调用 Rerank 模型对候选记忆按查询相关性重排序，替代 RRF 排名作为相关性评分来源。需先在 AstrBot「服务提供商」中配置一个 Rerank 类型提供商。"
