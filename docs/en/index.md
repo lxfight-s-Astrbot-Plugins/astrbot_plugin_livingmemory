@@ -14,7 +14,7 @@ hero:
       text: Quick Start
       link: /en/guide/getting-started
     - theme: alt
-      text: Get 2.16.2
+      text: Get 2.16.3
       link: /en/releases
 features:
   - title: Automatic long-term memory
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard and agent tools"]
 ```
 
-## 2.16.2 is released
+## 2.16.3 is released
 
-2.16.2 is a stability and reliability maintenance release fixing Windows FAISS OpenMP thread explosion, SQLite float expression index corruption after runtime upgrades, shared graph-edge cascade deletion, literal backslash loss in JSON repair, and backup-only scheduler startup, while adding `migration_settings.sqlite_journal_mode`, rate-limited connection error diagnostics, and AstrBot's `async def initialize()` lifecycle hook. Downloads and upgrade steps are available in [Releases and Upgrades](/en/releases).
+Version 2.16.3 separates personal profiles from shared global memories, fixes WebChat history alignment after edits and retries, and reduces graph, vector and conversation processing costs. [Releases and Upgrades](/en/releases)
 
 ## Who is this for?
 
