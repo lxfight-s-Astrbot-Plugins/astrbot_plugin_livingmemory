@@ -192,7 +192,7 @@
             },
             "inject_with_recent_context": {
                 "description": "Enable Cross-Turn Context Expansion",
-                "hint": "When enabled, memory retrieval appends the recent two dialogue turns to the current query, improving relevance for follow-up questions and reducing unrelated recalls."
+                "hint": "Include recent conversation in the query. Short follow-ups can reuse one previous hit if there is room."
             },
             "recent_context_max_age_seconds": {
                 "description": "Maximum Context Age (seconds)",

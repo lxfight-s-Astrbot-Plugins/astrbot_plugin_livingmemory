@@ -217,3 +217,38 @@ async def test_system_prompt_injection_mode_falls_back_to_temporary_parts(tmp_pa
         assert "燕麦拿铁" in _injected(req)
     finally:
         await close_handler(handler, manager, store, engine, db)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["follow", "archive", "reset", "switch_user", "new_topic"])
+async def test_short_follow_up_uses_one_live_previous_hit(tmp_path, action):
+    from tests.integration.test_real_db_end_to_end import _DeterministicEmbeddingProvider
+
+    class Encoder(_DeterministicEmbeddingProvider):
+        async def get_embedding(self, text):
+            index = 0 if text in ("remember", "budget 500") else 1
+            return [float(i == index) for i in range(self.get_dim())]
+
+    bundle = await make_handler(tmp_path, config={"recall_engine": {
+        "inject_with_recent_context": True,
+        "min_similarity_for_retrieval": 0.99,
+    }})
+    handler, _, _, engine, db = bundle
+    db.embedding_provider = Encoder()
+    try:
+        mid = await engine.add_memory("budget 500", session_id=SCOPE)
+        first = _req("remember")
+        await handler.handle_memory_recall(_Event("remember"), first)
+        assert "budget 500" in _injected(first)
+        follow = _Event("那时候多少钱？" if action != "new_topic" else "我想聊聊旅游")
+        if action == "archive":
+            await engine.archive_memories([mid])
+        elif action == "reset":
+            await handler.handle_session_reset(follow)
+        elif action == "switch_user":
+            follow.sender_id = "user-2"
+        req = _req(follow.message_str)
+        await handler.handle_memory_recall(follow, req)
+        assert ("budget 500" in _injected(req)) == (action == "follow")
+    finally:
+        await close_handler(*bundle)
