@@ -258,12 +258,18 @@ class EventMemoryAccess:
 
     def profile_scope(self, event: Any) -> str | None:
         """Keep shared memory retrieval separate from personal profile access."""
+        if not self.allowed:
+            return None
         if self.scope == GLOBAL_MEMORY_SCOPE:
             return global_profile_scope(
-                event.unified_msg_origin,
+                _event_value(event, "unified_msg_origin", "unified_msg_origin"),
                 _event_value(event, "get_sender_id", "sender_id"),
             )
-        return self.scope
+        if self.scope:
+            return self.scope
+        # legacy 模式关闭会话过滤且未配置 isolated_sessions 时，resolve_memory_scope
+        # 返回 None 以放开跨会话记忆检索，但档案写入链路回退到 session_id（#550）。
+        return _event_value(event, "unified_msg_origin", "unified_msg_origin") or None
 
     @property
     def extra_read_scopes(self) -> list[str]:
