@@ -251,6 +251,15 @@ async def test_idle_retry_cooldown_is_per_session(idle_bundle):
     await _wait_for_summary(handler)
     assert provider.calls == calls_after_failure + 1
 
+    # A failure recorded after the scan must also stop an already queued job.
+    last_message = await manager.store.get_last_message(session_id)
+    task = await handler._memory_reflection.schedule_idle_reflection(
+        session_id, last_message.id
+    )
+    assert task is not None
+    await task
+    assert provider.calls == calls_after_failure + 1
+
     # A fresh monitor must honor the stored cooldown as well.
     monitor = idle_summary.IdleSummaryMonitor(handler._memory_reflection)
     for elapsed in (60, 90, 120, 299):
