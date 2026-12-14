@@ -131,8 +131,10 @@ async def test_save_index_debounces_into_single_write(tmp_path, monkeypatch):
 
     monkeypatch.setattr(faiss_async_persist, "_write_index_atomic", counting_write)
 
+    previous_tasks = asyncio.all_tasks()
     for _ in range(5):
         await storage.save_index()
+    assert len(asyncio.all_tasks() - previous_tasks) <= 1
     # 防抖窗口未结束，不应有任何写盘
     assert write_count == 0
 
@@ -152,12 +154,13 @@ async def test_flush_now_writes_pending_immediately(tmp_path):
     persister = install_async_persist(storage, debounce_seconds=600)
 
     await storage.save_index()
+    await asyncio.sleep(0)  # Let the worker enter the long quiet period.
     assert not Path(storage.path).exists()
 
     await persister.flush_now()
     loaded = faiss.read_index(storage.path)
     assert loaded.ntotal == 20
-    await persister.aclose()
+    await asyncio.wait_for(persister.aclose(), timeout=2)
 
 
 @pytest.mark.asyncio

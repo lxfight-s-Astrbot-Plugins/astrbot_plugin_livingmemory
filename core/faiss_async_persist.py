@@ -10,14 +10,13 @@
 1. 读写锁（asyncio readers-writer lock）把「修改索引」与「查询/写盘」分离。
    增删是写者，独占索引；查询与写盘都是读者，可以互相并发（两者都只读索引）。
    写盘期间查询不再排队，只有新的增删等待写盘完成；查询与写盘分别跑在不同
-   线程池（写盘用单线程 executor 保证顺序，查询用默认线程池），互不阻塞；
+   线程池（写盘用单线程 executor 保证顺序，查询用有界线程池），互不阻塞；
 2. 写盘在单线程 executor 中执行 ``faiss.write_index``：流式写盘，不额外占用
    与索引等量的内存；先写同目录临时文件再 ``os.replace`` 原子覆盖，同卷
    rename 原子，进程中途被杀不会留下写了一半的索引文件。Windows 非 ASCII
    路径改经 ``write_index_safe`` 的纯 ASCII 临时文件中转，不再只依赖
    ``faiss.write_index`` 的全局 monkey-patch（见 core/plugin_initializer_faiss.py，#290）；
-3. 防抖合并：``save_index`` 只标记脏并排一个延迟落盘任务，任务醒来时若已有
-   更新的落盘请求（序号守卫）就直接跳过，于是窗口内的多次变更只写盘一次。
+3. 每个索引只保留一个延迟落盘任务，连续写入时更新截止时间。
 
 读路径（search）只持有读锁：写盘只读索引，与查询并发安全（本插件只使用
 IndexIDMap(IndexFlatL2)，其查询不在索引上留下可变状态）；读锁的作用仅是
@@ -160,10 +159,9 @@ class AsyncIndexPersister:
             thread_name_prefix="lmem-faiss-search",
             initializer=_init_faiss_search_worker,
         )
-        self._debounce_tasks: set[asyncio.Task] = set()
-        self._pending_write: asyncio.Future | None = None
+        self._debounce_task: asyncio.Task[None] | None = None
+        self._flush_at: float | None = None
         self._dirty = False
-        self._seq = 0
         self._closed = False
 
     def wrap_mutation_methods(self) -> None:
@@ -181,43 +179,30 @@ class AsyncIndexPersister:
             setattr(self._storage, name, wrapper)
 
     async def save_index(self) -> None:
-        """替换后的 save_index：标记脏并排一个延迟落盘任务。
-
-        这里不取消上一个延迟任务：任务醒来后靠序号守卫判断自己是否已过期，
-        合并效果与取消相同；而取消一个已进入写盘的任务，会在写盘线程仍在
-        运行时释放变更锁，使后续增删与写盘并发。
-        """
-        if self._closed:
-            return
-        if self._storage.index is None or not self._storage.path:
+        """Extend the quiet period without spawning a sleeper for every mutation."""
+        if self._closed or self._storage.index is None or not self._storage.path:
             return
         self._dirty = True
-        self._seq += 1
-        task = asyncio.create_task(self._debounced_flush(self._seq))
-        self._debounce_tasks.add(task)
-        task.add_done_callback(self._debounce_tasks.discard)
+        loop = asyncio.get_running_loop()
+        self._flush_at = loop.time() + self._debounce_seconds
+        if self._debounce_task is None or self._debounce_task.done():
+            self._debounce_task = loop.create_task(self._debounced_flush())
 
-    async def _debounced_flush(self, seq: int) -> None:
-        try:
-            if self._debounce_seconds > 0:
-                await asyncio.sleep(self._debounce_seconds)
-            await self._do_flush(seq)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            # dirty 保持为 True，下次变更或 flush_now 会重试
-            logger.error("[FAISS] 索引异步落盘失败，将在下次变更时重试", exc_info=True)
+    async def _debounced_flush(self) -> None:
+        loop = asyncio.get_running_loop()
+        while self._flush_at is not None:
+            delay = self._flush_at - loop.time()
+            if delay > 0:
+                await asyncio.sleep(delay)
+                continue
+            self._flush_at = None
+            try:
+                await self._do_flush()
+            except Exception:
+                logger.error("[FAISS] Failed to persist index", exc_info=True)
 
-    async def _do_flush(self, seq: int | None = None, *, force: bool = False) -> None:
-        """把当前索引状态写入磁盘。
-
-        Args:
-            seq: 调用方看到的落盘序号；非 force 模式下序号过期说明已有更新的
-                落盘请求排队，直接跳过以省一次整文件 I/O。
-            force: 忽略序号守卫，确保当前状态写盘（flush_now / aclose / 重建换文件前）。
-        """
-        if not force and (seq != self._seq or not self._dirty):
-            return
+    async def _do_flush(self) -> None:
+        """Serialize writes, including explicit flushes before an index swap."""
         loop = asyncio.get_running_loop()
         async with self._flush_lock:
             if not self._dirty:
@@ -234,15 +219,11 @@ class AsyncIndexPersister:
                 fut = loop.run_in_executor(
                     self._executor, _write_index_atomic, index, path
                 )
-                self._pending_write = fut
                 try:
                     await asyncio.shield(fut)
                 except asyncio.CancelledError:
                     await fut
                     raise
-                finally:
-                    if self._pending_write is fut:
-                        self._pending_write = None
                 # 落盘期间增删被读锁挡住，写入内容即当前索引状态，脏标记可整体清掉
                 self._dirty = False
 
@@ -255,12 +236,17 @@ class AsyncIndexPersister:
         """
         if self._closed:
             return
-        # 序号自增使所有已排队的延迟落盘任务失效，无需逐个取消
-        self._seq += 1
-        await self._do_flush(force=True)
-        pending = self._pending_write
-        if pending is not None:
-            await pending
+        await self._flush_pending()
+
+    async def _flush_pending(self) -> None:
+        # Cancel only a sleeping task. The flush lock waits for any writer in flight.
+        task = self._debounce_task
+        if task is not None and self._flush_at is not None:
+            self._debounce_task = None
+            self._flush_at = None
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        await self._do_flush()
 
     async def search(self, vector, k, *, params=None):
         """Search off the event loop; only index mutations exclude it.
@@ -303,19 +289,8 @@ class AsyncIndexPersister:
         if self._closed:
             return
         self._closed = True
-        self._seq += 1
-        # 取消仍在等待防抖窗口的落盘任务，并等它们解开（可能持有变更锁）
-        pending_tasks = list(self._debounce_tasks)
-        for task in pending_tasks:
-            task.cancel()
-        if pending_tasks:
-            await asyncio.gather(*pending_tasks, return_exceptions=True)
         try:
-            if self._dirty:
-                await self._do_flush(force=True)
-            pending = self._pending_write
-            if pending is not None:
-                await pending
+            await self._flush_pending()
         except Exception:
             logger.error("[FAISS] 关闭前落盘索引失败", exc_info=True)
 
