@@ -7,15 +7,16 @@ AstrBot 的 OpenAI 兼容 Provider 在响应出现 ``tool_calls`` 时会把
 断言对象是真实 SQLite 会话库里的消息，而不是协作对象的调用记录。
 """
 
-from unittest.mock import Mock
+from types import SimpleNamespace
 
 import pytest
-
-from types import SimpleNamespace
 
 from astrbot.core.message.components import Plain
 
 from tests.real_engine_support import (
+    SummaryProvider,
+    close_handler,
+    make_handler,
     make_handler_bundle as _make_real_handler,
 )
 
@@ -172,24 +173,16 @@ async def test_assistant_role_with_tool_markers_is_stored_without_reflection(
 @pytest.mark.asyncio
 async def test_plain_assistant_round_is_stored_and_summarized(tmp_path):
     """普通轮次行为不变：写入会话库，并由后台任务总结成长期记忆。"""
-    engine = Mock()
-    engine.add_memory = Mock()
-    handler, manager, store = await _make_real_handler(tmp_path, memory_engine=engine)
-    handler.config_manager = type(handler.config_manager)(
-        {
-            "recall_engine": {"top_k": 3},
-            "reflection_engine": {"summary_trigger_rounds": 1},
-            "session_manager": {"max_messages_per_session": 100},
-            "filtering_settings": {"use_persona_filtering": False},
-        }
-    )
+    bundle = await make_handler(tmp_path, llm_provider=SummaryProvider())
+    handler, manager, _, engine, _ = bundle
     event = _make_event()
     try:
+        await manager.add_message_from_event(event, "user", "周末跑步")
         await handler.handle_memory_reflection(event, _make_resp("普通助手回复"))
-
+        await handler.shutdown()
         assert await _assistant_messages(manager, event.unified_msg_origin) == [
             "普通助手回复"
         ]
+        assert (await engine.get_statistics())["total_memories"] == 1
     finally:
-        await handler.shutdown()
-        await store.close()
+        await close_handler(*bundle)

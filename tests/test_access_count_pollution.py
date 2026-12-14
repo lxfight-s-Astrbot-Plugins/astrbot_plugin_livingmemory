@@ -17,7 +17,6 @@ import pytest_asyncio
 from astrbot_plugin_livingmemory.core.managers.memory_engine import MemoryEngine
 from astrbot_plugin_livingmemory.core.retrieval.hybrid_retriever import HybridResult
 
-from tests.real_engine_support import make_handler_bundle as _make_real_handler
 from tests.test_agentic_engine_retrieval import _make_engine as _make_agentic_engine
 from tests.test_agentic_tools import (
     _config as _agentic_config,
