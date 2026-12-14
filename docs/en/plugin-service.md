@@ -46,3 +46,5 @@ async def read_memories(ctx, grant, query, *, origin=None):
 ## Access boundaries
 
 Live and scheduled grants are distinct. Both obey current allowlists, blacklists, persona and scope rules. Even in shared pools, only active public content from the same origin is eligible. Private, archived, superseded, consolidated and deduplicated records and expired facts are excluded. An unresolved persona prevents access. In user scope, jobs without a speaker can only read enabled shared group channels. Raw transcripts, profiles, writing and deletion are unavailable.
+
+Origin filters apply before candidate ranking and limits. Reloading the plugin stops in-flight reads with `ServiceUnavailableError`. Acquire a new handle on the next request.

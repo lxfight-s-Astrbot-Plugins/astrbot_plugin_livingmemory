@@ -208,3 +208,36 @@ async def test_unload_during_recall_releases_reader_not_consumer(tmp_path, monke
         finally:
             registry._remove(owner)
             await fresh.terminate()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["recent", "search"])
+async def test_origin_filter_precedes_candidate_limit(service, method):
+    plugin, client = service
+    grant = (await create_grant(plugin))["token"]
+    engine = plugin.initializer.memory_engine
+    target = await engine.add_memory(
+        "tea green",
+        GLOBAL_MEMORY_SCOPE,
+        persona_id="tea",
+        metadata={"source_session_id": ORIGIN},
+    )
+    for i in range(18):
+        await engine.add_memory(
+            "tea",
+            GLOBAL_MEMORY_SCOPE,
+            persona_id="tea",
+            metadata={"source_session_id": OTHER},
+        )
+    for i in range(4):
+        await engine.add_memory(
+            "tea",
+            GLOBAL_MEMORY_SCOPE,
+            persona_id="tea",
+            metadata={"source_session_id": ORIGIN, "consolidated_from": [1, 2]},
+        )
+    with event_context(message()):
+        for limit in (1, 5, 20):
+            args = ("tea",) if method == "search" else ()
+            rows = await getattr(client, method)(*args, grant=grant, limit=limit)
+            assert [row["id"] for row in rows] == [target]

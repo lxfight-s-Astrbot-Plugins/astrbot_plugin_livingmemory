@@ -15,7 +15,7 @@ import aiosqlite
 from astrbot.api import logger
 
 from ...storage.sqlite_connection import SQLiteReader, open_connection
-from ..memory_scope import adapter_sql, memory_scope_sql
+from ..memory_scope import adapter_sql, memory_scope_sql, plugin_origin_sql
 from ..processors.text_processor import TextProcessor
 
 _CJK_RUN = re.compile(r"[一-鿿]+")
@@ -178,6 +178,8 @@ class BM25Retriever:
         limit: int = 50,
         session_id: str | None = None,
         persona_id: str | None = None,
+        *,
+        origin: str | None = None,
     ) -> list[BM25Result]:
         """
         执行BM25搜索
@@ -213,10 +215,15 @@ class BM25Retriever:
 
         # Apply scope and status before LIMIT so other sessions cannot crowd out hits.
         metadata_sql = "CASE WHEN json_valid(d.metadata) THEN d.metadata ELSE '{}' END"
-        filters = [
-            f"COALESCE(json_extract({metadata_sql}, '$.status'), 'active') = 'active'"
-        ]
         params = [fts_query]
+        if origin:
+            clause, values = plugin_origin_sql(metadata_sql, origin)
+            filters = [clause]
+            params.extend(values)
+        else:
+            filters = [
+                f"COALESCE(json_extract({metadata_sql}, '$.status'), 'active') = 'active'"
+            ]
         adapter_filter, adapter_params = adapter_sql(metadata_sql)
         filters.append(adapter_filter)
         params.extend(adapter_params)

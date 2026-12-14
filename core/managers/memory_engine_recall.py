@@ -18,6 +18,7 @@ from ..memory_scope import (
     memory_scope_visible,
     merge_memory_scopes,
     normalize_memory_scopes,
+    plugin_origin_sql,
 )
 from ..retrieval.hybrid_retriever import HybridResult
 from ..retrieval.recall_trace import current_trace_context, snapshot_candidates
@@ -642,10 +643,14 @@ class MemoryRecallService(EngineService):
         if count <= 0 or self.db_connection is None:
             return []
 
-        conditions = [
-            "COALESCE(json_extract(metadata, '$.status'), 'active') = 'active'"
-        ]
-        params: list[Any] = []
+        if origin:
+            clause, params = plugin_origin_sql("metadata", origin)
+            conditions = [clause]
+        else:
+            conditions = [
+                "COALESCE(json_extract(metadata, '$.status'), 'active') = 'active'"
+            ]
+            params = []
         scope_clause, scope_params = memory_scope_sql(
             "json_extract(metadata, '$.session_id')", session_id
         )
@@ -659,16 +664,7 @@ class MemoryRecallService(EngineService):
         conditions.append(ownership)
         params.extend(ownership_params)
         max_age_hours = max(0, int(self.config.get("recent_memory_max_age_hours", 72)))
-        if origin:
-            conditions.extend(
-                [
-                    "COALESCE(json_extract(metadata, '$.source_session_id'), json_extract(metadata, '$.session_id')) = ?",
-                    "COALESCE(json_extract(metadata, '$.visibility'), 'public') = 'public'",
-                    "json_extract(metadata, '$.superseded_by') IS NULL",
-                ]
-            )
-            params.append(origin)
-        elif max_age_hours > 0:
+        if not origin and max_age_hours > 0:
             # 表达式与 idx_doc_create_time 逐字匹配，可走索引范围扫描
             conditions.append(
                 "COALESCE(CAST(json_extract(metadata, '$.create_time') AS REAL), 0) >= ?"

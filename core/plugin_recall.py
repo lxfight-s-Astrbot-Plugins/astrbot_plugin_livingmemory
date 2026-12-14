@@ -126,7 +126,7 @@ class PluginRecall:
                 engine._sync_embedding_provider()
                 # No remote reranking or shared result cache before origin filtering.
                 rows = await engine.hybrid_retriever.search(
-                    query, limit * 3, scopes, persona, allow_rerank=False
+                    query, limit * 3, scopes, persona, allow_rerank=False, origin=origin
                 )
                 rows = recall._filter_by_retrieval_policy(rows)
             visible = [row for row in rows if _visible(row.metadata, origin, persona)]

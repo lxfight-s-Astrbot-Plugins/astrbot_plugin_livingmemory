@@ -11,20 +11,21 @@ from ..memory_scope import (
     adapter_visible,
     current_adapter_access,
     normalize_memory_scopes,
+    plugin_origin_sql,
 )
 
 query_embeddings = ContextVar("livingmemory_query_embeddings", default=None)
 
 
 async def retrieve_documents(
-    db, metadata_filters, ids=None, limit=100, offset=0, *, ids_only=False
+    db, metadata_filters, ids=None, limit=100, offset=0, *, ids_only=False, origin=None
 ):
     """Apply request ownership in SQL before limiting host document reads."""
     predicate, adapters = adapter_sql("metadata")
     multi_value_filters = any(
         isinstance(value, (list, tuple, set)) for value in metadata_filters.values()
     )
-    if not ids_only and not adapters and not multi_value_filters:
+    if not origin and not ids_only and not adapters and not multi_value_filters:
         return await db.document_storage.get_documents(
             metadata_filters=metadata_filters, ids=ids, limit=limit, offset=offset
         )
@@ -34,6 +35,12 @@ async def retrieve_documents(
     for i in range(len(adapters)):
         predicate = predicate.replace("?", f":adapter_{i}", 1)
     conditions = [predicate]
+    if origin:
+        clause, params = plugin_origin_sql("metadata", origin)
+        for i, value in enumerate(params):
+            clause = clause.replace("?", f":origin_{i}", 1)
+            values[f"origin_{i}"] = value
+        conditions.append(clause)
     for key, value in metadata_filters.items():
         scopes = normalize_memory_scopes(value)
         if scopes is not None:
@@ -70,7 +77,9 @@ async def retrieve_documents(
         ]
 
 
-async def retrieve_vectors(db, query, k, filters, *, source_key="id", prefix=""):
+async def retrieve_vectors(
+    db, query, k, filters, *, source_key="id", prefix="", origin=None
+):
     """Retrieve unique active candidates without repeating the embedding request.
 
     Args:
@@ -102,7 +111,7 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id", prefix="")
 
         access = current_adapter_access.get()
         adapter_restricted = access is not None and access.adapter_ids is not None
-        if filters or adapter_restricted:
+        if filters or adapter_restricted or origin:
             import faiss
 
             # 先把作用域内的文档 id 取出来，用 IDSelectorBatch 一次过滤。
@@ -113,6 +122,7 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id", prefix="")
                 filters,
                 limit=None if adapter_restricted else cap + 1,
                 ids_only=True,
+                origin=origin,
             )
             if not allowed_ids.size:
                 return []
@@ -166,6 +176,7 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id", prefix="")
                     db,
                     metadata_filters=filters,
                     ids=new_ids,
+                    origin=origin,
                     limit=len(new_ids),
                 )
                 documents_by_id.update(

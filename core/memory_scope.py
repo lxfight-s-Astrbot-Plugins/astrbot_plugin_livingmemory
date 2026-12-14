@@ -461,6 +461,21 @@ def memory_scope_sql(
     return f"{column} IN ({placeholders})", scopes
 
 
+def plugin_origin_sql(column: str, origin: str) -> tuple[str, list[str]]:
+    """Restrict public plugin candidates before ranking a shared memory pool."""
+    return (
+        f"COALESCE(json_extract({column}, '$.source_session_id'), json_extract({column}, '$.session_id')) = ?"
+        f" AND (json_extract({column}, '$.adapter_id') IS NULL OR json_extract({column}, '$.adapter_id') = ?)"
+        f" AND COALESCE(json_extract({column}, '$.visibility'), 'public') = 'public'"
+        f" AND COALESCE(json_extract({column}, '$.status'), 'active') = 'active'"
+        f" AND json_extract({column}, '$.superseded_by') IS NULL"
+        f" AND COALESCE(json_array_length({column}, '$.source_windows'), 0) = 0"
+        f" AND COALESCE(json_array_length({column}, '$.consolidated_from'), 0) = 0"
+        f" AND COALESCE(json_extract({column}, '$.dedup_merge_count'), 0) = 0",
+        [origin, origin.partition(":")[0]],
+    )
+
+
 def memory_scope_visible(
     metadata: dict[str, Any], scope_filter: MemoryScopeFilter
 ) -> bool:
