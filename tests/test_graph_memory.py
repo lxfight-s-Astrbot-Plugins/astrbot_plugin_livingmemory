@@ -943,7 +943,7 @@ async def test_graph_retrieval_keeps_memories_without_status(
 
         # Commit from another connection just before the node SELECT, after
         # a separate archive probe would have seen only active documents.
-        async with store._read_connect() as reader:
+        async with store._reader.connect() as reader:
             execute = reader.execute
             changed = False
 
@@ -1058,7 +1058,7 @@ async def test_indexed_node_archive_filter_avoids_document_scans(
             progress_calls += 1
             return 0
 
-        async with store._read_connect() as reader:
+        async with store._reader.connect() as reader:
             await reader.set_progress_handler(count_progress, 100)
             try:
                 found = await store.search_nodes_by_tokens(["苏州"])

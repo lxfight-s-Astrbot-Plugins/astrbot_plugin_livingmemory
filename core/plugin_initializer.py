@@ -489,13 +489,13 @@ class PluginInitializer(
             # TypeError: 'PosixPath' object is not subscriptable
             new_config = self._build_memory_engine_config(self._storage)
             self.memory_engine.config.update(new_config)
-            self.memory_engine._search_cache_enabled = bool(
+            self.memory_engine.recall_cache.enabled = bool(
                 new_config.get("search_cache_enabled", True)
             )
-            self.memory_engine._search_cache_ttl = float(
+            self.memory_engine.recall_cache.ttl = float(
                 new_config.get("search_cache_ttl_seconds", 45.0)
             )
-            self.memory_engine._search_cache_max_size = int(
+            self.memory_engine.recall_cache.max_size = int(
                 new_config.get("search_cache_max_size", 256)
             )
             if self.memory_engine.hybrid_retriever is not None:
@@ -696,11 +696,15 @@ class PluginInitializer(
 
     async def close_storage(self) -> None:
         """Release storage on unload or after an interrupted initialization."""
+        self._initialization_complete = False
         try:
             await self.stop_scheduler()
         except Exception:
             logger.warning("Failed to stop scheduler", exc_info=True)
         await self.shutdown_index_persisters()
+        self._storage = None
+        self.index_validator = None
+        self.consolidation_manager = None
         if self.conversation_manager is not None:
             try:
                 await self.conversation_manager.store.close()

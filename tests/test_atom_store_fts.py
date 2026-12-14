@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
+from unittest.mock import Mock
 
+import aiosqlite
 import pytest
 
-import astrbot_plugin_livingmemory.storage.atom_store as atom_store_mod
 from astrbot_plugin_livingmemory.core.models.memory_atom import AtomStatus, MemoryAtom
 from astrbot_plugin_livingmemory.core.processors.text_processor import TextProcessor
 from astrbot_plugin_livingmemory.storage.atom_store import AtomStore
@@ -146,16 +147,6 @@ async def test_read_connection_is_reused_until_closed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """开启 cache_reads 后查询复用同一条连接，close 之后可重新建立。"""
-    real_open = atom_store_mod.open_connection
-    opened: list[object] = []
-
-    async def spy_open(db_path: str, **kwargs):
-        connection = await real_open(db_path, **kwargs)
-        opened.append(connection)
-        return connection
-
-    monkeypatch.setattr(atom_store_mod, "open_connection", spy_open)
-
     store = AtomStore(
         str(tmp_path / "atoms_reuse.db"),
         cache_reads=True,
@@ -163,15 +154,16 @@ async def test_read_connection_is_reused_until_closed(
     )
     await store.initialize()
     await _insert_atom(store, "张三喜欢喝咖啡")
-    opened.clear()
+    connect = Mock(wraps=aiosqlite.connect)
+    monkeypatch.setattr(aiosqlite, "connect", connect)
 
     await store.search_fts("咖啡", limit=5)
     await store.search_fts("咖啡", limit=5)
-    assert len(opened) == 1
+    assert connect.call_count == 1
 
     await store.close()
     await store.search_fts("咖啡", limit=5)
-    assert len(opened) == 2
+    assert connect.call_count == 2
     await store.close()
 
 

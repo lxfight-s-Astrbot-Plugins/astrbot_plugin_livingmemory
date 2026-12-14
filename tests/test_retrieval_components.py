@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import AsyncMock, call
+from unittest.mock import AsyncMock, Mock, call
 
 import aiosqlite
 import pytest
@@ -1424,7 +1424,6 @@ async def test_bm25_read_connection_is_reused_until_closed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
     """开启 cache_reads 后查询复用同一条连接，close 之后可重新建立。"""
-    import astrbot_plugin_livingmemory.core.retrieval.bm25_retriever as bm25_mod
 
     db_path = str(tmp_path / "bm25_reuse.db")
     retriever = BM25Retriever(db_path, TextProcessor(), cache_reads=True)
@@ -1441,23 +1440,16 @@ async def test_bm25_read_connection_is_reused_until_closed(
         await db.commit()
     await retriever.add_document(1, "我喜欢编程和Python", {"session_id": "s1"})
 
-    real_open = bm25_mod.open_connection
-    opened: list[object] = []
-
-    async def spy_open(target: str, **kwargs):
-        connection = await real_open(target, **kwargs)
-        opened.append(connection)
-        return connection
-
-    monkeypatch.setattr(bm25_mod, "open_connection", spy_open)
+    connect = Mock(wraps=aiosqlite.connect)
+    monkeypatch.setattr(aiosqlite, "connect", connect)
 
     await retriever.search("编程", limit=5)
     await retriever.search("Python", limit=5)
-    assert len(opened) == 1
+    assert connect.call_count == 1
 
     await retriever.close()
     await retriever.search("编程", limit=5)
-    assert len(opened) == 2
+    assert connect.call_count == 2
     await retriever.close()
 
 
@@ -1478,10 +1470,10 @@ async def test_bm25_default_opens_one_connection_per_search(tmp_path: Path):
         )
         await db.commit()
     await retriever.add_document(1, "我喜欢编程和Python", {})
-    assert retriever._read_conn is None
-    assert retriever._cache_reads is False
+    assert retriever._reader.connection is None
+    assert retriever._reader.reuse is False
     await retriever.search("编程", limit=5)
-    assert retriever._read_conn is None
+    assert retriever._reader.connection is None
     await retriever.close()
 
 
@@ -1704,21 +1696,8 @@ def test_hybrid_mmr_deduplicates_chinese_sentences_without_spaces():
 async def test_cached_read_connection_is_opened_once_under_concurrency(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from astrbot_plugin_livingmemory.storage import sqlite_connection
-
-    real_open = sqlite_connection.open_connection
-    open_calls = 0
-
-    async def counting_open(db_path, **kwargs):
-        nonlocal open_calls
-        await asyncio.sleep(0.01)
-        open_calls += 1
-        return await real_open(db_path, **kwargs)
-
-    monkeypatch.setattr(
-        "astrbot_plugin_livingmemory.core.retrieval.bm25_retriever.open_connection",
-        counting_open,
-    )
+    connect = Mock(wraps=aiosqlite.connect)
+    monkeypatch.setattr(aiosqlite, "connect", connect)
     retriever = BM25Retriever(
         str(tmp_path / "concurrent_read.db"),
         TextProcessor(),
@@ -1726,9 +1705,9 @@ async def test_cached_read_connection_is_opened_once_under_concurrency(
     )
 
     async def _use_conn():
-        async with retriever._read_connect() as conn:
+        async with retriever._reader.connect() as conn:
             assert conn is not None
 
     await asyncio.gather(*(_use_conn() for _ in range(8)))
-    assert open_calls == 1
+    assert connect.call_count == 1
     await retriever.close()

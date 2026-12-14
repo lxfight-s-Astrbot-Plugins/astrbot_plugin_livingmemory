@@ -7,20 +7,20 @@ import aiosqlite
 import pytest
 
 from astrbot_plugin_livingmemory.core.managers.memory_engine_crud import (
-    MemoryEngineCrudMixin,
+    MemoryCrudService,
 )
 from astrbot_plugin_livingmemory.core.managers.memory_engine_agentic import (
-    MemoryEngineAgenticMixin,
+    AgenticRecallService,
 )
 from astrbot_plugin_livingmemory.core.managers.memory_engine_recall import (
-    MemoryEngineRecallMixin,
+    MemoryRecallService,
 )
 from astrbot_plugin_livingmemory.core.retrieval.hybrid_retriever import HybridResult
 from astrbot_plugin_livingmemory.core.utils import format_memories_for_injection
 
 
 class _RecallEngine(
-    MemoryEngineRecallMixin, MemoryEngineCrudMixin, MemoryEngineAgenticMixin
+    MemoryRecallService, MemoryCrudService, AgenticRecallService
 ):
     """Exercise production SQL/lifecycle code without starting vector services."""
 

@@ -1,6 +1,6 @@
 """GraphStore 的读取方法与图快照组装。
 
-宿主契约：``_connect`` / ``_read_connect`` 连接工厂与
+宿主契约：``_connect`` / ``_reader.connect`` 连接工厂与
 ``_NODE_TOKEN_QUERY_BATCH_SIZE`` 批量常量由 ``GraphStore`` 提供。
 """
 
@@ -189,7 +189,7 @@ class GraphStoreReadMixin:
         return {node_id: value / peak for node_id, value in raw.items()}
 
     async def list_vector_doc_ids(self) -> list[int]:
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             cursor = await db.execute(
                 "SELECT DISTINCT vector_doc_id FROM graph_entries "
                 "WHERE vector_doc_id IS NOT NULL"
@@ -197,7 +197,7 @@ class GraphStoreReadMixin:
             return [int(row[0]) for row in await cursor.fetchall()]
 
     async def list_vector_doc_ids_by_source(self) -> dict[int, list[int]]:
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             cursor = await db.execute(
                 """
                 SELECT source_memory_id, vector_doc_id
@@ -214,7 +214,7 @@ class GraphStoreReadMixin:
     async def iter_memory_entry_groups(self, batch_size: int = 100):
         """Yield graph-vector payloads grouped by source memory."""
         last_memory_id = -1
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             while True:
                 cursor = await db.execute(
                     """
@@ -279,7 +279,7 @@ class GraphStoreReadMixin:
         filters.append(ownership)
         params.extend(ownership_params)
 
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             archived_exclusion = await self._archived_memory_exclusion(
                 db, "ge.source_memory_id"
@@ -356,7 +356,7 @@ class GraphStoreReadMixin:
             else ""
         )
         rows_by_id: dict[int, aiosqlite.Row] = {}
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             archived_filter = (
                 _NODE_ARCHIVE_FILTER_SQL
@@ -455,7 +455,7 @@ class GraphStoreReadMixin:
         filters.append(ownership)
         params.extend(ownership_params)
 
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             archived_exclusion = await self._archived_memory_exclusion(
                 db, "ge.source_memory_id"
@@ -536,7 +536,7 @@ class GraphStoreReadMixin:
             if ownership_params
             else ""
         )
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             cursor = await db.execute(
                 f"""
                 SELECT agg.neighbor_id, agg.total_weight, COALESCE(gn.node_key, '') AS node_key
@@ -591,7 +591,7 @@ class GraphStoreReadMixin:
         """Return graph storage counts for status reporting."""
         ownership, ownership_params = adapter_sql("ge.metadata")
         if ownership_params:
-            async with self._read_connect() as db:
+            async with self._reader.connect() as db:
                 entries = await (
                     await db.execute(
                         f"SELECT COUNT(*) FROM graph_entries ge WHERE {ownership}",
@@ -615,7 +615,7 @@ class GraphStoreReadMixin:
                 "graph_edges": edges[0],
                 "graph_entries": entries[0],
             }
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             node_cursor = await db.execute("SELECT COUNT(*) FROM graph_nodes")
             edge_cursor = await db.execute("SELECT COUNT(*) FROM graph_edges")
             entry_cursor = await db.execute("SELECT COUNT(*) FROM graph_entries")

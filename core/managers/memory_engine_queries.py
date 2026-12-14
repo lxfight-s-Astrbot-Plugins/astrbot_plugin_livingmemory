@@ -527,6 +527,3 @@ class MemoryQueryService(EngineService):
             }
 
         return await asyncio.to_thread(_compute_keys)
-
-
-MemoryEngineQueryMixin = MemoryQueryService

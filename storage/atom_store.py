@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
@@ -22,7 +21,7 @@ from ..core.models.memory_atom import (
     compute_ttl,
 )
 from ..core.utils.json_utils import safe_json_dict
-from .sqlite_connection import open_connection
+from .sqlite_connection import SQLiteReader, open_connection
 
 if TYPE_CHECKING:
     from ..core.processors.text_processor import TextProcessor
@@ -68,13 +67,8 @@ class AtomStore:
         text_processor: TextProcessor | None = None,
     ):
         self.db_path = db_path
-        # 召回链路每次查询都建连 + PRAGMA 会在并发下被 WAL 锁串行化；长生命
-        # 周期实例（MemoryEngine）复用一条只读连接，写路径仍按操作独立建连。
-        self._cache_reads = cache_reads
-        # 写入与查询共用同一分词器，中文整句才能命中分词后的原子内容。
         self._text_processor = text_processor
-        self._read_conn: aiosqlite.Connection | None = None
-        self._read_conn_lock = asyncio.Lock()
+        self._reader = SQLiteReader(db_path, reuse=cache_reads)
 
     @asynccontextmanager
     async def _connect(self):
@@ -84,25 +78,8 @@ class AtomStore:
         finally:
             await db.close()
 
-    @asynccontextmanager
-    async def _read_connect(self):
-        """复用长期只读连接；未开启缓存时退回按操作建连。"""
-        if not self._cache_reads:
-            async with self._connect() as db:
-                yield db
-            return
-        if self._read_conn is None:
-            async with self._read_conn_lock:
-                if self._read_conn is None:
-                    self._read_conn = await open_connection(self.db_path)
-        yield self._read_conn
-
     async def close(self) -> None:
-        """关闭复用的只读连接（插件卸载 / 重新初始化前调用，幂等）。"""
-        async with self._read_conn_lock:
-            if self._read_conn is not None:
-                await self._read_conn.close()
-                self._read_conn = None
+        await self._reader.close()
 
     def _fts_format(self) -> str:
         return (
@@ -362,7 +339,7 @@ class AtomStore:
 
     async def get(self, atom_id: int) -> MemoryAtom | None:
         """Retrieve a single atom by id."""
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 "SELECT * FROM memory_atoms WHERE id = ?", (atom_id,)
@@ -372,7 +349,7 @@ class AtomStore:
 
     async def get_by_parent(self, parent_memory_id: int) -> list[MemoryAtom]:
         """Retrieve all atoms belonging to a parent memory document."""
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 "SELECT * FROM memory_atoms WHERE parent_memory_id = ? ORDER BY id ASC",
@@ -429,7 +406,7 @@ class AtomStore:
             LIMIT ?
         """
 
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             fts_failed = False
             try:
@@ -709,7 +686,7 @@ class AtomStore:
     async def get_stats(self) -> dict[str, int]:
         """Return per-status atom counts."""
         ownership, ownership_params = adapter_sql("metadata")
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 f"SELECT status, COUNT(*) AS cnt FROM memory_atoms WHERE {ownership} GROUP BY status",
@@ -724,7 +701,7 @@ class AtomStore:
     async def count_atoms(self) -> int:
         """Return the total number of atoms."""
         ownership, ownership_params = adapter_sql("metadata")
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             cursor = await db.execute(
                 f"SELECT COUNT(*) FROM memory_atoms WHERE {ownership}", ownership_params
             )
@@ -734,7 +711,7 @@ class AtomStore:
     async def count_by_type(self) -> dict[str, int]:
         """Return per-type atom counts for frontend display."""
         ownership, ownership_params = adapter_sql("metadata")
-        async with self._read_connect() as db:
+        async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
             cursor = await db.execute(
                 f"SELECT atom_type, COUNT(*) AS cnt FROM memory_atoms WHERE {ownership} GROUP BY atom_type",

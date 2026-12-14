@@ -749,6 +749,3 @@ class AgenticRecallService(EngineService):
             "text": str(document.get("text") or ""),
             "metadata": safe_json_dict(document.get("metadata")),
         }
-
-
-MemoryEngineAgenticMixin = AgenticRecallService

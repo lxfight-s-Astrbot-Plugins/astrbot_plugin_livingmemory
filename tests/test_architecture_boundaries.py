@@ -5,9 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from astrbot_plugin_livingmemory.core.managers.memory_engine_recall import (
-    _clone_hybrid_results,
-)
+from astrbot_plugin_livingmemory.core.managers.engine_context import clone_hybrid_results
 from astrbot_plugin_livingmemory.core.retrieval.hybrid_retriever import HybridResult
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
@@ -60,7 +58,7 @@ def test_clone_hybrid_results_isolates_nested_metadata_and_breakdown() -> None:
         )
     ]
 
-    cloned = _clone_hybrid_results(original)
+    cloned = clone_hybrid_results(original)
     cloned[0].metadata["topics"].append("被污染")
     cloned[0].metadata["nested"]["count"] = 99
     assert cloned[0].score_breakdown is not None

@@ -3,7 +3,6 @@
 import asyncio
 import json
 import time
-from collections import OrderedDict
 from typing import Any
 
 import aiosqlite
@@ -16,47 +15,29 @@ from ..memory_scope import (
     current_adapter_access,
 )
 from ..processors.atom_classifier import classify_atoms
-from ..retrieval.hybrid_retriever import HybridResult
 from ..retrieval.vector_search import retrieve_documents
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float, safe_float
-from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
 from .engine_context import EngineService
 
 
 class MemoryBatchService(EngineService):
-    """MemoryEngine 的 MemoryEngineBatchMixin 分组。
-
-    宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
-    """
+    """Batch maintenance, decay and access statistics."""
 
     # 访问统计合并窗口：窗口内的多次召回合并为一次 UPDATE
     _ACCESS_UPDATE_DEBOUNCE_SECONDS = 3.0
 
-    # 宿主共享状态契约（由 MemoryEngine.__init__ / initialize 赋值）
     db_connection: aiosqlite.Connection | None
     config: dict[str, Any]
     db_path: str
     faiss_db: Any
-    atom_enabled: bool
     atom_store: AtomStore | None
-    atom_retriever: Any | None
     vector_retriever: Any | None
     bm25_retriever: Any | None
-    hybrid_retriever: Any | None
-    index_writer: Any | None
-    dual_route_retriever: Any | None
     graph_memory_manager: Any | None
-    graph_store: Any | None
-    _search_cache_enabled: bool
-    _search_cache_ttl: float
-    _search_cache_max_size: int
-    _search_cache_generation: int
-    _search_cache: OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]
     _access_update_pending: set[int]
     _access_atom_update_pending: set[int]
     _access_flush_task: asyncio.Task | None
-    index_maintenance_status: dict[str, Any]
 
     async def batch_delete_memories(self, memory_ids: list[int]) -> int:
         """Batch delete multiple memories using bulk SQL operations."""
@@ -940,6 +921,3 @@ class MemoryBatchService(EngineService):
                 exc_info=True,
             )
             return False
-
-
-MemoryEngineBatchMixin = MemoryBatchService

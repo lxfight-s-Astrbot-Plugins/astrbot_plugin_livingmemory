@@ -62,10 +62,11 @@ class RecallCache:
             OrderedDict()
         )
 
-    def get(self, cache_key: tuple[Any, ...]) -> list[HybridResult] | None:
-        if not self.enabled or self.ttl <= 0 or self.max_size <= 0:
-            return None
+    @property
+    def active(self) -> bool:
+        return self.enabled and self.ttl > 0 and self.max_size > 0
 
+    def get(self, cache_key: tuple[Any, ...]) -> list[HybridResult] | None:
         cached = self.entries.get(cache_key)
         if cached is None:
             return None
@@ -83,9 +84,8 @@ class RecallCache:
         cache_key: tuple[Any, ...],
         results: list[HybridResult],
     ) -> None:
-        if not self.enabled or self.ttl <= 0 or self.max_size <= 0:
+        if not self.active:
             return
-
         self.entries[cache_key] = (time.time(), clone_hybrid_results(results))
         self.entries.move_to_end(cache_key)
         while len(self.entries) > self.max_size:

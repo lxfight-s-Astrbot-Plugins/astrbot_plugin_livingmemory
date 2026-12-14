@@ -4,7 +4,6 @@ import asyncio
 import json
 import re
 import time
-from collections import OrderedDict
 from typing import Any
 
 import aiosqlite
@@ -17,11 +16,9 @@ from ..memory_scope import (
     infer_adapter_id,
 )
 from ..processors.atom_classifier import classify_atoms
-from ..retrieval.hybrid_retriever import HybridResult
 from ..utils.json_utils import safe_json_dict
 from ..utils.memory_visibility import normalize_disclosed, normalize_visibility
 from ..utils.number_utils import clamp_float
-from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
 from .engine_context import EngineService
 
 # 合并后的正文上限：两段摘要拼接后的长度上限，超过则只保留更完整的一段，
@@ -32,35 +29,14 @@ _SENTENCE_BOUNDARY = re.compile(r"(?<=[。！？!?；;\n])")
 
 
 class MemoryCrudService(EngineService):
-    """MemoryEngine 的 MemoryEngineCrudMixin 分组。
+    """Memory writes, updates and source persistence."""
 
-    宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
-    """
-
-    # 宿主共享状态契约（由 MemoryEngine.__init__ / initialize 赋值）
     db_connection: aiosqlite.Connection | None
     config: dict[str, Any]
-    db_path: str
-    faiss_db: Any
     atom_enabled: bool
     atom_store: AtomStore | None
-    atom_retriever: Any | None
-    vector_retriever: Any | None
-    bm25_retriever: Any | None
-    hybrid_retriever: Any | None
     index_writer: Any | None
-    dual_route_retriever: Any | None
     graph_memory_manager: Any | None
-    graph_store: Any | None
-    _search_cache_enabled: bool
-    _search_cache_ttl: float
-    _search_cache_max_size: int
-    _search_cache_generation: int
-    _search_cache: OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]
-    _access_update_pending: set[int]
-    _access_atom_update_pending: set[int]
-    _access_flush_task: asyncio.Task | None
-    index_maintenance_status: dict[str, Any]
 
     async def add_memory(
         self,
@@ -933,6 +909,3 @@ class MemoryCrudService(EngineService):
             trigger_name = row[0]
             await connection.execute(f'DROP TRIGGER IF EXISTS "{trigger_name}"')
             logger.warning(f"已清理旧 LivingMemory FTS 触发器: {trigger_name}")
-
-
-MemoryEngineCrudMixin = MemoryCrudService
