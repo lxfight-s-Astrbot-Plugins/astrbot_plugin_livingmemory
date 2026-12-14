@@ -25,7 +25,7 @@ from typing import Any
 
 from astrbot.api import logger
 
-from ..memory_scope import GLOBAL_MEMORY_SCOPE, global_profile_scope
+from ..memory_scope import GLOBAL_MEMORY_SCOPE, global_profile_scope, is_channel_scope
 from ..models.conversation_models import Message
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float
@@ -320,7 +320,8 @@ class ProfileManager:
         """Attribute a committed summary only to speakers in its source window."""
         if not self.enabled or not updates:
             return
-        if scope == GLOBAL_MEMORY_SCOPE:
+        channel = is_channel_scope(scope)
+        if channel or scope == GLOBAL_MEMORY_SCOPE:
             speakers = {
                 str(m.sender_id) for m in messages if m.role == "user" and m.sender_id
             }
@@ -329,7 +330,9 @@ class ProfileManager:
             for update in updates:
                 sender = update.get("sender_id") or sole_sender
                 if sender in speakers:
-                    owner = global_profile_scope(messages[0].session_id, sender)
+                    owner = global_profile_scope(
+                        messages[0].session_id, sender, channel=channel
+                    )
                     if owner:
                         batches.setdefault(owner, []).append(update)
         else:

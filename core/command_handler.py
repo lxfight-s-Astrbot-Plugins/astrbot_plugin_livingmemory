@@ -22,6 +22,7 @@ from .managers.conversation_manager import ConversationManager
 from .managers.memory_engine import MemoryEngine
 from .memory_scope import (
     is_event_memory_allowed,
+    resolve_channel_memory_scope,
     resolve_event_memory_access,
     resolve_memory_scope,
 )
@@ -330,13 +331,13 @@ class CommandHandler(
 
             persona_id = await get_persona_id(self.context, event)
             memory_scope = (
-                resolve_memory_scope(self.config_manager, event) or session_id
+                resolve_channel_memory_scope(self.config_manager, event)
+                or resolve_memory_scope(self.config_manager, event)
+                or session_id
             )
 
             # 判断是否群聊
-            is_group_chat = bool(
-                history_messages[0].group_id if history_messages else False
-            )
+            is_group_chat = bool(history_messages[0].group_id)
             if not is_group_chat and "GroupMessage" in session_id:
                 is_group_chat = True
 

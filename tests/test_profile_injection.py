@@ -4,7 +4,6 @@
 断言对象是最终注入文本。
 """
 
-import time
 from types import SimpleNamespace
 
 import pytest

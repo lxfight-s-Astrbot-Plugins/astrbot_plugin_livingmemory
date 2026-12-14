@@ -24,6 +24,7 @@ from ..memory_scope import (
 from .idle_summary import (
     IDLE_SUMMARY_ORIGIN_KEY,
     capture_idle_summary_origin,
+    idle_retry_before,
     idle_summary_cutoff,
     read_idle_summary_origin,
 )
@@ -678,6 +679,9 @@ class MemoryReflection(MemoryReflectionStorageMixin):
                 return
             with adapter_access(self.config_manager, origin.adapter_id, write=True):
                 session = await manager.store.get_session(session_id)
+                pending = session.metadata.get("pending_summary")
+                if pending and pending.get("failed_at", 0) > idle_retry_before():
+                    return
                 plan = await self._build_reflection_plan_for_cursor(
                     session_id,
                     session.message_count,

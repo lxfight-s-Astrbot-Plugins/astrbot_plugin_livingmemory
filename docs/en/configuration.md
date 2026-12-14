@@ -58,6 +58,8 @@ Management APIs accept an `adapter_id` query parameter to select the configured 
 
 In `global` mode, long-term memories remain shared. Profiles use the adapter instance, sender ID and persona. Existing global profiles remain available on the dashboard without automatic injection or migration. If you customized your group summary prompt, include the speaker’s `sender_id` from the message header in each `profile_updates` entry. Unattributed updates are skipped in multi-speaker windows.
 
+With channel memory enabled, group summaries stay shared. Profiles are separated by source conversation, speaker and persona. Existing shared channel profiles remain available for review without automatic reassignment. Unfiltered legacy mode without isolated sessions reads profiles from the original conversation.
+
 During summarization the model may optionally output `profile_updates` in the same summary JSON (sections `basic` / `preferences` / `status` / `task_preferences`): `set` requires evidence and confidence, `append` de-duplicates into preference lists, and `remove` requires evidence. Every applied update writes a history version, and the profile can be viewed, edited, deleted and its pending candidates resolved from the dashboard user-profile page. The profile does not consume recall `top_k` slots but counts toward the injection character budget; disabling `profile_settings.enabled` stops all profile reads and writes.
 
 ## Model providers

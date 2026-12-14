@@ -22,6 +22,10 @@ _SESSIONS_PER_POLL = 64
 _RETRY_COOLDOWN_SECONDS = 5 * 60
 
 
+def idle_retry_before() -> float:
+    return time() - _RETRY_COOLDOWN_SECONDS
+
+
 def idle_summary_cutoff(config: ConfigManager) -> float | None:
     minutes = config.get("reflection_engine.idle_summary_minutes", 60)
     if (
@@ -103,7 +107,7 @@ class IdleSummaryMonitor:
             after_id=self._after_session_id,
             limit=_SESSIONS_PER_POLL,
             cutoff=cutoff,
-            retry_before=time() - _RETRY_COOLDOWN_SECONDS,
+            retry_before=idle_retry_before(),
         )
         for row in rows:
             if not self._reflection.has_reflection_capacity():
