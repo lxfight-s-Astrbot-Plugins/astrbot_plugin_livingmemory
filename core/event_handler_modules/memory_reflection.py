@@ -451,7 +451,6 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         return await self._build_reflection_window(
             event,
             session_id,
-            total_messages,
             expected_revision,
         )
 
@@ -459,7 +458,6 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         self,
         event: AstrMessageEvent,
         session_id: str,
-        total_messages: int,
         expected_revision: int | None,
     ) -> _ReflectionPlan | None:
         """首次触发总结：解析人格/作用域后构造最老片段计划。"""
@@ -470,7 +468,6 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         memory_scope = access.channel_scope or access.scope or session_id
         return await self._build_reflection_plan_for_cursor(
             session_id,
-            total_messages,
             expected_revision,
             access.persona_id,
             memory_scope,
@@ -479,7 +476,6 @@ class MemoryReflection(MemoryReflectionStorageMixin):
     async def _build_reflection_plan_for_cursor(
         self,
         session_id: str,
-        total_messages: int,
         expected_revision: int | None,
         persona_id: Any,
         memory_scope: str,
@@ -529,7 +525,7 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         # 片段轮数常小于 summary_trigger_rounds，措辞需避免被误读为「阈值被改小」。
         logger.info(
             f"[{session_id}] 滑动窗口总结: "
-            f"消息范围 [{start_index}:{end_index}]/{total_messages}, "
+            f"消息范围 [{start_index}:{end_index}], "
             f"本次片段 {rounds_to_summarize} 轮"
         )
         if retry_count >= 3:
@@ -565,12 +561,8 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         if not await self._revision_still_valid(session_id, expected_revision):
             return None
 
-        total_messages = await self.conversation_manager.store.get_message_count(
-            session_id
-        )
         return await self._build_reflection_plan_for_cursor(
             session_id,
-            total_messages,
             expected_revision,
             persona_id,
             memory_scope,
@@ -609,16 +601,6 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             if not committed:
                 break
             committed_any = True
-            # 总结成功提交后清除空闲补总结标记，恢复正常触发阈值
-            if await self.conversation_manager.get_session_metadata(
-                plan.session_id, "idle_summary_pending", False
-            ):
-                await self._commit_session_metadata(
-                    plan.session_id,
-                    "idle_summary_pending",
-                    False,
-                    plan.expected_revision,
-                )
             if self._shutting_down:
                 break
 
@@ -684,7 +666,6 @@ class MemoryReflection(MemoryReflectionStorageMixin):
                     return
                 plan = await self._build_reflection_plan_for_cursor(
                     session_id,
-                    session.message_count,
                     revision,
                     access.persona_id,
                     access.channel_scope or access.scope or session_id,

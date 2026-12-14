@@ -145,23 +145,6 @@ class MemoryReflectionStorageMixin:
         current = await self._read_session_revision(session_id)
         return current is not None and current == expected_revision
 
-    async def _commit_session_metadata(
-        self, session_id: str, key: str, value, expected_revision: int | None
-    ) -> bool:
-        """写入会话元数据；修订号可用时做原子校验（校验与写入不可分割）。
-
-        Returns:
-            bool: False 表示会话已被回滚/清空，写入被拒绝（调用方必须放弃）。
-        """
-        manager = self.conversation_manager
-        if manager is None:
-            return False
-        conditional = getattr(manager, "update_session_metadata_if_revision", None)
-        if expected_revision is not None and callable(conditional):
-            return bool(await conditional(session_id, key, value, expected_revision))
-        await manager.update_session_metadata(session_id, key, value)
-        return True
-
     async def _compensate_rolled_back_memory(
         self, session_id: str, memory_id: int
     ) -> None:

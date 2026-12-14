@@ -27,7 +27,7 @@ class ConversationStoreMaintenanceMixin:
         async with self._write_lock:
             row = await (
                 await self.connection.execute(
-                    "SELECT s.metadata, COUNT(CASE WHEN m.timestamp < ? OR (m.timestamp = ? AND m.id <= ?) THEN m.id END) "
+                    "SELECT s.metadata, COUNT(CASE WHEN m.timestamp < ? OR (m.timestamp = ? AND m.id <= ?) THEN m.id END), s.message_count "
                     "FROM sessions s LEFT JOIN messages m ON m.session_id = s.session_id "
                     "WHERE s.session_id = ? GROUP BY s.session_id",
                     (timestamp, timestamp, message_id, session_id),
@@ -39,6 +39,9 @@ class ConversationStoreMaintenanceMixin:
             end = int(row[1])
             if not retry_count:
                 metadata["last_summarized_index"] = max(cursor, end)
+                # A newer turn may have requested its own idle summary.
+                if end == row[2]:
+                    metadata.pop("idle_summary_pending", None)
             elif end - cursor >= 2:
                 metadata["pending_summary"] = {
                     "start_index": cursor,

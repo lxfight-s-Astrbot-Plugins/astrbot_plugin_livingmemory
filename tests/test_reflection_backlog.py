@@ -560,3 +560,17 @@ async def test_failed_task_releases_its_concurrency_slot(tmp_path):
         assert provider.calls == 2
     finally:
         await close_handler(handler, manager, store, engine, db)
+
+
+@pytest.mark.asyncio
+async def test_cursor_commit_only_consumes_idle_marker_at_current_tail(backlog_bundle):
+    _, manager, _, _, _ = backlog_bundle
+    await _seed(manager, GROUP_SESSION, [_day(25, 22, 0), _day(25, 22, 5)])
+    _, first, _ = await manager.get_summary_window(GROUP_SESSION, 2)
+    await _seed(manager, GROUP_SESSION, [_day(26, 6, 0), _day(26, 6, 5)])
+    await manager.update_session_metadata(GROUP_SESSION, "idle_summary_pending", True)
+    assert await manager.commit_summary_cursor(GROUP_SESSION, first[-1], 0)
+    assert await manager.get_session_metadata(GROUP_SESSION, "idle_summary_pending")
+    _, second, _ = await manager.get_summary_window(GROUP_SESSION, 2)
+    assert await manager.commit_summary_cursor(GROUP_SESSION, second[-1], 0)
+    assert not await manager.get_session_metadata(GROUP_SESSION, "idle_summary_pending")
