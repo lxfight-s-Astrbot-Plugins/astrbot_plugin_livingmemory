@@ -135,6 +135,7 @@ class HybridRetriever:
         *,
         relevance_only: bool = False,
         allow_rerank: bool = True,
+        origin: str | None = None,
     ) -> list[HybridResult]:
         """
         执行混合检索
@@ -155,19 +156,21 @@ class HybridRetriever:
         candidate_k = max(k, k * self.candidate_multiplier)
         if allow_rerank and self.rerank_enabled:
             candidate_k = max(candidate_k, self.rerank_candidates)
-        # Retrieve enough candidates before reranking, not just before fusion.
+        options = {"origin": origin} if origin else {}
         (
             (bm25_results, bm25_error),
             (vector_results, vector_error),
         ) = await asyncio.gather(
             self._search_route(
                 "BM25",
-                self.bm25_retriever.search(query, candidate_k, session_id, persona_id),
+                self.bm25_retriever.search(
+                    query, candidate_k, session_id, persona_id, **options
+                ),
             ),
             self._search_route(
                 "向量",
                 self.vector_retriever.search(
-                    query, candidate_k, session_id, persona_id
+                    query, candidate_k, session_id, persona_id, **options
                 ),
             ),
         )

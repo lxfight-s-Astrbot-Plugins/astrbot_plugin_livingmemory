@@ -9,7 +9,7 @@ from astrbot.api import logger
 from ..base.exceptions import LowQualityMemoryError, MemoryParseError
 from ..memory_scope import channel_scope_parts, is_channel_scope
 from ..memory_source import serialize_source_messages
-from ..models.conversation_models import Message
+from ..models.conversation_models import Message, SummaryCommittedCancelled
 
 _DEFAULT_MEMORY_SCOPE = object()
 
@@ -361,7 +361,6 @@ class MemoryReflectionStorageMixin:
                     return False
 
                 # 正常流程：写入记忆引擎；近重复检测命中时合并到已有记忆
-                memory_id: int | None = None
                 if self.memory_engine:
                     source_threshold = float(
                         self.config_manager.get(
@@ -401,23 +400,9 @@ class MemoryReflectionStorageMixin:
                 committed = await self.conversation_manager.commit_summary_cursor(
                     session_id, history_messages[-1], expected_revision
                 )
-                if not committed and memory_id is not None and memory_created:
-                    await self._compensate_rolled_back_memory(session_id, memory_id)
-                if committed and memory_id is not None and profile_updates:
-                    await self.memory_engine.profile_manager.apply_summary_updates(
-                        memory_scope,
-                        persona_id,
-                        history_messages,
-                        profile_updates,
-                        memory_id,
-                        "reflection",
-                    )
-                return committed
-
+            except SummaryCommittedCancelled:
+                raise
             except asyncio.CancelledError:
-                # 回滚会 cancel 本任务；取消在 await 点生效并穿透 except Exception。
-                # 若取消发生在 add_memory 之后，内容已 durable，必须补偿删除
-                # （shield：保证补偿不被这次取消再次打断）
                 if memory_id is not None and memory_created:
                     await asyncio.shield(
                         self._compensate_rolled_back_memory(session_id, memory_id)
@@ -432,6 +417,23 @@ class MemoryReflectionStorageMixin:
                     expected_revision,
                 )
                 return False
+
+            if not committed:
+                if memory_id is not None and memory_created:
+                    await self._compensate_rolled_back_memory(session_id, memory_id)
+                return False
+
+            # Profile work cannot undo a durable summary or reschedule its window.
+            if memory_id is not None and profile_updates:
+                await self.memory_engine.profile_manager.apply_summary_updates(
+                    memory_scope,
+                    persona_id,
+                    history_messages,
+                    profile_updates,
+                    memory_id,
+                    "reflection",
+                )
+            return True
 
     async def _record_pending_summary(
         self,

@@ -139,6 +139,7 @@ class LivingMemoryPlugin(Star):
         self._init_started = False
         self._terminating = False
         self._external_api_server = None
+        self._plugin_recall = None
 
         self.page_api = PluginPageApi(self)
 
@@ -152,7 +153,8 @@ class LivingMemoryPlugin(Star):
             from .core.plugin_recall import PluginRecall
             from .service_protocol import MemoryRecallService
 
-            registry.provide((MemoryRecallService, PluginRecall(self)))
+            self._plugin_recall = PluginRecall(self)
+            registry.provide((MemoryRecallService, self._plugin_recall))
         self.page_api.register_routes()
         set_active_plugin(self)
 
@@ -237,7 +239,7 @@ class LivingMemoryPlugin(Star):
                     conversation_manager=self.initializer.conversation_manager,  # type: ignore[arg-type]
                     consolidation_manager=self.initializer.consolidation_manager,
                 )
-                self.event_handler.start_idle_summary()
+                await self.event_handler.sync_idle_summary()
 
             # 创建命令处理器（幂等）
             if not self.command_handler:
@@ -736,6 +738,9 @@ class LivingMemoryPlugin(Star):
         self._terminating = True
         if get_active_plugin() is self:
             set_active_plugin(None)
+
+        if self._plugin_recall is not None:
+            await self._plugin_recall.shutdown()
 
         # 取消所有后台任务
         if self._background_tasks:

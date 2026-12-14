@@ -92,15 +92,20 @@ class EventHandler:
         )
         self._idle_summary = IdleSummaryMonitor(self._memory_reflection)
         self._idle_summary_task: asyncio.Task | None = None
+        self._idle_summary_lock = asyncio.Lock()
 
-    def start_idle_summary(self) -> None:
-        """Start only when requested, and stop polling immediately on disable."""
-        if idle_summary_cutoff(self.config_manager) is None:
-            if self._idle_summary_task is not None:
-                self._idle_summary_task.cancel()
-                self._idle_summary_task = None
-        elif not self._shutting_down and self._idle_summary_task is None:
-            self._idle_summary_task = asyncio.create_task(self._idle_summary.run())
+    async def sync_idle_summary(self) -> None:
+        """Finish the old poll before enabling another one or closing storage."""
+        async with self._idle_summary_lock:
+            if self._shutting_down or idle_summary_cutoff(self.config_manager) is None:
+                if self._idle_summary_task is not None:
+                    self._idle_summary_task.cancel()
+                    await asyncio.gather(
+                        self._idle_summary_task, return_exceptions=True
+                    )
+                    self._idle_summary_task = None
+            elif self._idle_summary_task is None:
+                self._idle_summary_task = asyncio.create_task(self._idle_summary.run())
 
     async def handle_all_group_messages(self, event: AstrMessageEvent):
         """Capture all group messages for memory storage"""
@@ -133,10 +138,7 @@ class EventHandler:
         """关闭事件处理器，限时等待存储任务完成，超时则取消。"""
         self._shutting_down = True
         self._memory_reflection.set_shutting_down(True)
-        if self._idle_summary_task is not None:
-            self._idle_summary_task.cancel()
-            await asyncio.gather(self._idle_summary_task, return_exceptions=True)
-            self._idle_summary_task = None
+        await self.sync_idle_summary()
         pending = [task for task in self._storage_tasks if not task.done()]
         if pending:
             logger.info(f"等待 {len(pending)} 个存储任务完成（最多 10 秒）...")

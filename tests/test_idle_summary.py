@@ -181,7 +181,7 @@ async def test_disabled_idle_summary_does_not_scan_sessions(idle_bundle, monkeyp
     await _complete_turn(handler, manager, _Event(clock[0]))
     config = handler.config_manager.get_section("reflection_engine")
     config["background_idle_summary_enabled"] = False
-    handler.start_idle_summary()
+    await handler.sync_idle_summary()
     assert handler._idle_summary_task is None
     scan = AsyncMock(wraps=store.get_idle_summary_scan_page)
     monkeypatch.setattr(store, "get_idle_summary_scan_page", scan)
@@ -308,7 +308,9 @@ async def test_busy_reflection_resumes_at_unprocessed_session(
     if busy_before_scan:
         await semaphore.acquire()
     else:
-        monkeypatch.setattr(store, "get_idle_summary_scan_page", scan_while_reflection_starts)
+        monkeypatch.setattr(
+            store, "get_idle_summary_scan_page", scan_while_reflection_starts
+        )
     try:
         await handler._idle_summary.poll()
         assert handler._idle_summary._after_session_id == first.id
@@ -424,10 +426,10 @@ async def test_background_loop_starts_once_and_shuts_down(idle_bundle):
     await _complete_turn(handler, manager, _Event(clock[0]))
 
     clock[0] += 60
-    handler.start_idle_summary()
+    await handler.sync_idle_summary()
     monitor_task = handler._idle_summary_task
     assert monitor_task is not None
-    handler.start_idle_summary()
+    await handler.sync_idle_summary()
     assert handler._idle_summary_task is monitor_task
     await asyncio.wait_for(provider.started.wait(), timeout=3)
     await handler.shutdown()
@@ -436,3 +438,21 @@ async def test_background_loop_starts_once_and_shuts_down(idle_bundle):
     assert not handler._storage_tasks
     assert provider.calls == 1
     assert len((await engine.list_memories_page(page_size=10))["items"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_disable_and_reenable_idle_waits_for_exit(idle_bundle):
+    handler, *_ = idle_bundle
+    config = handler.config_manager.get_section("reflection_engine")
+    try:
+        await handler.sync_idle_summary()
+        old_task = handler._idle_summary_task
+        config["background_idle_summary_enabled"] = False
+        await handler.sync_idle_summary()
+        assert old_task.done()
+        config["background_idle_summary_enabled"] = True
+        await handler.sync_idle_summary()
+        assert handler._idle_summary_task is not old_task
+        assert not handler._idle_summary_task.done()
+    finally:
+        await handler.shutdown()

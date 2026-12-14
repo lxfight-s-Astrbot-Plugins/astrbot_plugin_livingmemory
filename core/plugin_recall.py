@@ -1,5 +1,6 @@
 """Read-only AstrBot service for the current conversation or a bound job."""
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 
@@ -21,6 +22,15 @@ class PluginRecall:
 
     def __init__(self, plugin: Any):
         self.plugin = plugin
+        self._reads: set[asyncio.Task] = set()
+
+    async def shutdown(self) -> None:
+        """Drain only service-owned work, never the consuming plugin's task."""
+        pending = tuple(self._reads)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
 
     async def recent(
         self, *, grant: str, origin: str | None = None, limit: int = 10
@@ -66,6 +76,19 @@ class PluginRecall:
         plugin = self.plugin
         if plugin._terminating or not plugin.initializer.is_initialized:
             raise ServiceUnavailableError("LivingMemory is not ready")
+        task = asyncio.create_task(self._read_granted(query, grant, origin, limit))
+        self._reads.add(task)
+        try:
+            return await task
+        except asyncio.CancelledError as exc:
+            if plugin._terminating:
+                raise ServiceUnavailableError("LivingMemory was unloaded") from exc
+            raise
+        finally:
+            self._reads.discard(task)
+
+    async def _read_granted(self, query, grant, origin, limit):
+        plugin = self.plugin
         service = plugin.page_api.external_handler.get_service()
         key = await service.authorize_plugin(grant)
         event = self._event(key, origin)
@@ -103,7 +126,7 @@ class PluginRecall:
                 engine._sync_embedding_provider()
                 # No remote reranking or shared result cache before origin filtering.
                 rows = await engine.hybrid_retriever.search(
-                    query, limit * 3, scopes, persona, allow_rerank=False
+                    query, limit * 3, scopes, persona, allow_rerank=False, origin=origin
                 )
                 rows = recall._filter_by_retrieval_policy(rows)
             visible = [row for row in rows if _visible(row.metadata, origin, persona)]

@@ -218,6 +218,7 @@ class VectorRetriever:
         persona_id: str | None = None,
         *,
         document_query: bool = False,
+        origin: str | None = None,
     ) -> list[VectorResult]:
         """
         执行向量相似度搜索
@@ -253,6 +254,7 @@ class VectorRetriever:
             k,
             metadata_filters,
             prefix=self.config.get(prefix_key, ""),
+            origin=origin,
         )
 
         # 转换为VectorResult格式

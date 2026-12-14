@@ -350,7 +350,7 @@ class SettingsHandler:
                 } & values.keys():
                     handler = self.plugin.event_handler
                     if handler is not None:
-                        handler.start_idle_summary()
+                        await handler.sync_idle_summary()
             except Exception as exc:
                 logger.warning("刷新运行期配置失败: %s", exc, exc_info=True)
 

@@ -1,5 +1,6 @@
 """Plugin service contract with a real registry, FAISS and SQLite."""
 
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -146,3 +147,97 @@ async def test_grant_is_independent_of_http_and_revocable(service):
         await api.revoke_key(data["key"]["id"])
         with pytest.raises(PermissionError):
             await client.recent(grant=grant)
+
+
+@pytest.mark.asyncio
+async def test_unload_during_recall_releases_reader_not_consumer(tmp_path, monkeypatch):
+    registry = PluginServiceRegistry()
+    owner = StarMetadata(author="lxfight", name="astrbot_plugin_livingmemory")
+    monkeypatch.setattr(_HostContext, "service", registry, raising=False)
+
+    async def load():
+        with plugin_scope(owner.plugin_id), registry._lifecycle(owner):
+            plugin, host = await _boot_plugin(monkeypatch, tmp_path)
+        host.get_config = lambda **kw: {"agent": {"config": {"persona_id": "tea"}}}
+        return (
+            plugin,
+            host,
+            await registry.require(owner.plugin_id, "memory-recall", timeout=0),
+        )
+
+    plugin, host, client = await load()
+    grant = (await create_grant(plugin))["token"]
+    await plugin.initializer.memory_engine.add_memory(
+        "tea green",
+        GLOBAL_MEMORY_SCOPE,
+        persona_id="tea",
+        metadata={"source_session_id": ORIGIN},
+    )
+    started = asyncio.Event()
+    release = asyncio.Event()
+    original = host.embedding.get_embedding
+
+    async def wait_embedding(text):
+        started.set()
+        await release.wait()
+        return await original(text)
+
+    async def consume():
+        try:
+            await client.search("tea", grant=grant)
+        except ServiceUnavailableError:
+            return "unloaded"
+
+    monkeypatch.setattr(host.embedding, "get_embedding", wait_embedding)
+    with event_context(message()):
+        task = asyncio.create_task(consume())
+        try:
+            await asyncio.wait_for(started.wait(), timeout=5)
+            registry._remove(owner)
+            await plugin.terminate()
+            assert task.done()
+            assert await task == "unloaded"
+        finally:
+            release.set()
+            await asyncio.gather(task, return_exceptions=True)
+        fresh, _, second = await load()
+        try:
+            with pytest.raises(ServiceUnavailableError):
+                await client.recent(grant=grant)
+            assert (await second.recent(grant=grant))[0]["text"] == "tea green"
+        finally:
+            registry._remove(owner)
+            await fresh.terminate()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["recent", "search"])
+async def test_origin_filter_precedes_candidate_limit(service, method):
+    plugin, client = service
+    grant = (await create_grant(plugin))["token"]
+    engine = plugin.initializer.memory_engine
+    target = await engine.add_memory(
+        "tea green",
+        GLOBAL_MEMORY_SCOPE,
+        persona_id="tea",
+        metadata={"source_session_id": ORIGIN},
+    )
+    for i in range(18):
+        await engine.add_memory(
+            "tea",
+            GLOBAL_MEMORY_SCOPE,
+            persona_id="tea",
+            metadata={"source_session_id": OTHER},
+        )
+    for i in range(4):
+        await engine.add_memory(
+            "tea",
+            GLOBAL_MEMORY_SCOPE,
+            persona_id="tea",
+            metadata={"source_session_id": ORIGIN, "consolidated_from": [1, 2]},
+        )
+    with event_context(message()):
+        for limit in (1, 5, 20):
+            args = ("tea",) if method == "search" else ()
+            rows = await getattr(client, method)(*args, grant=grant, limit=limit)
+            assert [row["id"] for row in rows] == [target]
