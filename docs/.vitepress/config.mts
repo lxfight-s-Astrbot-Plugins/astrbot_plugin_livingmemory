@@ -9,10 +9,19 @@ export default withMermaid(
   description: 'Intelligent long-term memory plugin for AstrBot',
   base: process.env.DOCS_BASE || '/astrbot_plugin_livingmemory/',
   cleanUrls: true,
+  mermaid: {
+    theme: 'base',
+    themeVariables: {
+      primaryColor: '#fff1f5', primaryTextColor: '#311922', primaryBorderColor: '#c23360',
+      lineColor: '#98536c', secondaryColor: '#e1effe', tertiaryColor: '#fff9f9',
+      clusterBkg: '#fff9f9', clusterBorder: '#d996a9', actorBkg: '#ffe3eb',
+      actorBorder: '#c23360', signalColor: '#452e38', fontFamily: 'Geist, sans-serif'
+    }
+  },
   lastUpdated: true,
   ignoreDeadLinks: false,
   head: [
-    ['meta', { name: 'theme-color', content: '#3d7f8f' }]
+    ['meta', { name: 'theme-color', content: '#c23360' }]
   ],
   locales: {
     root: {
@@ -75,13 +84,26 @@ export default withMermaid(
     }
   },
   themeConfig: {
-    logo: `${repo}/raw/master/logo.png`,
     siteTitle: 'LivingMemory',
     socialLinks: [
       { icon: 'github', link: repo }
     ],
     search: {
-      provider: 'local'
+      provider: 'local',
+      options: {
+        locales: {
+          root: {
+            translations: {
+              button: { buttonText: '搜索', buttonAriaLabel: '搜索文档' },
+              modal: {
+                noResultsText: '没有找到相关内容',
+                resetButtonTitle: '清空搜索',
+                footer: { selectText: '选择', navigateText: '切换', closeText: '关闭' }
+              }
+            }
+          }
+        }
+      }
     }
   }
   })
@@ -92,9 +114,15 @@ function navZh() {
     { text: '指南', link: '/guide/getting-started' },
     { text: '功能', link: '/features' },
     { text: '版本与升级', link: '/releases' },
-    { text: '架构', link: '/architecture' },
-    { text: '外部 API', link: '/external-api' },
-    { text: 'GitHub', link: repo }
+    { text: 'WebUI', link: '/webui' },
+    {
+      text: '开发者',
+      items: [
+        { text: '架构', link: '/architecture' },
+        { text: '外部 API', link: '/external-api' },
+        { text: '插件调用', link: '/plugin-service' }
+      ]
+    }
   ]
 }
 
@@ -103,9 +131,15 @@ function navEn() {
     { text: 'Guide', link: '/en/guide/getting-started' },
     { text: 'Features', link: '/en/features' },
     { text: 'Releases', link: '/en/releases' },
-    { text: 'Architecture', link: '/en/architecture' },
-    { text: 'External API', link: '/en/external-api' },
-    { text: 'GitHub', link: repo }
+    { text: 'WebUI', link: '/en/webui' },
+    {
+      text: 'Developers',
+      items: [
+        { text: 'Architecture', link: '/en/architecture' },
+        { text: 'External API', link: '/en/external-api' },
+        { text: 'Plugin service', link: '/en/plugin-service' }
+      ]
+    }
   ]
 }
 

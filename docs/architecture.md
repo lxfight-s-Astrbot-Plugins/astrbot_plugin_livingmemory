@@ -56,7 +56,7 @@ flowchart TB
 6. 先查检索缓存；未命中则运行双路召回，结果经过原子策略过滤后再格式化。
 7. 按字符预算把记忆追加为 `mark_as_temp` 临时内容片段；`extra_user_content` 是唯一支持的注入方式，不写入对话历史。
 8. LLM 回复后，`on_llm_response` 钩子执行回滚守卫并写入助手消息；未总结轮次达到阈值时计算窗口、捕获会话修订号并调度后台总结任务。
-9. 后台任务写入新记忆并提交总结游标；提交前再次校验修订号，任务被取消或游标提交被拒时会补偿删除刚写入的记忆。
+9. 后台任务写入新记忆并提交总结游标；提交前再次校验修订号，游标提交被拒时补偿删除刚写入的记忆。已提交的记忆不会因后续取消而删除。
 
 ```mermaid
 sequenceDiagram
@@ -67,7 +67,7 @@ sequenceDiagram
     participant LLM as LLM Provider
     Host->>Hook: on_llm_request
     Hook->>Store: 对账 checkpoint 并写入用户消息
-    Hook->>Engine: 双路召回（k x 3 候选）
+    Hook->>Engine: 检索文档、图谱和有效原子
     Engine-->>Hook: 候选结果与原子过滤
     Hook->>LLM: 请求与 mark_as_temp 注入片段
     LLM-->>Host: 回复
@@ -79,24 +79,9 @@ sequenceDiagram
 
 ## 双路四模式检索
 
-```mermaid
-flowchart LR
-    Q["查询"] --> B["BM25 关键词"]
-    Q --> V["文档向量"]
-    Q --> GK["图关键词"]
-    Q --> GV["图向量"]
-    B --> DF["文档路融合"]
-    V --> DF
-    GK --> GF["图谱路融合"]
-    GV --> GF
-    DF --> RW["路线加权与意图调整"]
-    GF --> RW
-    RW --> RR{"启用 Rerank?"}
-    RR -->|"是"| RANK["Rerank 前 20 候选"]
-    RR -->|"否"| MMR["MMR 多样性"]
-    RANK --> MMR
-    MMR --> OUT["top_k 结果"]
-```
+以下展示缓存未命中、图谱和原子记忆均已开启时的流程。
+
+<MemoryDiagram mode="tech" />
 
 | 路线 | 关键词模式 | 向量模式 |
 | --- | --- | --- |

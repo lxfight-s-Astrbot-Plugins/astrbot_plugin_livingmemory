@@ -56,7 +56,7 @@ flowchart TB
 6. The retrieval cache is checked first; on a miss the dual-route recall runs, and results pass through the atom policy before formatting.
 7. Memories are appended as `mark_as_temp` temporary content parts under a character budget; `extra_user_content` is the only supported injection mode and never writes into conversation history.
 8. After the LLM replies, the `on_llm_response` hook applies rollback guards and records the assistant message; once unsummarized rounds reach the threshold it builds a window, captures the session revision and schedules a background summarization task.
-9. The background task writes the new memory and commits the summary cursor; the revision is checked again before committing, and a cancelled task or rejected commit compensates by deleting the memory it just wrote.
+9. The background task writes the new memory and commits the summary cursor; the revision is checked again before committing, and a rejected commit removes the new memory. Later cancellation leaves committed memories intact.
 
 ```mermaid
 sequenceDiagram
@@ -67,7 +67,7 @@ sequenceDiagram
     participant LLM as LLM Provider
     Host->>Hook: on_llm_request
     Hook->>Store: Reconcile checkpoint and write user message
-    Hook->>Engine: Dual-route recall (k x 3 candidates)
+    Hook->>Engine: Retrieve documents, graph matches and active atoms
     Engine-->>Hook: Candidates with atom filtering
     Hook->>LLM: Request with mark_as_temp injected parts
     LLM-->>Host: Reply
@@ -79,24 +79,9 @@ sequenceDiagram
 
 ## Dual-route retrieval
 
-```mermaid
-flowchart LR
-    Q["Query"] --> B["BM25 keyword"]
-    Q --> V["Document vector"]
-    Q --> GK["Graph keyword"]
-    Q --> GV["Graph vector"]
-    B --> DF["Document-route fusion"]
-    V --> DF
-    GK --> GF["Graph-route fusion"]
-    GV --> GF
-    DF --> RW["Route weighting and intent adjustment"]
-    GF --> RW
-    RW --> RR{"Rerank enabled?"}
-    RR -->|"Yes"| RANK["Rerank top 20 candidates"]
-    RR -->|"No"| MMR["MMR diversity"]
-    RANK --> MMR
-    MMR --> OUT["top_k results"]
-```
+The example shows a cache miss with graph and atom retrieval enabled.
+
+<MemoryDiagram mode="tech" />
 
 | Route | Keyword mode | Vector mode |
 | --- | --- | --- |

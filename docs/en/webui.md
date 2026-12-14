@@ -16,7 +16,7 @@ The 3D module is loaded on demand when switching to the 3D view, and its scene i
 
 ## Settings
 
-Choose your embedding and chat models in the AstrBot plugin configuration. The dashboard opens on **Common settings**. For a first installation, keep the current sharing policy and start with Balanced.
+Choose an embedding model in the AstrBot plugin configuration. Leave the chat model blank to use the default. The dashboard opens on **Common settings**. For a first installation, keep the current sharing policy and start with Balanced.
 
 | Preset | Turns per summary | Maximum memories per reply |
 | --- | ---: | ---: |
@@ -54,15 +54,16 @@ Open **Appearance** using the palette icon at the bottom of the sidebar (in the 
 
 | Style | Design |
 | --- | --- |
-| macOS 26 | Default style: a floating glass sidebar and translucent window over a wallpaper, concentric corners and the system blue accent |
+| Pink Cat | Default style with a dotted background, berry accents and a taped cat photo |
+| macOS 26 | A floating glass sidebar and translucent window over a wallpaper, concentric corners and the system blue accent |
 | Studio | Indigo accents and larger corners |
 | Paper | Warm paper surfaces, serif headings, square corners and solid surfaces |
 | Terminal | Monospace type, cyan accents, square corners and solid surfaces |
 | Ink | Pine green, flat surfaces, line icons and a landscape that follows light and dark mode |
 
-Choose **Appearance → Visual style → Ink**. In Common settings, pick a rhythm to see the summary interval and recall limit. Select **Custom** for exact values. Advanced settings use a section list on wider screens and a dropdown on narrow ones. Press `Ctrl+K` or `⌘K` to focus memory search. Ink uses its own accent unless you choose a custom color.
+The development version defaults to Pink Cat. Saved styles are preserved. To switch, open **Appearance → Visual style**. In Ink, press `Ctrl+K` or `⌘K` to focus memory search.
 
-![Ink showing Common settings and the memory rhythm](/images/ink-settings-en.png)
+![Pink Cat with the Balanced preset selected](/images/pink-settings-en.png)
 
 The **Theme** tab adjusts the accent color (preset swatches or any color), wallpaper (Aurora, Dusk, Forest, Graphite, none, or an uploaded image), glass strength, corners, density and font. The **Advanced** tab has a custom CSS box that applies as you type and can override any `--` design variable or component style, plus theme export, import and reset. Glass turns solid when the system requests reduced transparency.
 
