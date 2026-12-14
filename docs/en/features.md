@@ -19,6 +19,8 @@ After a long idle gap, the next conversation turn triggers one catch-up summary 
 
 Before the model replies, relevant memories are added as temporary `extra_user_content`. Select a path below to see how it helps. Graph and atom retrieval require the corresponding features.
 
+When AstrBot supplies a caption for an image in the current message, recall can use it with or without a text query. LivingMemory makes no additional vision call. A QQ sticker marked by the platform is excluded. If the host describes a sticker and a photo together, only your text is used.
+
 <MemoryDiagram mode="recall" />
 
 Ranking combines:

@@ -7,15 +7,61 @@ import asyncio
 import hashlib
 import re
 import time
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
+from astrbot.api.message_components import Image
 from astrbot.api.provider import ProviderRequest
 
 if TYPE_CHECKING:
     from ..base.config_manager import ConfigManager
     from ..managers.conversation_manager import ConversationManager
+
+
+_CAPTION = re.compile(r"<image_caption>(.*?)</image_caption>", re.DOTALL)
+
+
+def _image_captions(parts) -> list[str]:
+    """Extract AstrBot caption parts in request order."""
+    return [
+        caption
+        for part in parts
+        if (match := _CAPTION.fullmatch(getattr(part, "text", "") or ""))
+        and (caption := match[1].strip())
+    ]
+
+
+def recall_image_captions(event: AstrMessageEvent, parts) -> list[str]:
+    """Use only current images and skip QQ reactions without reading attachments."""
+    captions = _image_captions(parts)
+    if not captions or not any(isinstance(c, Image) for c in event.get_messages()):
+        return []
+    if event.get_platform_name() != "aiocqhttp":
+        return captions
+
+    raw = event.message_obj.raw_message
+    segments = raw.get("message") if isinstance(raw, Mapping) else None
+    if not isinstance(segments, list):
+        return captions
+    images = [
+        s.get("data") or {}
+        for s in segments
+        if isinstance(s, Mapping) and s.get("type") == "image"
+    ]
+    stickers = {
+        i
+        for i, data in enumerate(images)
+        if data.get("sub_type") in (1, "1")
+        or data.get("emoji_id")
+        or data.get("emoji_package_id")
+        or data.get("summary") in ("动画表情", "[动画表情]", "[表情]")
+    }
+    # AstrBot may send one combined caption for several images.
+    if stickers and len(images) != len(captions):
+        return []
+    return [text for i, text in enumerate(captions) if i not in stickers]
 
 
 class MessageUtils:
@@ -90,8 +136,7 @@ class MessageUtils:
         self, event: AstrMessageEvent, req: ProviderRequest | None = None
     ) -> str:
         """提取消息内容，按组件原始顺序拼接，保留文字与图片的相对位置。
-        若 AstrBot 已完成图片转述（req.extra_user_content_parts 中含 <image_caption> 标签），
-        则按图片出现顺序依次替换，不会重复消费同一条转述。
+        每条宿主图片描述只使用一次。
         """
         from astrbot.api.message_components import (
             At,
@@ -99,28 +144,15 @@ class MessageUtils:
             Face,
             File,
             Forward,
-            Image,
             Plain,
             Record,
             Reply,
             Video,
         )
 
-        # 预先提取所有图片转述（按 extra_user_content_parts 中的出现顺序）
-        # AstrBot 按消息链中图片的顺序依次追加转述，与 get_messages() 中 Image 的顺序一一对应
-        caption_queue: list[str] = []
-        if req is not None:
-            for part in getattr(req, "extra_user_content_parts", []):
-                text = getattr(part, "text", "")
-                if not text:
-                    continue
-                for m in re.findall(
-                    r"<image_caption>(.*?)</image_caption>", text, re.DOTALL
-                ):
-                    m = m.strip()
-                    if m:
-                        caption_queue.append(m)
-
+        caption_queue = (
+            _image_captions(getattr(req, "extra_user_content_parts", [])) if req else []
+        )
         parts = []
         caption_idx = 0
 

@@ -12,7 +12,11 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
-from astrbot.core.message.components import Plain
+from astrbot.core.message.components import Image, Plain
+
+from astrbot_plugin_livingmemory.core.event_handler_modules.message_utils import (
+    recall_image_captions,
+)
 
 from tests.real_engine_support import HostContext, close_handler, make_handler
 
@@ -365,6 +369,61 @@ async def test_recall_uses_the_event_message_text_as_query(handler_bundle):
     await handler.handle_memory_recall(event, req)
 
     assert "sourdough" in _injected(req)
+
+
+@pytest.mark.asyncio
+async def test_caption_alone_recalls_without_storing_synthetic_user_text(
+    handler_bundle,
+):
+    handler, manager, _, engine, _ = handler_bundle
+    await engine.add_memory("sourdough starter", session_id=SESSION_ID, persona_id=None)
+    event = _Event(message_str="")
+    event.get_messages = lambda: [Image(file="bread.png")]
+    caption = SimpleNamespace(text="<image_caption>sourdough starter</image_caption>")
+    req = _req(prompt="", extra_parts=[caption])
+
+    await handler.handle_memory_recall(event, req)
+
+    assert "sourdough starter" in _injected(req).removeprefix(caption.text)
+    assert await _stored_messages(manager, SESSION_ID) == []
+
+
+def test_mixed_qq_images_exclude_only_the_sticker_when_captions_align():
+    event = _Event(message_str="Do you remember this?")
+    event.get_platform_name = lambda: "aiocqhttp"
+    event.get_messages = lambda: [Image(file="sticker.png"), Image(file="book.png")]
+    event.message_obj = SimpleNamespace(
+        raw_message={
+            "message": [
+                {"type": "image", "data": {"emoji_id": "123"}},
+                {"type": "image", "data": {"sub_type": 0}},
+            ]
+        }
+    )
+    parts = [
+        SimpleNamespace(text=f"<image_caption>{s}</image_caption>")
+        for s in ("smile", "book")
+    ]
+
+    assert recall_image_captions(event, parts) == ["book"]
+
+
+@pytest.mark.asyncio
+async def test_qq_sticker_caption_does_not_start_recall(handler_bundle):
+    handler, _, _, engine, _ = handler_bundle
+    await engine.add_memory("sourdough starter", session_id=SESSION_ID, persona_id=None)
+    event = _Event(message_str="")
+    event.get_platform_name = lambda: "aiocqhttp"
+    event.get_messages = lambda: [Image(file="sticker.png")]
+    event.message_obj = SimpleNamespace(
+        raw_message={"message": [{"type": "image", "data": {"sub_type": 1}}]}
+    )
+    caption = SimpleNamespace(text="<image_caption>sourdough starter</image_caption>")
+    req = _req(prompt="", extra_parts=[caption])
+
+    await handler.handle_memory_recall(event, req)
+
+    assert req.extra_user_content_parts == [caption]
 
 
 @pytest.mark.asyncio
