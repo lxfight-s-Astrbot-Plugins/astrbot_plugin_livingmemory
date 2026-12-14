@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 import re
 from contextlib import asynccontextmanager
@@ -17,7 +16,7 @@ from .graph_store_read import GraphStoreReadMixin
 from .graph_store_snapshot import GraphStoreSnapshotMixin
 from .graph_store_write import GraphStoreWriteMixin
 from .schema import GRAPH_SCHEMA_STATEMENTS
-from .sqlite_connection import open_connection
+from .sqlite_connection import SQLiteReader, open_connection
 
 # 节点检索的 bigram 索引把 CJK 连续段展开成“单字 + 相邻二字组”；
 # 中文查询里的 2 字词因此能一次 FTS MATCH 命中，不再全表 LIKE。
@@ -41,13 +40,7 @@ class GraphStore(
 
     def __init__(self, db_path: str, *, cache_reads: bool = False):
         self.db_path = db_path
-        # 召回链路只读查询复用同一条连接：每次召回 5～6 次 open/PRAGMA 的开销
-        # 在小库上也有毫秒级成本。写路径仍按操作单独连接以隔离事务。
-        # 默认关闭，只有长生命周期的 MemoryEngine 实例显式开启；临时 shadow
-        # store 与短生命周期测试不需要多占一条连接。
-        self._cache_reads = cache_reads
-        self._read_conn: aiosqlite.Connection | None = None
-        self._read_conn_lock = asyncio.Lock()
+        self._reader = SQLiteReader(db_path, reuse=cache_reads)
 
     async def initialize(self) -> None:
         """Create tables used by the graph-memory layer."""
@@ -182,25 +175,8 @@ class GraphStore(
         finally:
             await db.close()
 
-    @asynccontextmanager
-    async def _read_connect(self):
-        """复用长期只读连接；未开启缓存时退回按操作建连。"""
-        if not self._cache_reads:
-            async with self._connect() as db:
-                yield db
-            return
-        if self._read_conn is None:
-            async with self._read_conn_lock:
-                if self._read_conn is None:
-                    self._read_conn = await open_connection(self.db_path)
-        yield self._read_conn
-
     async def close(self) -> None:
-        """关闭复用的只读连接（插件卸载 / 临时 shadow store 清理时调用）。"""
-        async with self._read_conn_lock:
-            if self._read_conn is not None:
-                await self._read_conn.close()
-                self._read_conn = None
+        await self._reader.close()
 
     @staticmethod
     def _tokenize_cjk_text(value: Any) -> str:

@@ -2,8 +2,6 @@
 
 import asyncio
 import time
-from collections import OrderedDict
-from dataclasses import replace
 from typing import Any
 
 import aiosqlite
@@ -27,43 +25,21 @@ from ..retrieval.route_execution import search_route
 from ..retrieval.vector_search import retrieve_documents
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float
-from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
-from .engine_context import EngineService, clone_hybrid_results
-
-_clone_hybrid_results = clone_hybrid_results
+from .engine_context import EngineService, RecallCache
 
 
 class MemoryRecallService(EngineService):
     """MemoryEngine 的检索召回、缓存与策略过滤服务。"""
 
-    # 宿主共享状态契约（由 MemoryEngine.__init__ / initialize 赋值）
     db_connection: aiosqlite.Connection | None
     config: dict[str, Any]
-    db_path: str
     faiss_db: Any
     atom_enabled: bool
     atom_store: AtomStore | None
     atom_retriever: Any | None
-    vector_retriever: Any | None
-    bm25_retriever: Any | None
     hybrid_retriever: Any | None
-    index_writer: Any | None
     dual_route_retriever: Any | None
-    graph_memory_manager: Any | None
-    graph_store: Any | None
-    _search_cache_enabled: bool
-    _search_cache_ttl: float
-    _search_cache_max_size: int
-    _search_cache_generation: int
-    _search_cache: OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]
-    _access_update_pending: set[int]
-    _access_atom_update_pending: set[int]
-    _access_flush_task: asyncio.Task | None
-    _runtime_migration_finished: bool
-    _runtime_migration_flag_loaded: bool
-    _runtime_migration_checked_sessions: set[str]
-    _runtime_migration_inflight: set[str]
-    index_maintenance_status: dict[str, Any]
+    recall_cache: RecallCache
 
     async def search_memories(
         self,
@@ -174,8 +150,13 @@ class MemoryRecallService(EngineService):
     ) -> list[HybridResult]:
         """召回主流程；trace 为 None 时只多一次布尔判断。"""
         trace_active = trace is not None and recorder is not None
-        cache_key = self._search_cache_key(query, k, scope_filter, persona_id)
-        cached_results = self._get_cached_search_results(cache_key)
+        cache = self.recall_cache
+        cache_key = (
+            self._search_cache_key(query, k, scope_filter, persona_id)
+            if cache.active
+            else None
+        )
+        cached_results = cache.get(cache_key) if cache_key is not None else None
         if cached_results is not None:
             if trace_active:
                 trace.cache_hit = True
@@ -318,18 +299,12 @@ class MemoryRecallService(EngineService):
         )
         if trace_active:
             self._record_filter_summary(trace, rejected, policy_before, len(results))
-        resolved_ids = {result.doc_id for result in results}
-        recent_before = len(results)
+        before = len(results)
         results = await self._merge_recent_memories(
-            results,
-            k,
-            scope_filter,
-            persona_id,
+            results, k, scope_filter, persona_id
         )
-        if trace_active and len(results) > recent_before:
-            trace.notes.append(f"recent_filled:{len(results) - recent_before}")
-        # 只对合并进来的新候选做原子策略解析，避免重复查询已解析的文档
-        results = await self._apply_atom_policy(results, skip_doc_ids=resolved_ids)
+        if trace_active and len(results) > before:
+            trace.notes.append(f"recent_filled:{len(results) - before}")
         # 频道联合召回：保证 user/channel 各自的最小保底槽位后按分数补满。
         results = self._apply_scope_slot_quota(
             results,
@@ -340,7 +315,9 @@ class MemoryRecallService(EngineService):
         # 访问统计合并到窗口内异步写，不阻塞返回；检索本身不强化。
         # 只强化 _merge_recent_memories 之前由相关性解析出的记忆，补位不强化。
         if track_access:
-            tracked = [result for result in results if result.doc_id in resolved_ids]
+            tracked = [
+                result for result in results if not self._is_recent_filler(result)
+            ]
             if tracked:
                 await self._update_access_times_internal(
                     [r.doc_id for r in tracked],
@@ -365,7 +342,8 @@ class MemoryRecallService(EngineService):
                     f"adapter_ids={adapter_ids!r})"
                 )
 
-        self._set_cached_search_results(cache_key, results)
+        if cache_key is not None:
+            cache.set(cache_key, results)
         if trace_active:
             self._finalize_recall_trace(recorder, trace, results)
         return results
@@ -427,48 +405,13 @@ class MemoryRecallService(EngineService):
         trace.candidates = snapshot_candidates(results)
         recorder.commit(trace)
 
-    async def _apply_atom_policy(self, results, skip_doc_ids: set[int] | None = None):
-        """Resolve atom-backed recall content from current lifecycle state.
-
-        与 Beta 自主召回共用 `_agentic_atom_rows` / `_agentic_live_rows`：
-        原子表的读取和 active/expires 过滤只有一份实现。
-
-        Args:
-            results: Document candidates, including cached or recent results.
-            skip_doc_ids: Document ids already resolved in this recall; they are
-                appended unchanged so the second merge pass does not re-query atoms.
-
-        Returns:
-            Candidates containing only live facts; fully expired parents are omitted.
-        """
+    async def _apply_atom_policy(
+        self, results: list[HybridResult]
+    ) -> list[HybridResult]:
+        """Use live atom content when automatic atom recall is enabled."""
         if not results or not self.atom_enabled or self.atom_store is None:
             return results
-        skip = skip_doc_ids or set()
-        pending = [result for result in results if result.doc_id not in skip]
-        grouped = await self._agentic_atom_rows([result.doc_id for result in pending])
-        filtered = []
-        for result in results:
-            if result.doc_id in skip:
-                filtered.append(result)
-                continue
-            atoms = grouped.get(result.doc_id)
-            if atoms is None and not result.metadata.get("atom_types"):
-                filtered.append(result)
-                continue
-            active = self._agentic_live_rows(atoms or [])
-            if not active:
-                continue
-            filtered.append(
-                replace(
-                    result,
-                    content="\n".join(dict.fromkeys(str(row[2]) for row in active)),
-                    metadata={
-                        **result.metadata,
-                        "retrieved_atom_ids": [int(row[0]) for row in active],
-                    },
-                )
-            )
-        return filtered
+        return await self._apply_agentic_atom_policy(results)
 
     def _normalize_cache_query(self, query: str) -> str:
         return " ".join(query.casefold().split())
@@ -482,7 +425,7 @@ class MemoryRecallService(EngineService):
     ) -> tuple[Any, ...]:
         scopes = tuple(normalize_memory_scopes(scope_filter) or ())
         return (
-            self._search_cache_generation,
+            self.recall_cache.generation,
             adapter_cache_key(),
             self._normalize_cache_query(query),
             int(k),
@@ -779,21 +722,16 @@ class MemoryRecallService(EngineService):
         """
         recent_count = min(max(0, int(self.config.get("recent_memory_count", 0))), k)
         if recent_count <= 0 or len(results) >= k:
-            return results[:k]
+            return results if len(results) <= k else results[:k]
 
         recent = await self._get_recent_memory_results(
             recent_count, session_id, persona_id
         )
-        selected = list(results)
-        selected_ids = {result.doc_id for result in selected}
-        for result in recent:
-            if len(selected) >= k:
-                break
-            if result.doc_id in selected_ids:
-                continue
-            selected.append(result)
-            selected_ids.add(result.doc_id)
-        return selected
+        selected_ids = {row.doc_id for row in results}
+        fillers = await self._apply_atom_policy(
+            [row for row in recent if row.doc_id not in selected_ids]
+        )
+        return results + fillers[: k - len(results)]
 
     @staticmethod
     def _is_recent_filler(result: HybridResult) -> bool:
@@ -801,21 +739,6 @@ class MemoryRecallService(EngineService):
         breakdown = getattr(result, "score_breakdown", None)
         return isinstance(breakdown, dict) and "recent_memory" in breakdown
 
-    def _get_cached_search_results(
-        self, cache_key: tuple[Any, ...]
-    ) -> list[HybridResult] | None:
-        return self.recall_cache.get(cache_key)
-
-    def _set_cached_search_results(
-        self,
-        cache_key: tuple[Any, ...],
-        results: list[HybridResult],
-    ) -> None:
-        self.recall_cache.set(cache_key, results)
-
     def _invalidate_search_cache(self) -> None:
         """Invalidate cached retrieval results after memory writes."""
         self.recall_cache.invalidate()
-
-
-MemoryEngineRecallMixin = MemoryRecallService

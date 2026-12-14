@@ -169,10 +169,13 @@ async def test_engine_close_releases_reusable_read_connection(tmp_path: Path):
     engine = await _make_engine(tmp_path)
     try:
         await engine.bm25_retriever.search("任何查询", limit=1)
-        assert engine.bm25_retriever._read_conn is not None
+        engine.recall_cache.set((engine.recall_cache.generation, "query"), [])
+        assert engine.bm25_retriever._reader.connection is not None
     finally:
         await engine.close()
-    assert engine.bm25_retriever._read_conn is None
+    assert engine.bm25_retriever._reader.connection is None
+    assert engine.db_connection is None
+    assert not engine.recall_cache.entries
 
 
 @pytest.mark.asyncio

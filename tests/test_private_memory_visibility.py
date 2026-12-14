@@ -11,7 +11,7 @@ from astrbot_plugin_livingmemory.core.event_handler_modules.memory_recall import
     MemoryRecall,
 )
 from astrbot_plugin_livingmemory.core.managers.memory_engine_crud import (
-    MemoryEngineCrudMixin,
+    MemoryCrudService,
 )
 from astrbot_plugin_livingmemory.core.prompts.prompt_manager import PromptManager
 from astrbot_plugin_livingmemory.core.tools.memory_memorize_tool import (
@@ -36,7 +36,7 @@ class _DummyIndexWriter:
         return len(self.calls)
 
 
-class _CrudHarness(MemoryEngineCrudMixin):
+class _CrudHarness(MemoryCrudService):
     """Minimal host exposing ``add_memory`` without storage dependencies."""
 
     def __init__(self) -> None:

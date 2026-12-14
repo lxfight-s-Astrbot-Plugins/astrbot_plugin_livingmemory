@@ -374,7 +374,7 @@ async def test_recall_cache_hit_is_recorded(tmp_path) -> None:
     recorder = _recorder()
     engine, db = await _real_engine(tmp_path, recorder)
     engine.config["search_cache_enabled"] = True
-    engine._search_cache_enabled = True
+    engine.recall_cache.enabled = True
     try:
         await engine.add_memory(
             "用户喜欢燕麦拿铁", session_id="livingmemory:global"

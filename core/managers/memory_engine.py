@@ -4,7 +4,6 @@
 """
 
 import asyncio
-from collections import OrderedDict
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from functools import partial
@@ -36,7 +35,7 @@ from ..retrieval.dual_route_retriever import DualRouteRetriever
 from ..retrieval.graph_keyword_retriever import GraphKeywordRetriever
 from ..retrieval.graph_retriever import GraphRetriever
 from ..retrieval.graph_vector_retriever import GraphVectorRetriever
-from ..retrieval.hybrid_retriever import HybridResult, HybridRetriever
+from ..retrieval.hybrid_retriever import HybridRetriever
 from ..retrieval.memory_index_writer import MemoryIndexWriter
 from ..retrieval.recall_trace import TRACE_DIR_NAME, RecallTraceRecorder
 from ..retrieval.rrf_fusion import RRFFusion
@@ -214,59 +213,12 @@ class MemoryEngine:
             self.agentic_service,
         )
 
-    @property
-    def _search_cache(
-        self,
-    ) -> OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]:
-        return self.recall_cache.entries
-
-    @_search_cache.setter
-    def _search_cache(
-        self, value: OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]
-    ) -> None:
-        self.recall_cache.entries = value
-
-    @property
-    def _search_cache_enabled(self) -> bool:
-        return self.recall_cache.enabled
-
-    @_search_cache_enabled.setter
-    def _search_cache_enabled(self, value: bool) -> None:
-        self.recall_cache.enabled = bool(value)
-
-    @property
-    def _search_cache_ttl(self) -> float:
-        return self.recall_cache.ttl
-
-    @_search_cache_ttl.setter
-    def _search_cache_ttl(self, value: float) -> None:
-        self.recall_cache.ttl = float(value)
-
-    @property
-    def _search_cache_max_size(self) -> int:
-        return self.recall_cache.max_size
-
-    @_search_cache_max_size.setter
-    def _search_cache_max_size(self, value: int) -> None:
-        self.recall_cache.max_size = int(value)
-
-    @property
-    def _search_cache_generation(self) -> int:
-        return self.recall_cache.generation
-
-    @_search_cache_generation.setter
-    def _search_cache_generation(self, value: int) -> None:
-        self.recall_cache.generation = int(value)
-
     def __getattr__(self, name: str) -> Any:
         services = self.__dict__.get("_services")
         if services is not None:
             for service in services:
-                for cls in type(service).__mro__:
-                    if cls is EngineService or cls is object:
-                        break
-                    if name in cls.__dict__:
-                        return getattr(service, name)
+                if name in vars(type(service)):
+                    return getattr(service, name)
         raise AttributeError(
             f"'{type(self).__name__}' object has no attribute '{name}'"
         )
@@ -429,6 +381,8 @@ class MemoryEngine:
             if self.db_connection.in_transaction:
                 await self.db_connection.rollback()
             await self.db_connection.close()
+            self.db_connection = None
+        self.recall_cache.invalidate()
         if self.trace_recorder is not None:
             await self.trace_recorder.flush_persist()
         if self.graph_store is not None:

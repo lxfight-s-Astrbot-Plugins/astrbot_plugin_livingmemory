@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 import time
 import uuid
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 
 import aiosqlite
@@ -117,6 +117,37 @@ def _should_log_error_details(db_path: str, errorcode: int | None) -> bool:
         return False
     _error_stat_logged_at[key] = now
     return True
+
+
+class SQLiteReader:
+    """Keep one lazy connection per retrieval route, or close after each read."""
+
+    def __init__(self, path: str, *, reuse: bool):
+        self.path = path
+        self.reuse = reuse
+        self.connection: aiosqlite.Connection | None = None
+        self._lock = asyncio.Lock()
+
+    @asynccontextmanager
+    async def connect(self):
+        if not self.reuse:
+            db = await open_connection(self.path)
+            try:
+                yield db
+            finally:
+                await db.close()
+            return
+        if self.connection is None:
+            async with self._lock:
+                if self.connection is None:
+                    self.connection = await open_connection(self.path)
+        yield self.connection
+
+    async def close(self) -> None:
+        async with self._lock:
+            if self.connection is not None:
+                await self.connection.close()
+                self.connection = None
 
 
 async def open_connection(

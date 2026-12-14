@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -10,46 +9,21 @@ import aiosqlite
 
 from astrbot.api import logger
 
-from ...storage.atom_store import AtomStore
 from ..memory_scope import (
     adapter_sql,
 )
-from ..retrieval.hybrid_retriever import HybridResult
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float, safe_float
-from .agentic_recall_types import AgenticRecallOutcome as AgenticRecallOutcome
 from .engine_context import EngineService
 
 
 class MemoryStatsService(EngineService):
-    """MemoryEngine 的 MemoryEngineStatsMixin 分组。
+    """Memory statistics and storage maintenance."""
 
-    宿主共享状态由 ``MemoryEngine`` 独占持有，本模块只通过 self 访问。
-    """
-
-    # 宿主共享状态契约（由 MemoryEngine.__init__ / initialize 赋值）
     db_connection: aiosqlite.Connection | None
     config: dict[str, Any]
     db_path: str
-    faiss_db: Any
-    atom_enabled: bool
-    atom_store: AtomStore | None
-    atom_retriever: Any | None
-    vector_retriever: Any | None
-    bm25_retriever: Any | None
-    hybrid_retriever: Any | None
-    index_writer: Any | None
-    dual_route_retriever: Any | None
-    graph_memory_manager: Any | None
     graph_store: Any | None
-    _search_cache_enabled: bool
-    _search_cache_ttl: float
-    _search_cache_max_size: int
-    _search_cache_generation: int
-    _search_cache: OrderedDict[tuple[Any, ...], tuple[float, list[HybridResult]]]
-    _access_update_pending: set[int]
-    _access_atom_update_pending: set[int]
-    _access_flush_task: asyncio.Task | None
     index_maintenance_status: dict[str, Any]
 
     async def get_statistics(self) -> dict[str, Any]:
@@ -781,6 +755,3 @@ class MemoryStatsService(EngineService):
             ),
             "databases": databases,
         }
-
-
-MemoryEngineStatsMixin = MemoryStatsService
