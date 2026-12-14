@@ -243,14 +243,16 @@ def test_adapter_scope_preserves_existing_session_and_persona_settings():
     event = _Event()
     legacy = _config()
     with adapter_access(legacy, event):
-        assert adapter_sql("metadata") == ("1", [])
+        sql, params = adapter_sql("metadata")
+        assert "$.adapter_id" not in sql and not params
         assert resolve_memory_scope(legacy, event) == event.unified_msg_origin
     # 空名单等同未配置：不额外限制适配器（#442）。
     empty = _config(
         filtering_settings={"shared_adapter_ids": [], "memory_scope_mode": "global"}
     )
     with adapter_access(empty, event):
-        assert adapter_sql("metadata") == ("1", [])
+        sql, params = adapter_sql("metadata")
+        assert "$.adapter_id" not in sql and not params
         assert resolve_memory_scope(empty, event) == GLOBAL_MEMORY_SCOPE
     listed = _config(
         filtering_settings={

@@ -46,6 +46,10 @@ EXPECTED_OPTION_LABELS = {
             "user": "Per User",
             "global": "Global",
         },
+        "channel_memory.personal_audience": {
+            "source_group": "Source group and private chats",
+            "user_scope": "Include other groups",
+        },
         "memory_consolidation.trigger": {
             "daily": "Daily",
             "reflection": "On Reflection",
@@ -97,6 +101,10 @@ EXPECTED_OPTION_LABELS = {
             "session": "По сессии",
             "user": "По пользователю",
             "global": "Глобально",
+        },
+        "channel_memory.personal_audience": {
+            "source_group": "Исходная группа и личные чаты",
+            "user_scope": "Также другие группы",
         },
         "memory_consolidation.trigger": {
             "daily": "Ежедневно",
@@ -150,6 +158,10 @@ EXPECTED_OPTION_LABELS = {
             "user": "按用户共享",
             "global": "全局共享",
         },
+        "channel_memory.personal_audience": {
+            "source_group": "来源群和私聊",
+            "user_scope": "也允许在其他群召回",
+        },
         "memory_consolidation.trigger": {
             "daily": "每日定时",
             "reflection": "反思时",
@@ -201,6 +213,10 @@ EXPECTED_OPTION_LABELS = {
             "session": "セッション単位",
             "user": "ユーザー単位",
             "global": "グローバル",
+        },
+        "channel_memory.personal_audience": {
+            "source_group": "元のグループと個別チャット",
+            "user_scope": "他のグループも含む",
         },
         "memory_consolidation.trigger": {
             "daily": "毎日定時",
