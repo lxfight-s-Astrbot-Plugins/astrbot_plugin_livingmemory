@@ -22,7 +22,7 @@ LivingMemory helps AstrBot remember your preferences, plans and project progress
 
 ## First setup
 
-1. Search for `astrbot_plugin_livingmemory` in the AstrBot plugin market and install it. To pin a version, download [stable release 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0).
+1. Search for `astrbot_plugin_livingmemory` in the AstrBot plugin market and install it. To pin a version, download [stable release 2.18.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.18.0).
 2. Add and test an **embedding provider** in AstrBot. One option is `BAAI/bge-m3` (1024 dimensions). [Embedding setup guide](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model)
 3. In LivingMemory settings, select the embedding model under `provider_settings.embedding_provider_id` on AstrBot 4.30.4 or later. On older versions, enter its **Provider ID**. Leave the summary model blank to use the default chat model. Save and reload the plugin.
 
@@ -44,7 +44,7 @@ Open **Plugins → LivingMemory → Views → dashboard**. Older AstrBot version
 
 ![LivingMemory common settings with the Balanced preset selected](docs/public/images/pink-settings-en.png)
 
-This preview shows Pink Cat, the new default on the development branch. Saved themes are preserved. Stable release 2.17.0 looks different.
+Pink Cat is the default theme in 2.18.0. Upgrading preserves the theme saved in your browser.
 
 | Goal | Where to go |
 | --- | --- |

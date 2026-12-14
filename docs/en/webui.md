@@ -63,7 +63,7 @@ Open **Appearance** using the palette icon at the bottom of the sidebar (in the 
 | Terminal | Monospace type, cyan accents, square corners and solid surfaces |
 | Ink | Pine green, flat surfaces, line icons and a landscape that follows light and dark mode |
 
-The development version defaults to Pink Cat. Saved styles are preserved. To switch, open **Appearance → Visual style**. In Ink, press `Ctrl+K` or `⌘K` to focus memory search.
+Pink Cat is the default starting in 2.18.0. Saved styles are preserved. To switch, open **Appearance → Visual style**. In Ink, press `Ctrl+K` or `⌘K` to focus memory search.
 
 ![Pink Cat with the Balanced preset selected](/images/pink-settings-en.png)
 

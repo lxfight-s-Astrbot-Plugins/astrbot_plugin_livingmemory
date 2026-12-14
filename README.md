@@ -22,7 +22,7 @@ LivingMemory 让 AstrBot 记住你的口味、约定和项目进度。聊到相�
 
 ## 第一次使用
 
-1. 在 AstrBot 插件市场搜索 `astrbot_plugin_livingmemory` 并安装。需要固定版本时，下载[稳定版 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0)。
+1. 在 AstrBot 插件市场搜索 `astrbot_plugin_livingmemory` 并安装。需要固定版本时，下载[稳定版 2.18.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.18.0)。
 2. 在 AstrBot 中添加并测试一个**嵌入模型提供商**。例如 `BAAI/bge-m3`（1024 维）。[查看配置步骤](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/guide/embedding-model)
 3. 打开 LivingMemory 插件配置，在 `provider_settings.embedding_provider_id` 中选择刚才的嵌入模型（AstrBot 4.30.4 起支持，旧版填写 **Provider ID**）。总结模型留空即可使用默认聊天模型。保存并重载插件。
 
@@ -44,7 +44,7 @@ LivingMemory 让 AstrBot 记住你的口味、约定和项目进度。聊到相�
 
 ![LivingMemory 常用设置，当前选中均衡预设](docs/public/images/pink-settings-zh.png)
 
-截图来自开发版。新版默认使用「粉色猫咪」，已保存的主题选择会保留。稳定版 2.17.0 的外观有所不同。
+「粉色猫咪」是 2.18.0 的默认主题。升级时会保留浏览器中已选的主题。
 
 | 我想做什么 | 去哪里 |
 | --- | --- |
