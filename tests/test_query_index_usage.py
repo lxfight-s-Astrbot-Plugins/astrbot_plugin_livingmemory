@@ -281,3 +281,27 @@ async def test_existing_float_indexes_are_rebuilt_before_decay(
         assert await engine.apply_daily_decay(0.1) == 1
     finally:
         await engine.close()
+
+
+@pytest.mark.asyncio
+async def test_vector_selector_limits_after_scope_and_keeps_int64(tmp_path):
+    from astrbot_plugin_livingmemory.core.retrieval.vector_search import retrieve_documents
+    from tests.real_engine_support import make_engine, close_engine
+
+    engine, db = await make_engine(tmp_path)
+    try:
+        conn = engine.db_connection
+        await conn.executemany(
+            "INSERT INTO documents(id, doc_id, text, metadata, created_at, updated_at) "
+            "VALUES (?, ?, 'tea', ?, datetime('now'), datetime('now'))",
+            [(2**33 + i, str(i), json.dumps({"session_id":"mine" if i % 2 else "other"}))
+             for i in range(1, 11)],
+        )
+        await conn.commit()
+        ids = await retrieve_documents(db, {"session_id":"mine"}, ids_only=True, limit=3)
+        assert len(set(ids)) == 3
+        assert set(ids) <= {2**33 + i for i in (1, 3, 5, 7, 9)}
+        empty = await retrieve_documents(db, {"session_id":"none"}, ids_only=True)
+        assert empty.size == 0
+    finally:
+        await close_engine(engine, db)

@@ -1711,3 +1711,14 @@ async def test_cached_read_connection_is_opened_once_under_concurrency(
     await asyncio.gather(*(_use_conn() for _ in range(8)))
     assert connect.call_count == 1
     await retriever.close()
+
+
+def test_hybrid_hot_reload_matches_cold_configuration():
+    config = {"fusion_mode": "score", "rerank_candidates": 120, "rerank_enabled": False,
+              "recall_candidate_multiplier": 6, "fusion_bm25_weight": 0.82, "rrf_k": 35}
+    hot = _make_rerank_retriever(None)
+    hot.apply_config(config)
+    cold = _make_rerank_retriever(None, config)
+    assert (hot.rerank_candidates, hot.rerank_enabled, hot.fusion_mode, hot.candidate_multiplier, hot.fusion_bm25_weight, hot.rrf_fusion.k) == (
+        cold.rerank_candidates, cold.rerank_enabled, cold.fusion_mode, cold.candidate_multiplier, cold.fusion_bm25_weight, cold.rrf_fusion.k)
+    assert hot.rrf_fusion.k == 35
