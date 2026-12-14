@@ -70,3 +70,11 @@ python -m pip install -r data/plugins/astrbot_plugin_livingmemory/requirements.t
 若写入记忆时出现 `Datetime values must have timezone information`（[#370](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/370)），请升级 **AstrBot 至 4.29.0 或更高版本**，然后重新启动。升级前保留 AstrBot 配置与插件数据备份。
 
 SQLModel 从 0.0.45 起将默认的 `datetime` 字段改为 UTC 时区类型；AstrBot 4.24.2 等旧版本的文档模型仍写入无时区时间，因此会拒绝写入。AstrBot [#10211](https://github.com/AstrBotDevs/AstrBot/pull/10211) 已明确声明原有本地时间类型，并随 4.29.0 发布。修复位于宿主，单独更新 LivingMemory 无法替换该模型；升级后保留历史时间戳语义，无需重建嵌入。
+
+## Windows 上持续写入失败
+
+反复出现 `SQLITE_CANTOPEN` 或 `database is locked` 时，先检查数据目录权限和文件占用。备份数据后，如果问题涉及 WAL 共享文件，可在高级设置中将 `migration_settings.sqlite_journal_mode` 改为 `delete`，重载插件并验证新总结能否保存。此模式可能降低并发读写性能。改回 `auto` 可恢复默认行为。[问题 #345](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/345)
+
+## 工具已发送回复，但记忆里没有助手正文
+
+在 AstrBot 4.30.4 中，工具直接发送消息并返回 `None` 时，该轮可能在没有最终模型响应的情况下结束。插件可保存宿主传递的工具轮次正文，无法还原未收到的回复内容。[问题 #395](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/395)

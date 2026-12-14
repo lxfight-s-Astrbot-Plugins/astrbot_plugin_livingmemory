@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useData } from 'vitepress'
+import { useData, withBase } from 'vitepress'
 import NoteIcon from './NoteIcon.vue'
-import cat from '../../../logo.png'
 defineProps<{ mode: 'recall' | 'tech' | 'life' }>()
+const cat = withBase('/favicon.png')
 const { lang } = useData()
 const en = computed(() => lang.value.startsWith('en'))
 const selected = ref(0)
