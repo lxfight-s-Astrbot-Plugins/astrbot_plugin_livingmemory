@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
-from astrbot.api.message_components import Image
 from astrbot.api.provider import ProviderRequest
 
 if TYPE_CHECKING:
@@ -36,7 +35,12 @@ def _image_captions(parts) -> list[str]:
 def recall_image_captions(event: AstrMessageEvent, parts) -> list[str]:
     """Use only current images and skip QQ reactions without reading attachments."""
     captions = _image_captions(parts)
-    if not captions or not any(isinstance(c, Image) for c in event.get_messages()):
+    if not captions:
+        return []
+
+    from astrbot.api.message_components import Image
+
+    if not any(isinstance(c, Image) for c in event.get_messages()):
         return []
     if event.get_platform_name() != "aiocqhttp":
         return captions
@@ -144,6 +148,7 @@ class MessageUtils:
             Face,
             File,
             Forward,
+            Image,
             Plain,
             Record,
             Reply,
