@@ -22,6 +22,7 @@
 - Optional idle summaries run only after a completed bot reply. This can increase model usage. Failed jobs observe a five-minute cooldown, including queued jobs.
 - With recent context enabled, short follow-ups can reuse the previous top hit if it is still accessible. No extra model call is required.
 - Fixed profile injection and tool updates in unfiltered legacy mode without isolated sessions.
+- Fixed intermittent Windows connection resets when the optional HTTP listener rejects an oversized request.
 
 ### Plugin integration
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -91,7 +92,19 @@ class _ExternalApiRequestHandler(BaseHTTPRequestHandler):
         if method == "POST":
             body, error = self._read_json_body(service.max_request_bytes)
             if error is not None:
-                self._send_json(error.status_code, error.payload, error.headers)
+                self._send_json(
+                    error.status_code, error.payload, {"Cache-Control": "no-store"}
+                )
+                if error.payload["code"] == "request_too_large":
+                    # Closing with unread TCP data can reset the response on Windows.
+                    # Finish sending first, then discard at most one receive buffer.
+                    self.close_connection = True
+                    try:
+                        self.connection.shutdown(socket.SHUT_WR)
+                        self.connection.settimeout(1)
+                        self.rfile.read1()
+                    except OSError:
+                        return
                 return
 
         headers = {key.lower(): value for key, value in self.headers.items()}
@@ -209,14 +222,6 @@ class _BodyError:
     def __init__(self, status_code: int, payload: dict[str, Any]):
         self.status_code = status_code
         self.payload = payload
-
-    @property
-    def headers(self) -> dict[str, str]:
-        return {"Cache-Control": "no-store"}
-
-    @property
-    def retry_after(self) -> int | None:  # pragma: no cover - uniform interface
-        return None
 
 
 def _match_route(method: str, route: str) -> tuple[str | None, int | None]:
