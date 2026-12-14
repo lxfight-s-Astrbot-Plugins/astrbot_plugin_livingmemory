@@ -1,8 +1,8 @@
 # Releases and Upgrades
 
-## 2.18.0 · Unreleased
+## 2.18.0 · December 14, 2026
 
-**The upcoming 2.18.0 improves onboarding, image recall and memory persistence.** The current stable release is 2.17.0.
+**LivingMemory 2.18.0 introduces Pink Cat as the default theme, guides you through creating your first memory, and uses existing image captions for recall. It also improves the reliability of conversation summaries and bulk writes.** [Download 2.18.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.18.0)
 
 ### User experience
 
@@ -12,7 +12,7 @@
 
 ### Memory and recall
 
-- Recall reuses AstrBot captions for images with or without text. It skips marked QQ stickers and uses only the text when the host combines stickers and photos into one caption. No additional vision request is made.
+- Recall reuses AstrBot captions for images with or without text. It skips marked QQ stickers and uses only the text when the host combines stickers and photos into one caption. No additional vision request is made. Thanks to [#503](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/503) for the idea. See [#562](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/pull/562) for the implementation.
 - Manual and automatic summaries advance to the last message actually processed. Manual summaries skip completed windows. Use `/lmem summarize 20` to summarize the last 20 messages again.
 - Large vector searches transfer fewer row objects. Atom full-text retrieval runs alongside document and graph searches within the existing budget. Startup and reload use the same fusion and reranking settings.
 - Limited 2D overviews fetch communities on demand. Switching to 3D preserves filters. Two shader compilation errors have been fixed.

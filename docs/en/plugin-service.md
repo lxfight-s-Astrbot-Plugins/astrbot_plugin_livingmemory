@@ -1,6 +1,6 @@
 # Plugin recall service
 
-LivingMemory 2.17.0 exposes `memory-recall` on AstrBot 4.30.4 and later through [in-process services](https://docs.astrbot.app/dev/star/guides/plugin-services.html). No HTTP listener is required. Older hosts retain existing memory features.
+Since 2.17.0, LivingMemory has exposed `memory-recall` on AstrBot 4.30.4 and later through [in-process services](https://docs.astrbot.app/dev/star/guides/plugin-services.html). No HTTP listener is required. Older hosts retain existing memory features.
 
 ## Administrator setup
 
