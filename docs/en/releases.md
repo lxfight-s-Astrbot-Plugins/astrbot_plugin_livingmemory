@@ -1,5 +1,31 @@
 # Releases and Upgrades
 
+## 2.18.0 · Unreleased
+
+**The upcoming 2.18.0 improves onboarding, image recall and memory persistence.** The current stable release is 2.17.0.
+
+### User experience
+
+- Pink Cat is the new dashboard default. Saved styles and custom accent colors are preserved. An empty library shows an example conversation, a settings link and a skip action.
+- Recall Test shows the memory, date and matching signals first. Expand **Show scores** for route scores and the source session. Details put facts and topics before source messages and edit history.
+- The Chinese, English and Russian READMEs now cover installation, verification and troubleshooting. Both documentation sites include interactive examples and diagrams for retrieval and memory lifecycles.
+
+### Memory and recall
+
+- Recall reuses AstrBot captions for images with or without text. It skips marked QQ stickers and uses only the text when the host combines stickers and photos into one caption. No additional vision request is made.
+- Manual and automatic summaries advance to the last message actually processed. Manual summaries skip completed windows. Use `/lmem summarize 20` to summarize the last 20 messages again.
+- Large vector searches transfer fewer row objects. Atom full-text retrieval runs alongside document and graph searches within the existing budget. Startup and reload use the same fusion and reranking settings.
+- Limited 2D overviews fetch communities on demand. Switching to 3D preserves filters. Two shader compilation errors have been fixed.
+
+### Reliability
+
+- Editing or resetting a conversation discards obsolete manual summaries. Later cancellation preserves committed memories. Idle state and summary progress are saved together to reduce repeated queries.
+- Fixed missing `memory-recall` results when other sessions or consolidated records filled the candidate pool. Reload waits for existing polling and plugin reads to finish.
+
+### Upgrading
+
+Upgrading from 2.17.0 requires no manual database migration or index rebuild. Reload the plugin and reopen the dashboard after updating. Plugin grants and sharing preferences are preserved.
+
 ## 2.17.0 · December 14, 2026
 
 **2.17.0 simplifies initial setup, adds the optional Ink theme and introduces a scoped, read-only memory service for other AstrBot plugins.** [Download 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0)

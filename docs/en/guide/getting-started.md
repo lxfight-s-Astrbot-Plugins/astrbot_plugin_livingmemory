@@ -70,3 +70,11 @@ The plugin declares its direct Python dependencies in `requirements.txt`. It use
 If memory writes report `Datetime values must have timezone information` ([#370](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/370)), upgrade **AstrBot to 4.29.0 or later**, then restart it. Retain backups of AstrBot configuration and plugin data before upgrading.
 
 Since 0.0.45, SQLModel infers UTC-aware types for ordinary `datetime` fields. Older AstrBot versions such as 4.24.2 still insert naive timestamps into their document models, causing writes to fail. AstrBot [#10211](https://github.com/AstrBotDevs/AstrBot/pull/10211) explicitly preserves the existing local-time type and was released in 4.29.0. Updating LivingMemory alone cannot replace the host model. The host fix preserves historical timestamp semantics and does not require regenerating embeddings.
+
+## Repeated SQLite write failures on Windows
+
+For repeated `SQLITE_CANTOPEN` or `database is locked` messages, check the database directory permissions and whether another process is using its files. Back up your data. If the issue involves WAL shared files, try `migration_settings.sqlite_journal_mode` set to `delete` in Advanced settings and reload the plugin. Verify a new summary can be saved. This mode can reduce concurrent read and write throughput. Use `auto` to restore the default. [Issue #345](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/345)
+
+## A tool sends a reply but no assistant text is saved
+
+On AstrBot 4.30.4 a tool can send a reply directly and return `None`. The run ends without a final model response. LivingMemory can save tool-turn text delivered by the host, but cannot reconstruct missing reply text. [Issue #395](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/395)

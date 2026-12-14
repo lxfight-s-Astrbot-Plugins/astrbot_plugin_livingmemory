@@ -61,7 +61,7 @@
   height: 36px;
   border-radius: 10px;
   margin-right: 10px;
-  background: center / cover url('../../../logo.png');
+  background: center / cover url('/favicon.png');
 }
 .vp-doc img {
   border-radius: 10px;
