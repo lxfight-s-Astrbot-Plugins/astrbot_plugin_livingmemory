@@ -289,6 +289,20 @@ export class PeekPanel {
     html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.content") + '</div>';
     html += '<div class="memory-detail-content" id="detail-content-display">' + esc(content) + '</div></div>';
 
+    // 关键事实
+    if (keyFacts.length) {
+      html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.keyFacts") + '</div><div class="peek-fact-list">';
+      keyFacts.forEach(f => { html += '<div class="peek-fact-item">' + esc(String(f)) + '</div>'; });
+      html += '</div></div>';
+    }
+
+    // 主题标签
+    if (topics.length) {
+      html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.topics") + '</div>';
+      html += topics.map(t => '<span class="type-tag" style="margin-right:4px">' + esc(String(t)) + '</span>').join("");
+      html += '</div>';
+    }
+
     if (memorizeReason) {
       html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.memorizeReason") + '</div>';
       html += '<div class="memory-detail-content">' + esc(memorizeReason) + '</div></div>';
@@ -317,7 +331,7 @@ export class PeekPanel {
     }
 
     // 元数据网格
-    html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.metadata") + '</div>';
+    html += '<details class="peek-details"><summary>' + window.t("detail.metadata") + '</summary>';
     html += '<div class="memory-detail-meta-grid">';
     html += metaItem(window.t("detail.source"), '<span class="origin-tag' + (quality === "low" ? " is-low" : "") + '">' + esc(originLabel(origin)) + '</span>', true);
     if (previousId) {
@@ -327,7 +341,7 @@ export class PeekPanel {
     html += metaItem(window.t("detail.personaId"), '<span style="font-size:11px;font-family:monospace">' + esc(String(personaId)) + '</span>', true);
     html += metaItem(window.t("detail.created"), esc(created), true);
     html += metaItem(window.t("detail.updated"), esc(updated), true);
-    html += '</div></div>';
+    html += '</div></details>';
 
     // 来源记忆（整合产生）
     if (consolidatedFrom.length) {
@@ -337,29 +351,15 @@ export class PeekPanel {
       html += '</div></div>';
     }
 
-    // 关键事实
-    if (keyFacts.length) {
-      html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.keyFacts") + '</div><div class="peek-fact-list">';
-      keyFacts.forEach(f => { html += '<div class="peek-fact-item">' + esc(String(f)) + '</div>'; });
-      html += '</div></div>';
-    }
-
-    // 主题标签
-    if (topics.length) {
-      html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.topics") + '</div>';
-      html += topics.map(t => '<span class="type-tag" style="margin-right:4px">' + esc(String(t)) + '</span>').join("");
-      html += '</div>';
-    }
-
     // 编辑历史
     if (editHistory.length) {
-      html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.editHistory") + '</div><div class="edit-history-list">';
+      html += '<details class="peek-details"><summary>' + window.t("detail.editHistory") + '</summary><div class="edit-history-list">';
       editHistory.forEach(h => {
         const time = h.timestamp ? new Date(h.timestamp * 1000).toLocaleString() : (h.time || "--");
         html += '<div class="edit-history-item"><span class="edit-history-time">' + esc(time) + '</span>';
         html += '<span class="edit-history-desc">' + esc(h.description || h.field + ": " + h.old_value + " → " + h.new_value) + '</span></div>';
       });
-      html += '</div></div>';
+      html += '</div></details>';
     }
 
     const peekBody = document.getElementById("peek-body");
@@ -439,7 +439,7 @@ export class PeekPanel {
     html += '</div>';
 
     // 可编辑元数据
-    html += '<div class="peek-section"><div class="peek-section-title">' + window.t("detail.metadata") + '</div>';
+    html += '<details class="peek-details"><summary>' + window.t("detail.metadata") + '</summary>';
     html += '<div class="memory-detail-meta-grid">';
 
     html += '<div class="memory-detail-meta-item">';

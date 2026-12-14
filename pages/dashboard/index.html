@@ -114,6 +114,18 @@
               </button>
             </div>
           </header>
+          <div class="page-body first-memory" id="first-memory" hidden>
+            <div class="first-memory-note">
+              <div class="first-memory-photo" aria-hidden="true"></div>
+              <h2 data-i18n="first.title">Your first memory</h2>
+              <p data-i18n="first.hint"></p>
+              <div class="first-memory-actions">
+                <button type="button" class="btn btn-primary" id="first-settings" data-i18n="nav.settings">Settings</button>
+                <a class="btn btn-secondary" id="first-guide" target="_blank" rel="noopener noreferrer" data-i18n="first.guide">Quick start</a>
+              </div>
+              <button type="button" id="first-skip" data-i18n="first.skip">Show graph</button>
+            </div>
+          </div>
           <div class="page-body graph-page-body">
             <div class="stat-pills" id="graph-stat-pills">
               <div class="stat-pill"><div class="stat-pill-value" id="gs-total">--</div><div class="stat-pill-label" data-i18n="stats.total">memories</div></div>
@@ -310,7 +322,7 @@
               <span class="text-tertiary" id="recall-context-text"></span>
             </div>
             <div id="recall-feedback" class="request-feedback" role="status" aria-live="polite" hidden></div>
-            <div id="recall-results" aria-busy="false"><div class="table-empty" data-i18n="recall.empty">No results · Enter a query and run recall</div></div>
+            <div id="recall-results" aria-busy="false"><div class="table-empty recall-empty" data-i18n="recall.empty">No results · Enter a query and run recall</div></div>
           </div>
         </section>
 
