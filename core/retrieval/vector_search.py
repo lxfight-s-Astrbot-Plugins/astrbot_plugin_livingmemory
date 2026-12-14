@@ -65,12 +65,16 @@ async def retrieve_documents(
     if limit is not None:
         sql += " LIMIT :limit OFFSET :offset"
         values.update(limit=limit, offset=offset or 0)
+    if ids_only:
+        # Transfer one integer list instead of materializing thousands of Python
+        # rows per concurrent search. Keep the selector limit inside the subquery.
+        sql = f"SELECT group_concat(id) FROM ({sql})"
     async with db.document_storage.get_session() as session:
         result = await session.execute(text(sql), values)
         if ids_only:
             import numpy as np
 
-            return np.fromiter(result.scalars(), dtype=np.int64)
+            return np.fromstring(result.scalar_one() or "", dtype=np.int64, sep=",")
         return [
             dict(row, metadata=json.loads(row["metadata"] or "{}"))
             for row in result.mappings()
