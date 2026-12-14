@@ -406,3 +406,37 @@ async def test_semantic_consolidation_caps_cluster_size(tmp_path) -> None:
         assert all(len(doc["metadata"]["consolidated_from"]) <= 12 for doc in consolidated)
     finally:
         await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_manual_selection_archives_originals_even_with_delete_policy(tmp_path):
+    engine, db = await make_engine(tmp_path)
+    try:
+        ids = [await _seed_old_memory(engine, text) for text in ("first", "second", "keep")]
+        llm = _MergeLLMProvider()
+        mgr = MemoryConsolidationManager(
+            engine, MemoryProcessor(llm_provider=llm, context=None),
+            _cfg(enabled=False, keep_original="delete"),
+        )
+        result = await mgr.merge_selected([ids[1], ids[0]])
+        assert (await _get_meta(engine, result["new_id"]))["consolidated_from"] == ids[:2]
+        for mid in ids[:2]:
+            assert (await _get_meta(engine, mid))["status"] == "archived"
+        assert (await _get_meta(engine, ids[2]))["status"] == "active"
+    finally:
+        await close_engine(engine, db)
+
+
+@pytest.mark.asyncio
+async def test_manual_selection_rejects_mixed_personas_before_llm(tmp_path):
+    engine, db = await make_engine(tmp_path)
+    try:
+        a = await _seed_old_memory(engine, "first")
+        b = await _seed_old_memory(engine, "second", persona_id="other")
+        llm = _MergeLLMProvider()
+        mgr = MemoryConsolidationManager(engine, MemoryProcessor(llm_provider=llm, context=None), _cfg())
+        with pytest.raises(ValueError, match="人格"):
+            await mgr.merge_selected([a, b])
+        assert llm.calls == 0
+    finally:
+        await close_engine(engine, db)

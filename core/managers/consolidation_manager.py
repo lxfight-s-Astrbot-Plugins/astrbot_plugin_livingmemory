@@ -13,6 +13,9 @@ from typing import Any
 
 from astrbot.api import logger
 
+from ..retrieval.vector_search import retrieve_documents
+from ..utils.json_utils import safe_json_dict
+
 
 class MemoryConsolidationManager:
     """按配置定期整合记忆库。"""
@@ -101,6 +104,42 @@ class MemoryConsolidationManager:
             except Exception as e:
                 logger.error(f"[记忆整合] 运行失败: {e}", exc_info=True)
                 return {"error": str(e)}
+
+    async def merge_selected(self, ids: list[int]) -> dict[str, int]:
+        """Merge active records in one conversation and archive the originals."""
+        async with self._run_lock:
+            documents = await retrieve_documents(
+                self.memory_engine.faiss_db, {}, ids=ids, limit=len(ids)
+            )
+            group = []
+            for doc in documents:
+                meta = safe_json_dict(doc["metadata"])
+                if (meta.get("status") or "active") != "active" or meta.get(
+                    "superseded_by"
+                ) is not None:
+                    raise ValueError("只能合并有效记忆")
+                group.append(
+                    {"id": doc["id"], "content": doc["text"], "metadata": meta}
+                )
+
+            origins = {
+                (
+                    m["metadata"].get("source_session_id")
+                    or m["metadata"].get("session_id"),
+                    m["metadata"].get("visibility", "public"),
+                    m["metadata"].get("disclosed", True),
+                )
+                for m in group
+            }
+            if len(group) != len(ids):
+                raise ValueError("选中的部分记忆已不可用")
+            groups = self._split_by_scope(group)
+            if len(origins) != 1 or len(groups) != 1 or len(groups[0]) != len(ids):
+                raise ValueError("请选择同一会话、人格、适配器和可见范围的记忆")
+            group.sort(
+                key=lambda m: (float(m["metadata"].get("create_time") or 0), m["id"])
+            )
+            return await self._consolidate_group(group, {"keep_original": "archive"})
 
     async def _query_candidates(self, cfg: dict[str, Any]) -> list[dict[str, Any]]:
         """查询符合整合条件的候选记忆（低重要度 + 足够旧 + 活跃状态）。"""
@@ -233,10 +272,19 @@ class MemoryConsolidationManager:
             "consolidated_from": [mem["id"] for mem in group],
             "consolidated_at": time.time(),
         }
-        for channel_key in ("scope_kind", "channel_id", "channel_platform"):
-            channel_value = group[0]["metadata"].get(channel_key)
-            if channel_value is not None:
-                metadata[channel_key] = channel_value
+        for key in (
+            "scope_kind",
+            "channel_id",
+            "channel_platform",
+            "source_session_id",
+            "visibility",
+            "disclosed",
+        ):
+            value = group[0]["metadata"].get(key)
+            if value is not None and all(
+                m["metadata"].get(key) == value for m in group
+            ):
+                metadata[key] = value
 
         async with self.write_lock:
             new_id = await self.memory_engine.add_memory(

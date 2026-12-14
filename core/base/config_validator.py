@@ -34,6 +34,8 @@ class RecallEngineConfig(BaseModel):
     memory_type_filter: str = Field(default="all", pattern="^(all|event_only)$")
     tokenizer: Literal["jieba", "builtin"] = "jieba"
     fallback_to_vector: bool = True
+    embedding_query_prefix: str = ""
+    embedding_doc_prefix: str = ""
     rerank_enabled: bool = False
     rerank_provider_id: str = ""
     rerank_candidates: int = Field(default=20, ge=2, le=100)
@@ -76,6 +78,7 @@ class ReflectionEngineConfig(BaseModel):
     window_split_by_day: bool = True
     window_split_gap_minutes: int = Field(default=180, ge=0, le=1440)
     idle_summary_minutes: int = Field(default=60, ge=0, le=1440)
+    background_idle_summary_enabled: bool = False
     include_source_time_tags: bool = True
     source_retention_importance_threshold: float = Field(default=0.8, ge=0.0, le=1.0)
 

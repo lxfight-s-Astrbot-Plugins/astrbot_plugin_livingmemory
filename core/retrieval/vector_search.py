@@ -70,7 +70,7 @@ async def retrieve_documents(
         ]
 
 
-async def retrieve_vectors(db, query, k, filters, *, source_key="id"):
+async def retrieve_vectors(db, query, k, filters, *, source_key="id", prefix=""):
     """Retrieve unique active candidates without repeating the embedding request.
 
     Args:
@@ -78,6 +78,7 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id"):
         query: Query text; the same budget applies to both vector routes.
         k: Maximum number of results.
         filters: Session and persona restrictions.
+        prefix: Model-specific input prefix, excluded from stored text.
         source_key: Document field used to deduplicate graph source memories.
 
     Returns:
@@ -86,7 +87,7 @@ async def retrieve_vectors(db, query, k, filters, *, source_key="id"):
     """
     if k <= 0:
         return []
-    query = query[:2000]
+    query = prefix + query[:2000]
     storage = getattr(db, "embedding_storage", None)
     total = getattr(getattr(storage, "index", None), "ntotal", None)
     native = isinstance(total, int)

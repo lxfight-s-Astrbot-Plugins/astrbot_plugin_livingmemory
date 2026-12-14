@@ -64,7 +64,7 @@ During summarization the model may optionally output `profile_updates` in the sa
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `provider_settings.embedding_provider_id` | empty (not recommended) | Generates memory vectors; fill in an enabled Embedding Provider ID. An empty value only falls back to the first available provider, which may pick the wrong model or break vector/graph index initialization |
+| `provider_settings.embedding_provider_id` | empty (not recommended) | Select an enabled embedding model on AstrBot 4.30.4+. On earlier hosts enter its provider ID. An empty value uses the first available model. |
 | `provider_settings.llm_provider_id` | empty | Summarizes conversations and evaluates memory importance. Empty means AstrBot's default LLM |
 | `provider_settings.llm_stream_mode` | `auto` | How memory processing calls the LLM: `auto` tries non-streaming first and switches to streaming when the provider reports non-stream requests are unsupported; `always` always streams; `never` always uses non-streaming (previous behavior) |
 | `provider_settings.llm_fallback_provider_ids` | `[]` | Ordered fallback Provider IDs tried when the primary LLM fails (JSON array). Switches on timeout, rate limit (429), 5xx or authentication failures; parsing/format errors do not switch. Empty disables fallback |
@@ -103,17 +103,19 @@ History above `max_messages_per_session` first discards summarized messages. If 
 | `recall_engine.recent_memory_count` | `0` | Recent memories used only to fill remaining slots when relevant results are insufficient |
 | `recall_engine.recent_memory_max_age_hours` | `72` | Time window for recent-memory slots |
 | `recall_engine.memory_type_filter` | `all` | Use `event_only` to exclude known preference-only or relationship-only memories |
-| `recall_engine.tokenizer` | `jieba` | Chinese tokenizer: `jieba` word segmentation, or `builtin` (no jieba import, ~55 MB less memory); run `/lmem rebuild-index` after switching |
+| `recall_engine.tokenizer` | `jieba` | Chinese tokenizer: `jieba` word segmentation, or `builtin` (avoids loading the Jieba dictionary for this plugin); run `/lmem rebuild-index` after switching |
 | `recall_engine.fallback_to_vector` | `true` | Falls back to vector search if hybrid retrieval fails |
+| `recall_engine.embedding_query_prefix` | `""` | Optional query prefix for document and graph retrieval. Preserve trailing spaces. |
+| `recall_engine.embedding_doc_prefix` | `""` | Prefix for documents, duplicate comparisons, restored records and index rebuilds. After changing or clearing it run `/lmem rebuild-index full`, then `/lmem rebuild-graph` if enabled. |
 | `recall_engine.rerank_enabled` | `false` | Reranks fused candidates by query relevance with a Rerank model |
-| `recall_engine.rerank_provider_id` | `""` | ID of a Rerank-type provider in AstrBot; leave empty to skip |
+| `recall_engine.rerank_provider_id` | `""` | Choose a reranker in Dashboard Settings. Changes apply on the next recall when reranking is enabled. Leave blank to skip. |
 | `recall_engine.rerank_candidates` | `20` | Fused candidates sent to the Rerank model (2-100); top_k kept after reranking |
 | `recall_engine.fusion_mode` | `score` | Fusion strategy: `score` fuses normalized scores, `rrf` keeps the legacy rank fusion |
 | `recall_engine.fusion_bm25_weight` | `0.5` | BM25 route weight for `score` fusion (0-1); the vector route gets `1 - value` |
 | `recall_engine.recall_candidate_multiplier` | `3` | Per-route candidate count as a multiple of `k` before fusion (1-10) |
 | `recall_engine.fusion_agreement_bonus` | `0.25` | Bonus when both routes return a document at similar ranks (0 disables); the Chinese grid preferred 0.4-0.6 but English data is steadier at 0.25 |
 | `recall_engine.injection_method` | `extra_user_content` | Memory injection mode (the only supported add-only temporary-part injection) |
-| `recall_engine.inject_with_recent_context` | `false` | Expands the query with recent conversation |
+| `recall_engine.inject_with_recent_context` | `false` | Expand with recent conversation. Short follow-ups may fill one remaining slot from the same speaker’s previous turn. |
 | `recall_engine.search_cache_enabled` | `true` | Enables short-term retrieval caching |
 | `recall_engine.private_memory_notice_enabled` | `true` | Appends a "the user has not been told" notice to memories with `visibility=private` and `disclosed=false`; disable to omit it |
 
@@ -164,6 +166,8 @@ The channel scope is `livingmemory:channel:<platform>:<group id>`, derived from 
 | Key | Default | Description |
 | --- | --- | --- |
 | `reflection_engine.summary_trigger_rounds` | `10` | Number of conversation rounds before summarization |
+| `reflection_engine.idle_summary_minutes` | `60` | Idle threshold for an early summary. Set to `0` to disable idle triggers |
+| `reflection_engine.background_idle_summary_enabled` | `false` | When the idle threshold is reached, summarize pending messages in sessions whose latest message is a completed bot reply |
 | `reflection_engine.max_messages_per_segment` | `120` | Maximum messages per summary segment, including uninterrupted same-day chats |
 | `reflection_engine.max_segments_per_run` | `10` | Maximum split segments summarized by one trigger; remaining backlog waits for the next trigger |
 | `reflection_engine.window_split_by_day` | `true` | Summarizes only the oldest day when a window crosses midnight, so multi-day chats are not merged into one memory |
@@ -177,11 +181,15 @@ The channel scope is `livingmemory:channel:<platform>:<group id>`, derived from 
 
 Lower `summary_trigger_rounds` if you want the bot to remember faster. Raise it if you want fewer LLM calls.
 
-Summary windows are still triggered by unsummarized rounds, but they no longer merge across days or long idle gaps: when a boundary exists, coherent segments are summarized oldest-first and the same background task keeps consuming the backlog until it is empty or `max_segments_per_run` is reached. Any remaining backlog is consumed by a later trigger. Stored message time prefers the platform message timestamp and falls back to the receipt time when it is missing or implausible (for example millisecond timestamps or a clock clearly ahead), so window boundaries follow when messages actually happened.
+After you enable background idle summaries, completed replies record the conversation origin. With full group capture enabled, a session whose latest message is from a group member becomes eligible after the bot completes a reply. Earlier buffered messages can be included in the same summary window.
+
+Every 30 seconds the scanner checks up to 64 sessions and queues one summary segment at a time. It pauses when reflection is at capacity and resumes where it stopped. After a failed summary, the scanner waits at least five minutes before attempting it again for that session. Background summaries use the existing summary windows, persona resolution, adapter isolation, and access rules. The setting may increase model calls.
+
+Message-driven summaries are triggered by unsummarized rounds. Windows split across days or long idle gaps. The same task summarizes segments oldest-first until it clears the backlog or reaches `max_segments_per_run`. A later trigger handles the remaining backlog. Stored message time prefers the platform message timestamp and falls back to the receipt time when it is missing or implausible (for example millisecond timestamps or a clock clearly ahead), so window boundaries follow when messages actually happened.
 
 Retained source is written only to the SQLite `memory_sources` table, not to vector, BM25, graph, or atom indexes, so it does not increase vector count. It does increase database disk usage. Re-summarizing from Dashboard calls the LLM once, replaces the old memory, and regenerates its embedding and all derived indexes.
 
-Each input contains at most `max_messages_per_segment` messages, with earlier day or idle boundaries taking precedence. The same task continues up to `max_segments_per_run`. A retry uses the retained messages from the original segment. Later messages wait for the next segment. Reaching the retry limit skips only the failed segment. Reflection-triggered consolidation is scheduled after backlog processing, and its persistence shares a lock with reflection while LLM inference remains concurrent.
+Each input contains at most `max_messages_per_segment` messages, with earlier day or idle boundaries taking precedence. A retry uses the retained messages from the original segment. Later messages wait for the next segment. Reaching the retry limit skips only the failed segment. Reflection-triggered consolidation is scheduled after backlog processing, and its persistence shares a lock with reflection while LLM inference remains concurrent.
 
 
 ## Agent tools

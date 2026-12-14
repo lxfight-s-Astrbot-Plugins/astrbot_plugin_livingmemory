@@ -267,6 +267,7 @@ async def test_failed_summary_is_retried_instead_of_stored(tmp_path, error):
         pending = await manager.get_session_metadata(
             GROUP_SESSION, "pending_summary", None
         )
+        assert 0 < pending.pop("failed_at") <= time.time()
         assert pending == {"start_index": 0, "end_index": 4, "retry_count": 1}
     finally:
         await close_handler(handler, manager, store, engine, db)
@@ -291,9 +292,15 @@ async def test_failed_summary_retries_and_skips_only_the_original_window(tmp_pat
         for retry_count in (2, 3):
             await handler.handle_memory_reflection(_Event(), _resp())
             await _settle(handler)
-            assert await manager.get_session_metadata(
+            pending = await manager.get_session_metadata(
                 GROUP_SESSION, "pending_summary", None
-            ) == {"start_index": 0, "end_index": 4, "retry_count": retry_count}
+            )
+            assert 0 < pending.pop("failed_at") <= time.time()
+            assert pending == {
+                "start_index": 0,
+                "end_index": 4,
+                "retry_count": retry_count,
+            }
 
         await handler.handle_memory_reflection(_Event(), _resp())
         await _settle(handler)
@@ -335,9 +342,11 @@ async def test_failed_summary_records_retained_window_after_head_trim(tmp_path):
         gate.set()
         await _settle(handler)
 
-        assert await manager.get_session_metadata(
+        pending = await manager.get_session_metadata(
             GROUP_SESSION, "pending_summary", None
-        ) == {"start_index": 0, "end_index": 2, "retry_count": 1}
+        )
+        assert 0 < pending.pop("failed_at") <= time.time()
+        assert pending == {"start_index": 0, "end_index": 2, "retry_count": 1}
     finally:
         await close_handler(handler, manager, store, engine, db)
 

@@ -294,6 +294,9 @@ class PluginInitializer(
         # 避免大索引整文件同步写阻塞事件循环（详见 core/faiss_async_persist.py）
         self._index_persisters = []
         for vec_db in databases:
+            # LivingMemory owns keyword search. The unused host FTS would also
+            # load the Jieba dictionary in builtin mode on the first write.
+            vec_db.document_storage.fts5_available = False
             storage = getattr(vec_db, "embedding_storage", None)
             persister = install_async_persist(storage)
             if persister is not None:
@@ -313,20 +316,11 @@ class PluginInitializer(
         """装配 MemoryEngine 及检索/图谱配置。"""
         memory_engine_config = self._build_memory_engine_config(storage)
 
-        # Rerank 提供商动态解析：每次调用时重新获取实例，
-        # 适配 AstrBot 的 Provider 实例重建（旧实例 httpx 客户端会关闭）
-        rerank_provider_id = (
-            self.config_manager.get("recall_engine.rerank_provider_id", "") or ""
-        )
-
         def resolve_rerank_provider():
-            if not rerank_provider_id:
-                return None
-            try:
-                return self._get_provider_by_id(rerank_provider_id, silent=True)
-            except Exception as e:
-                logger.warning(f"解析 Rerank 提供商失败: {e}")
-                return None
+            provider_id = self.config_manager.get("recall_engine.rerank_provider_id")
+            if provider_id:
+                return self.context.get_provider_by_id(provider_id)
+            return None
 
         # Embedding 提供商动态解析：AstrBot 保存 Provider 配置后会终止旧实例并
         # 重建，插件缓存的实例会一直带着旧 Key 报错，需在使用前重新解析。
@@ -409,6 +403,8 @@ class PluginInitializer(
                 "recall_engine.retrieval_timeout_seconds", 10.0
             ),
             "fallback_enabled": get("recall_engine.fallback_to_vector", True),
+            "embedding_query_prefix": get("recall_engine.embedding_query_prefix", ""),
+            "embedding_doc_prefix": get("recall_engine.embedding_doc_prefix", ""),
             "rerank_enabled": get("recall_engine.rerank_enabled", False),
             "rerank_candidates": get("recall_engine.rerank_candidates", 20),
             "fusion_mode": get("recall_engine.fusion_mode", "score"),

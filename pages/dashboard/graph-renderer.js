@@ -47,6 +47,7 @@
 
   Renderer.prototype.refreshTheme = function() {
     var style = getComputedStyle(document.documentElement);
+    this.ink = document.documentElement.getAttribute("data-style") === "ink";
     this.nodeColors = readNodeColors(style);
     this.palette = {
       surface: style.getPropertyValue("--graph-surface").trim(),
@@ -202,6 +203,7 @@
         bctx.fill();
       }
     }
+    if (this.ink) return;
     var majorStep = step * 5;
     bctx.strokeStyle = hexToRgba(this.palette.line, 0.05);
     bctx.lineWidth = 1;
@@ -309,7 +311,8 @@
       );
     }
 
-    this._drawCommunities(nodes, layout, ap, dark);
+    const inkOverview = this.ink && nodes.length <= CFG.PROGRESSIVE_LAYOUT_THRESHOLD;
+    if (!inkOverview) this._drawCommunities(nodes, layout, ap, dark);
     if (this.performanceTier > 0) this._drawCommunityBundles(dark, hasFocus);
 
     /* Draw edges first (under nodes) */
@@ -369,7 +372,7 @@
     ctx.restore();
 
     /* Particles */
-    if (this.performanceTier === 0) {
+    if (!this.ink && this.performanceTier === 0) {
       ctx.save();
       var now = Date.now() / 1000;
       var particleStride = Math.max(1, Math.ceil(this._drawnEdges.length / 320));
@@ -440,6 +443,7 @@
         this._drawNode(ctx, detailNode, scale);
         var prominent = detailNode.degree >= 5 || detailNode.memoryCount >= 4 || detailNode.labelScore >= 15;
         if (!detailNode.isMuted && (detailNode.isHovered || detailNode.isSelected || detailNode.isCenter ||
+            (inkOverview && scale > CFG.NODE_LABEL_MIN_SCALE) ||
             (!detailNode.hasFocus && scale > CFG.NODE_LABEL_MIN_SCALE && prominent) ||
             (!detailNode.hasFocus && scale > 1.18 && detailNode.degree >= 3))) {
           labelNodes.push(detailNode);
@@ -659,7 +663,7 @@
     ctx.save();
     ctx.globalAlpha = dn.isMuted ? 0.26 : 1;
 
-    var pulse = this.performanceTier === 0
+    var pulse = !this.ink && this.performanceTier === 0
       ? 0.5 + Math.sin(Date.now() * 0.0024 + Number(dn.id || 0) * 0.73) * 0.5
       : 0.5;
     var isProminent = scale > 0.34 && (dn.degree >= 3 || dn.memoryCount >= 3 || dn.isCenter);
@@ -704,6 +708,10 @@
       if (Object.keys(this._labelWidthCache).length > 3000) this._labelWidthCache = {};
       this._labelWidthCache[widthKey] = labelWidth;
     }
+    if (this.ink) {
+      labelX = clamp(x - labelWidth / 2, 4, this.width - labelWidth - 4);
+      y += r + fontSize / 2 + 6;
+    }
     var labelHeight = fontSize + 4;
     var metaFs = Math.round(clamp(CFG.NODE_META_SIZE * scale, 8, 12));
     var metaY = y + fontSize / 2 + 3;
@@ -729,6 +737,11 @@
     }
     this._labelBoxes.push(box);
     this._insertLabelGrid(box);
+    if (this.ink) {
+      ctx.strokeStyle = this.palette.surface;
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, labelX, y);
+    }
     ctx.fillText(label, labelX, y);
 
     if (hasMeta) {

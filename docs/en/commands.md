@@ -8,7 +8,8 @@ LivingMemory commands use the `/lmem` prefix.
 | `/lmem diag [compact]` | Inspect database, graph, and backup diagnostics; pass `compact` to `VACUUM` and convert legacy main, graph-document, and conversation databases to `auto_vacuum=INCREMENTAL` (switching back requires running `VACUUM` again) |
 | `/lmem search <query> [k]` | Search long-term memories; `k` defaults to 5 |
 | `/lmem forget <id>` | Delete a specific memory |
-| `/lmem rebuild-index` | Rebuild or repair document indexes (full pass) |
+| `/lmem rebuild-index` | Rebuild keyword search and repair missing vectors |
+| `/lmem rebuild-index full` | Re-embed all active documents after changing a document prefix. Provider charges may apply. |
 | `/lmem rebuild-graph` | Rebuild and compact graph indexes into memory-level vectors |
 | `/lmem migrate-scope <target> [apply] [source]` | Migrate existing memories (documents, atoms, graph entries, user profiles and graph-vector document metadata) to a scope; dry-run by default, `apply` writes; optional `source` accepts `all`/`*`/`-` for every source |
 | `/lmem webui` | Show WebUI entry information |

@@ -4,7 +4,9 @@
 """
 
 import asyncio
+import re
 import time
+from collections import OrderedDict
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -27,7 +29,6 @@ from ..utils import (
     format_profile_block_for_injection,
     format_profile_for_injection,
 )
-from ..utils.number_utils import clamp_float, safe_float
 from .memory_reflection import cancel_session_storage_task
 
 if TYPE_CHECKING:
@@ -35,6 +36,13 @@ if TYPE_CHECKING:
     from ..managers.conversation_manager import ConversationManager
     from ..managers.memory_engine import MemoryEngine
     from .message_utils import MessageUtils
+
+
+_FOLLOW_UP = re.compile(
+    r"^(?:那(?:个|么|时|次|款|它|他|她|些|后来|之前)|这(?:个|件事|些)|刚才|然后|还有呢|后来呢|继续|[它他她]呢|"
+    r"what about\b|how about\b|and then\b|what else\b|それ|その時|а потом\b|а что\b)",
+    re.IGNORECASE,
+)
 
 
 class MemoryRecall:
@@ -61,6 +69,7 @@ class MemoryRecall:
             storage_session_tasks: 会话 -> 进行中总结任务映射（共享状态），
                 用于在检测到 WebUI 编辑/重试回滚后取消过期总结任务
         """
+        self._previous_hits = OrderedDict()
         self.context = context
         self.config_manager = config_manager
         self.memory_engine = memory_engine
@@ -188,6 +197,7 @@ class MemoryRecall:
                 self._maybe_inject_agent_recall_policy(req, session_id)
 
                 # 若 top_k <= 0，跳过记忆检索和注入，但上述清理和消息存储已执行
+                previous = self._previous_hits.pop(session_id, None)
                 top_k = self.config_manager.get("recall_engine.top_k", 5)
                 if top_k <= 0:
                     logger.debug(
@@ -212,9 +222,36 @@ class MemoryRecall:
                 query_for_search = actual_query
 
                 # 上下文扩展：拼接最近2轮对话作为查询，提升检索精准度
-                if self.config_manager.get(
+                expand = self.config_manager.get(
                     "recall_engine.inject_with_recent_context", False
-                ):
+                )
+                anchor = None
+                if expand:
+                    sender = event.get_sender_id()
+                    revision = await self.conversation_manager.get_session_revision(
+                        session_id
+                    )
+                    identity = (
+                        sender,
+                        recall_access.persona_id,
+                        recall_session_id,
+                        revision,
+                    )
+                    max_age_seconds = self.config_manager.get(
+                        "recall_engine.recent_context_max_age_seconds", 7200
+                    )
+                    if (
+                        previous
+                        and previous[0] == identity
+                        and sender
+                        and (
+                            not max_age_seconds
+                            or time.monotonic() - previous[1] <= max_age_seconds
+                        )
+                        and len(actual_query) <= 64
+                        and _FOLLOW_UP.search(actual_query.strip())
+                    ):
+                        anchor = previous[2]
                     try:
                         recent_messages = await self.conversation_manager.get_context(
                             session_id,
@@ -232,12 +269,15 @@ class MemoryRecall:
                                 else recent_messages
                             )
                             context_parts = []
-                            max_age_seconds = self.config_manager.get(
-                                "recall_engine.recent_context_max_age_seconds", 7200
-                            )
                             now = time.time()
                             skipped_by_age = 0
                             for msg in history_messages:
+                                if (
+                                    is_group
+                                    and msg.get("role") == "user"
+                                    and msg.get("sender_id") != sender
+                                ):
+                                    continue
                                 if max_age_seconds > 0:
                                     timestamp = self._message_timestamp_seconds(
                                         msg.get("timestamp")
@@ -275,7 +315,7 @@ class MemoryRecall:
                     try:
                         recalled_memories = await self.memory_engine.search_memories(
                             query=query_for_search,
-                            k=self.config_manager.get("recall_engine.top_k", 5),
+                            k=top_k,
                             session_id=recall_session_id,
                             persona_id=recall_persona_id,
                             # 频道公共记忆 + 旧格式用户作用域（解耦模式下）
@@ -290,6 +330,19 @@ class MemoryRecall:
                             exc_info=True,
                         )
                         recalled_memories = []
+                if (
+                    anchor
+                    and len(recalled_memories) < top_k
+                    and all(m.doc_id != anchor for m in recalled_memories)
+                ):
+                    carried = await self.memory_engine.recall_previous_hit(
+                        anchor,
+                        recall_session_id,
+                        recall_access.extra_read_scopes,
+                        recall_persona_id,
+                    )
+                    recalled_memories = recalled_memories + carried
+
                 # 用户档案是固定短块：不占 top_k 名额，只计入追加的注入字符预算。
                 # 档案按人格分区存储，读取用真实人格，不受检索开关影响（#438）。
                 profile_text = await self._load_profile_injection_text(
@@ -313,21 +366,6 @@ class MemoryRecall:
                         }
                         for mem in recalled_memories
                     ]
-
-                    # 输出详细记忆信息
-                    for i, mem in enumerate(recalled_memories, 1):
-                        score_val = safe_float(getattr(mem, "final_score", 0.0), 0.0)
-                        imp_val = clamp_float(
-                            mem.metadata.get("importance", 0.5),
-                            default=0.5,
-                            minimum=0.0,
-                            maximum=1.0,
-                        )
-                        logger.debug(
-                            f"[{session_id}] 记忆 #{i}: 得分={score_val:.3f}, "
-                            f"重要性={imp_val:.2f}, "
-                            f"内容={mem.content[:100]}..."
-                        )
 
                     try:
                         memory_str = format_memories_for_injection(
@@ -363,6 +401,20 @@ class MemoryRecall:
                     req.extra_user_content_parts.append(
                         TextPart(text=injection_text).mark_as_temp()
                     )
+                    if expand and memory_str and sender and recalled_memories:
+                        first = recalled_memories[0]
+                        # Do not keep carrying a fallback across unrelated turns.
+                        if "previous_turn" not in (first.score_breakdown or {}):
+                            self._previous_hits[session_id] = (
+                                identity,
+                                time.monotonic(),
+                                first.doc_id,
+                            )
+                            if (
+                                len(self._previous_hits)
+                                > self.conversation_manager.max_cache_size
+                            ):
+                                self._previous_hits.popitem(last=False)
                     self._record_injected_trace(
                         request_trace, recalled_memories, memory_str
                     )
@@ -711,7 +763,6 @@ class MemoryRecall:
         self, req: ProviderRequest, session_id: str
     ) -> int:
         """从请求上下文中移除临时注入的记忆片段"""
-        import re
 
         from ..base.constants import MEMORY_INJECTION_FOOTER, MEMORY_INJECTION_HEADER
 

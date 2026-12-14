@@ -220,6 +220,9 @@ class TextProcessor:
         """
         import asyncio
 
+        # Long context-expanded queries rarely repeat and can displace short queries.
+        if len(text) > 2000:
+            return await asyncio.to_thread(self.tokenize, text, remove_stopwords)
         key = (text, remove_stopwords)
         cached = self._token_cache.get(key)
         if cached is not None:

@@ -179,29 +179,38 @@ class SettingsHandler:
                 )
                 continue
 
+            full_path = f"{group}.{path}"
             fallback_description = str(meta.get("description") or key)
             fallback_hint = str(meta.get("hint") or "")
             description = (
-                self._localized(locale_data, path, "description")
+                self._localized(locale_data, full_path, "description")
                 or fallback_description
             )
-            hint = self._localized(locale_data, path, "hint") or fallback_hint
+            hint = self._localized(locale_data, full_path, "hint") or fallback_hint
             options = meta.get("options")
             labels = (
-                self._localized_labels(locale_data, path)
+                self._localized_labels(locale_data, full_path)
                 if isinstance(options, list)
                 else None
             )
             slider = meta.get("slider") if isinstance(meta.get("slider"), dict) else {}
             field: dict[str, Any] = {
-                "path": f"{group}.{path}",
+                "path": full_path,
                 "name": path,
                 "label": description,
                 "hint": hint,
                 "type": str(meta.get("type") or "string"),
                 "default": meta.get("default"),
-                "value": config_manager.get(f"{group}.{path}", meta.get("default")),
+                "value": config_manager.get(full_path, meta.get("default")),
             }
+            if meta.get("_special") == "select_provider_rerank":
+                get_providers = getattr(
+                    self.plugin.context, "get_all_rerank_providers", None
+                )
+                if get_providers:
+                    ids = [provider.meta().id for provider in get_providers()]
+                    options = list(dict.fromkeys(["", *ids, field["value"]]))
+                    labels = ["—", *options[1:]]
             if isinstance(options, list):
                 field["options"] = options
                 field["option_labels"] = labels or options
@@ -250,13 +259,11 @@ class SettingsHandler:
                         "fields": fields,
                     }
                 )
-        initializer = getattr(self.plugin, "initializer", None)
-        engine = (
-            initializer.memory_engine
-            if initializer is not None and initializer.is_initialized
-            else None
-        )
-        ownership = await engine.adapter_migrator.survey() if engine is not None else []
+        ownership = []
+        if request.args.get("ownership") != "0":
+            initializer = getattr(self.plugin, "initializer", None)
+            if initializer is not None and initializer.is_initialized:
+                ownership = await initializer.memory_engine.adapter_migrator.survey()
         return self.utils.ok({"sections": sections, "adapter_ownership": ownership})
 
     async def assign_adapter(self):
@@ -337,6 +344,13 @@ class SettingsHandler:
         if initializer is not None and hasattr(initializer, "reload_runtime_config"):
             try:
                 initializer.reload_runtime_config()
+                if {
+                    "reflection_engine.background_idle_summary_enabled",
+                    "reflection_engine.idle_summary_minutes",
+                } & values.keys():
+                    handler = self.plugin.event_handler
+                    if handler is not None:
+                        handler.start_idle_summary()
             except Exception as exc:
                 logger.warning("刷新运行期配置失败: %s", exc, exc_info=True)
 

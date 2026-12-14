@@ -144,7 +144,7 @@
   --wp-base: #090b13;
 }
 
-/* Presets are token packs; they never restyle components. */
+/* Preset palettes and surface materials. */
 :root[data-style="studio"] {
   --bg-app: #e9ebfa; --bg-window: #f4f5ff; --bg-glass: #f1f2ff; --bg-tint: #eff0fc;
   --accent: #5e5ce6; --radius-scale: 1.15;
@@ -182,6 +182,47 @@
   --bg-app: #07131a; --bg-window: #0b1c26; --bg-glass: #0e2430; --bg-card: #11293a; --bg-tint: #0d2230;
   --text-primary: #dcf6f8; --text-secondary: #a8cdd4; --text-tertiary: #86adb8;
   --accent: #5fe0e4; --graph-surface: #091d27; --wp-base: #07131a;
+}
+
+/* Ink */
+@font-face {
+  font-family: "LM Geist";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../vendor/geist-latin.woff2") format("woff2");
+}
+:root[data-style="ink"] {
+  --bg-app: #ffffff; --bg-window: #ffffff; --bg-glass: #f6f7f5; --bg-card: #ffffff;
+  --bg-tint: #f2f5f0; --bg-hover: #e8ece7; --bg-input: var(--bg-card);
+  --text-primary: #202724; --text-secondary: #58665f; --text-tertiary: #626e68;
+  --border-light: #e6e9e5; --border-normal: #d8ded9;
+  --accent: #1c6652; --on-accent: #ffffff;
+  --accent-light: color-mix(in srgb, var(--accent) 9%, var(--bg-card));
+  --graph-surface: #f8faf7; --graph-line: #62766d;
+  --node-topic: #1c6652; --node-person: #242b27; --node-fact: #b37544;
+  --node-summary: #688882; --node-other: #828e88;
+  --screen-overlay: #111d1940;
+  --glass-strength: 0; --radius-scale: 0.65;
+  --sheen: none; --card-edge: inset 0 0 0 1px var(--border-light);
+  --glass-edge: none; --glass-filter: none;
+  --wp-a: transparent; --wp-b: transparent; --wp-c: transparent; --wp-base: var(--bg-app);
+  --font-ui: "LM Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --ink-landscape: url("./ink-light.webp");
+  --ink-action: #202623; --ink-action-text: #ffffff;
+}
+:root[data-style="ink"][data-theme="dark"] {
+  --bg-app: #161a18; --bg-window: #161a18; --bg-glass: #111412; --bg-card: #1a1f1c;
+  --bg-tint: #1f2a25; --bg-hover: #282f2b;
+  --text-primary: #f3f6f3; --text-secondary: #acb7b0; --text-tertiary: #a0aba4;
+  --border-light: #2b322e; --border-normal: #414c46;
+  --accent: #89d3ad; --on-accent: #17231c;
+  --graph-surface: #151d19; --graph-line: #94a59d;
+  --node-topic: #89d3ad; --node-person: #edece4; --node-fact: #e3aa72;
+  --node-summary: #87afa9; --node-other: #9ca6a1;
+  --screen-overlay: #0008;
+  --ink-landscape: url("./ink-dark.webp");
+  --ink-action: #dce9e0; --ink-action-text: #17231c;
 }
 
 /* Wallpapers swap the blob colors only. Default follows the style preset. */

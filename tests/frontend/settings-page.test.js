@@ -62,11 +62,11 @@ function createPage(container) {
     },
   };
   const page = new SettingsPage({}, { get: async () => ({ sections }) });
-  page.sections = sections;
+  page.sections = structuredClone(sections);
   return page;
 }
 
-test("settings render a short common panel plus collapsed categories", () => {
+test("settings open on common fields only", () => {
   const container = { innerHTML: "" };
   const page = createPage(container);
 
@@ -74,12 +74,12 @@ test("settings render a short common panel plus collapsed categories", () => {
 
   assert.match(container.innerHTML, /class="settings-quick"/);
   assert.match(container.innerHTML, /settings\.quickTitle/);
-  assert.match(container.innerHTML, /data-category="system"/);
+  assert.doesNotMatch(container.innerHTML, /backup_settings.enabled/);
   assert.doesNotMatch(container.innerHTML, /data-section="recall_engine"/);
   assert.doesNotMatch(container.innerHTML, /<details[^>]* open/);
-  // The quick field is not duplicated inside its category.
+
   assert.equal(
-    (container.innerHTML.match(/recall_engine\.top_k/g) || []).length,
+    (container.innerHTML.match(/data-setting-path="recall_engine\.top_k"/g) || []).length,
     1
   );
 });
@@ -92,7 +92,7 @@ test("search filters fields and expands matching categories", () => {
   page.render();
 
   assert.doesNotMatch(container.innerHTML, /backup_settings/);
-  assert.match(container.innerHTML, /<details[^>]* data-category="recall"[^>]* open/);
+  assert.match(container.innerHTML, /data-section="recall_engine"/);
   assert.match(container.innerHTML, /recall_engine\.max_k/);
 });
 
@@ -333,7 +333,7 @@ test("saving includes a reset hidden by modified-only and an edit hidden by sear
   });
 
   try {
-    page._filterModified = true;
+    page._activeTab = "modified";
     await page.fetch();
     assert.equal(page.hasUnsavedChanges(), false);
 
@@ -460,11 +460,11 @@ test("settings category tab switching filters to specific category", () => {
   const container = { innerHTML: "" };
   const page = createPage(container);
 
-  page._activeTab = "recall";
+  page._activeTab = "advanced";
   page.render();
 
-  assert.match(container.innerHTML, /data-category="recall"/);
-  assert.doesNotMatch(container.innerHTML, /data-category="system"/);
+  assert.match(container.innerHTML, /data-section="recall_engine"/);
+  assert.doesNotMatch(container.innerHTML, /data-section="backup_settings"/);
   assert.match(container.innerHTML, /recall_engine\.top_k/);
   assert.match(container.innerHTML, /recall_engine\.max_k/);
 });
@@ -478,7 +478,7 @@ test("settings modified-only filter shows only changed values", () => {
   page.sections[0].fields[1].default = 10;
   page.sections[0].fields[1].value = 10;
 
-  page._filterModified = true;
+  page._activeTab = "modified";
   page.render();
 
   assert.match(container.innerHTML, /recall_engine\.top_k/);
@@ -575,4 +575,38 @@ test("fetch initializes baseline so unsaved changes are detected", async () => {
     delete globalThis.document;
     delete globalThis.window;
   }
+});
+
+
+test("search finds dependent fields without enabling the feature", () => {
+  const container = {innerHTML: ""};
+  const page = createPage(container);
+  page.sections = [{key:"recall_engine", title:"Recall", fields:[
+    {path:"recall_engine.rerank_enabled", type:"bool", value:false, label:"Rerank"},
+    {path:"recall_engine.rerank_candidates", type:"int", value:20, label:"Candidates"},
+  ]}];
+  page._activeTab = "advanced";
+  page.render();
+  assert.doesNotMatch(container.innerHTML, /rerank_candidates/);
+  page._query = "candidates";
+  page.render();
+  assert.match(container.innerHTML, /rerank_candidates/);
+  assert.deepEqual(page._formValues, {});
+});
+
+test("Ink displays the configured pace and distinguishes disabled recall from a preset", () => {
+  const container = { innerHTML: "" };
+  const page = createPage(container);
+  window.t = (key, value) => value ? key + " " + value : key;
+  page.sections.push({ key: "reflection_engine", title: "Reflection", fields: [
+    { path: "reflection_engine.summary_trigger_rounds", label: "Turns", type: "int", value: 10 },
+  ] });
+  page.render();
+  assert.match(container.innerHTML, /ink.interval <b>10<\/b>/);
+  assert.match(container.innerHTML, /ink.recall <b>5<\/b>/);
+  assert.match(container.innerHTML, /data-custom-pace aria-expanded="false"/);
+  page.sections[0].fields[0].value = 0;
+  page.render();
+  assert.match(container.innerHTML, /ink.off/);
+  assert.match(container.innerHTML, /data-custom-pace aria-expanded="true"/);
 });

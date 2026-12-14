@@ -174,6 +174,7 @@ def test_settings_fields_are_localized_and_carry_values() -> None:
     assert top_k["type"] == "int"
     assert top_k["min"] == 0 and top_k["max"] == 50
     assert top_k["label"] and top_k["label"] != "top_k"
+    assert recall["recall_engine.memory_type_filter"]["option_labels"] == ["全部记忆", "事件与事实"]
 
     dedup = {field["path"]: field for field in sections["memory_dedup"]}
     assert dedup["memory_dedup.enabled"]["value"] is True
@@ -255,3 +256,38 @@ async def test_adapter_choices_keep_offline_instances_of_the_same_type():
     )
     assert field["options"] == ["qq-a", "qq-b"]
     assert field["value"] is None
+
+
+@pytest.mark.asyncio
+async def test_rerank_selector_keeps_saved_provider_during_reload():
+    handler = _handler(ConfigManager({"recall_engine": {"rerank_provider_id": "old"}}))
+    handler.plugin.context.get_all_rerank_providers = lambda: [
+        SimpleNamespace(meta=lambda: SimpleNamespace(id="active"))
+    ]
+    async with Quart(__name__).test_request_context("/"):
+        response = await handler.get_config()
+    field = next(
+        field
+        for section in response["data"]["sections"]
+        for field in section["fields"]
+        if field["path"] == "recall_engine.rerank_provider_id"
+    )
+    assert field["options"] == ["", "active", "old"]
+    assert field["value"] == "old"
+
+
+@pytest.mark.asyncio
+async def test_rerank_selection_updates_without_reloading_plugin(monkeypatch, tmp_path):
+    from tests.test_plugin_blackbox import CONFIG, _boot_plugin
+
+    config = _WritableConfig(CONFIG, recall_engine={})
+    plugin, host = await _boot_plugin(monkeypatch, tmp_path, config)
+    try:
+        provider = object()
+        host.get_provider_by_id = lambda key: provider if key == "new" else None
+        resolve = plugin.initializer.memory_engine.rerank_provider_resolver
+        assert resolve() is None
+        plugin.config_manager.apply_updates({"recall_engine.rerank_provider_id": "new"})
+        assert resolve() is provider
+    finally:
+        await plugin.terminate()

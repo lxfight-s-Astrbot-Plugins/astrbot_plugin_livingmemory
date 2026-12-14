@@ -231,6 +231,34 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             )
             await self.connection.commit()
 
+    async def get_idle_summary_scan_page(
+        self, *, after_id: int, limit: int, cutoff: float, retry_before: float
+    ) -> list[aiosqlite.Row]:
+        """Read one bounded page and the latest reply ID for eligible sessions."""
+        async with self.connection.execute(
+            """
+            SELECT s.id, s.session_id,
+              CASE WHEN s.last_active_at <= :cutoff
+                AND s.message_count - COALESCE(json_extract(s.metadata, '$.last_summarized_index'), 0) >= 2
+                AND COALESCE(json_extract(s.metadata, '$.pending_summary.failed_at'), 0) <= :retry_before
+              THEN (
+                SELECT CASE WHEN m.role = 'assistant'
+                  AND json_extract(m.metadata, '$.idle_summary_origin.completed_at') <= :cutoff
+                  THEN m.id END
+                FROM messages m WHERE m.session_id = s.session_id
+                ORDER BY m.timestamp DESC, m.id DESC LIMIT 1
+              ) END AS reply_id
+            FROM sessions s WHERE s.id > :after_id ORDER BY s.id LIMIT :limit
+            """,
+            {
+                "after_id": after_id,
+                "limit": limit,
+                "cutoff": cutoff,
+                "retry_before": retry_before,
+            },
+        ) as cursor:
+            return await cursor.fetchall()
+
     async def get_recent_sessions(self, limit: int = 10) -> list[Session]:
         """
         获取最近活跃的会话

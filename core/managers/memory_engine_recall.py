@@ -647,6 +647,34 @@ class MemoryRecallService(EngineService):
             filtered.append(result)
         return filtered
 
+    async def recall_previous_hit(
+        self,
+        memory_id: int,
+        scope: str | None,
+        extra_scopes: list[str],
+        persona_id: str | None,
+    ) -> list[HybridResult]:
+        """Resolve one previous hit with current ownership, status and live facts."""
+        memory = await self.get_memory(memory_id)
+        if not memory:
+            return []
+        metadata = safe_json_dict(memory["metadata"])
+        if not memory_scope_visible(metadata, merge_memory_scopes(scope, extra_scopes)):
+            return []
+        if persona_id is not None and metadata.get("persona_id") != persona_id:
+            return []
+        hit = HybridResult(
+            doc_id=memory_id,
+            final_score=0.0,
+            rrf_score=0.0,
+            bm25_score=None,
+            vector_score=None,
+            content=memory["text"],
+            metadata=metadata,
+            score_breakdown={"previous_turn": 1.0},
+        )
+        return await self._apply_atom_policy(self._filter_by_retrieval_policy([hit]))
+
     async def _get_recent_memory_results(
         self,
         count: int,

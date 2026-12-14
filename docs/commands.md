@@ -8,7 +8,8 @@ LivingMemory 的命令统一使用 `/lmem` 前缀。
 | `/lmem diag [compact]` | 查看数据库/图谱/备份诊断信息；传入 `compact` 对主库、图文档库和会话库执行 `VACUUM` 压缩并将历史库转为 `auto_vacuum=INCREMENTAL`（切回旧模式需要再次执行 `VACUUM`） |
 | `/lmem search <query> [k]` | 搜索长期记忆，`k` 默认为 5 |
 | `/lmem forget <id>` | 删除指定记忆 |
-| `/lmem rebuild-index` | 重建或补写文档索引（全量） |
+| `/lmem rebuild-index` | 重建关键词索引并补写缺失向量 |
+| `/lmem rebuild-index full` | 更改文档前缀后全量重建有效记忆向量，可能产生模型费用 |
 | `/lmem rebuild-graph` | 重建并压缩图谱索引，迁移到记忆级图向量 |
 | `/lmem migrate-scope <target> [apply] [source]` | 迁移既有记忆（文档、原子、图记忆条目、用户档案、图向量文档元数据）到指定作用域；默认仅预览，`apply` 才写入；`source` 可选，`all`/`*`/`-` 表示全部来源 |
 | `/lmem webui` | 查看 WebUI 入口信息 |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 from dataclasses import dataclass
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 from astrbot.api import logger
 
 from ..memory_scope import normalize_memory_scopes
-from .vector_retriever import delete_faiss_documents_by_ids
+from .vector_retriever import VectorRetriever, delete_faiss_documents_by_ids
 from .vector_search import retrieve_vectors
 
 
@@ -45,6 +46,10 @@ class GraphVectorRetriever:
 
     async def add_entry(self, content: str, metadata: dict[str, Any]) -> int:
         """Insert one graph entry into the vector database."""
+        if self.config.get("embedding_doc_prefix"):
+            return await VectorRetriever(self.faiss_db, self.config).add_document(
+                content, metadata
+            )
         return await self.faiss_db.insert(content=content, metadata=metadata)
 
     async def add_entries(self, entries: list[tuple[str, dict[str, Any]]]) -> list[int]:
@@ -105,13 +110,18 @@ class GraphVectorRetriever:
         metadatas = [metadata for _, metadata in aggregated]
 
         insert_batch = getattr(self.faiss_db, "insert_batch", None)
+        prefix = self.config.get("embedding_doc_prefix", "")
         if callable(insert_batch):
-            return await insert_batch(
-                contents=contents,
-                metadatas=metadatas,
-            )
+            if not prefix:
+                return await insert_batch(contents=contents, metadatas=metadatas)
+            if "embedding_contents" in inspect.signature(insert_batch).parameters:
+                return await insert_batch(
+                    contents=contents,
+                    metadatas=metadatas,
+                    embedding_contents=[prefix + text for text in contents],
+                )
 
-        # Compatibility with older AstrBot versions without insert_batch.
+        # Older hosts cannot separate document text from the input to the encoder.
         return [
             await self.add_entry(content, metadata)
             for content, metadata in zip(contents, metadatas, strict=True)
@@ -145,7 +155,12 @@ class GraphVectorRetriever:
             metadata_filters["persona_id"] = persona_id
 
         raw_results = await retrieve_vectors(
-            self.faiss_db, query, k, metadata_filters, source_key="source_memory_id"
+            self.faiss_db,
+            query,
+            k,
+            metadata_filters,
+            source_key="source_memory_id",
+            prefix=self.config.get("embedding_query_prefix", ""),
         )
 
         results: list[GraphVectorResult] = []

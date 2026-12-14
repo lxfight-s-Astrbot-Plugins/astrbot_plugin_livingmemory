@@ -22,14 +22,16 @@ class MaintenanceCommandMixin:
     """索引维护、图谱重建、作用域迁移、重置与清理子命令处理。"""
 
     async def handle_rebuild_index(
-        self, event: AstrMessageEvent
+        self, event: AstrMessageEvent, mode: str = ""
     ) -> AsyncGenerator[MessageEventResult, None]:
         """处理 /lmem rebuild-index 命令"""
         try:
             yield event.plain_result(t("rebuild_index.checking"))
 
             # 索引维护单入口：直接重建/补写，不再预先做全表一致性比对
-            result = await self.index_validator.rebuild_indexes(self.memory_engine)
+            result = await self.index_validator.rebuild_indexes(
+                self.memory_engine, force_full_vector=mode == "full"
+            )
 
             if result["success"]:
                 partial_notice = ""

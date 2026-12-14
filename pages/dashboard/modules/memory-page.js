@@ -322,6 +322,11 @@ export class MemoryPage {
       selectAll.disabled = unavailable || pageIds.length === 0;
     }
 
+    const merge = document.getElementById("mem-merge-selected");
+    if (merge) {
+      merge.disabled = unavailable || selectedIds.size < 2 ||
+        this.state.memory.items.some(item => selectedIds.has(item.memory_id) && item.status !== "active");
+    }
     const deleteButton = document.getElementById("mem-delete-selected");
     if (deleteButton) deleteButton.disabled = unavailable || selectedIds.size === 0;
     const deleteLabel = document.getElementById("mem-delete-selected-label");
@@ -370,6 +375,26 @@ export class MemoryPage {
       checkbox.closest("tr")?.classList.toggle("is-selected", selected);
     }
     this.updateSelectionControls();
+  }
+
+  async mergeSelected() {
+    const ids = [...this.state.memory.selectedIds];
+    this._bulkBusy = true;
+    this.updateFeedback();
+    const button = document.getElementById("mem-merge-selected");
+    button.textContent = window.t("merge.busy");
+    try {
+      const result = await this.api.post("memories/merge", { memory_ids: ids });
+      this.state.memory.selectedIds.clear();
+      showToast(window.t("merge.done", result.new_id));
+      await this.fetch();
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      this._bulkBusy = false;
+      button.textContent = window.t("merge.selected");
+      this.updateFeedback();
+    }
   }
 
   async deleteSelected() {
@@ -679,6 +704,7 @@ export class MemoryPage {
       this.toggleAllOnPage(e.target.checked);
     });
 
+    document.getElementById("mem-merge-selected")?.addEventListener("click", () => this.mergeSelected());
     document.getElementById("mem-delete-selected").addEventListener("click", () => {
       this.deleteSelected();
     });

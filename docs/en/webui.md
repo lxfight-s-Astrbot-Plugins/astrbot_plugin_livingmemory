@@ -14,11 +14,25 @@ The 3D module is loaded on demand when switching to the 3D view, and its scene i
 
 ## Settings
 
-- Tabs switch between all settings, eight quick settings and the five categories (memory generation and lifecycle, recall and tools, graph and atoms, access and isolation, system and maintenance), each with its match count; inside a category, sub-pills switch between its sections. Search matches labels, hints and config paths and reports how many fields matched, and “Modified only” keeps just the values changed from their defaults. Field rows show the config path and a “Modified” badge, booleans are switches, expand/collapse all still works, and labels and hints come from the plugin schema in the dashboard language.
-- Saving writes to the plugin configuration. Options used during initialization take full effect after reloading the plugin, while some (such as write-time duplicate merging) apply immediately.
-- The AstrBot plugin config page keeps the model providers, reply language and the required Embedding Provider field.
+Choose your embedding and chat models in the AstrBot plugin configuration. The dashboard opens on **Common settings**. For a first installation, keep the current sharing policy and start with Balanced.
 
-Select sharing adapter instances under Settings → Access and isolation; session and persona filtering still applies. “Memory ownership” assigns legacy records or transfers an old instance’s records. Ambiguous provenance stays intact until an administrator selects its destination; see [Adapter sharing and existing memories](/en/configuration#adapter-sharing-and-existing-memories).
+| Preset | Turns per summary | Maximum memories per reply |
+| --- | ---: | ---: |
+| Light | 20 | 3 |
+| Balanced | 10 | 5 |
+| Detailed | 5 | 8 |
+
+Presets change just these two fields. Choose a preset or type your own numbers, then save. Changing who shares memories leaves existing records in their original scope.
+
+- **Advanced** shows one section at a time. Enable a feature to see its dependent controls. Details shows the setting key and full description.
+- **Non-default** shows saved or pending values that differ from the defaults. Reset individual values here.
+- Search all fields by name, description or path. Switching views keeps your edits. Reload the plugin for startup-only settings.
+
+For older records, select the filtering section in Advanced and open Memory ownership. See [Adapter sharing and existing memories](/en/configuration#adapter-sharing-and-existing-memories).
+
+## Merge selected memories
+
+In Memory management, select at least two active memories from the same conversation, scope, persona, adapter and visibility group. **Merge and archive originals** sends them to the summary model in chronological order. The merged record retains the source IDs. The originals are archived even if scheduled consolidation is disabled or set to delete.
 
 ## Dashboard areas
 
@@ -42,6 +56,11 @@ Open **Appearance** using the palette icon at the bottom of the sidebar (in the 
 | Studio | Indigo accents and larger corners |
 | Paper | Warm paper surfaces, serif headings, square corners and solid surfaces |
 | Terminal | Monospace type, cyan accents, square corners and solid surfaces |
+| Ink | Pine green, flat surfaces, line icons and a landscape that follows light and dark mode |
+
+Choose **Appearance → Visual style → Ink**. In Common settings, pick a rhythm to see the summary interval and recall limit. Select **Custom** for exact values. Advanced settings use a section list on wider screens and a dropdown on narrow ones. Press `Ctrl+K` or `⌘K` to focus memory search. Ink uses its own accent unless you choose a custom color.
+
+![Ink showing Common settings and the memory rhythm](/images/ink-settings-en.png)
 
 The **Theme** tab adjusts the accent color (preset swatches or any color), wallpaper (Aurora, Dusk, Forest, Graphite, none, or an uploaded image), glass strength, corners, density and font. The **Advanced** tab has a custom CSS box that applies as you type and can override any `--` design variable or component style, plus theme export, import and reset. Glass turns solid when the system requests reduced transparency.
 

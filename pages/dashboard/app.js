@@ -220,6 +220,19 @@ import {
       });
     });
 
+    async function focusMemorySearch() {
+      setMenuOpen(false);
+      await switchPage("memory");
+      if (state.page === "memory") document.getElementById("mem-keyword").focus();
+    }
+    document.getElementById("ink-find").addEventListener("click", focusMemorySearch);
+    document.addEventListener("keydown", event => {
+      if (document.documentElement.dataset.style !== "ink" || !(event.ctrlKey || event.metaKey) ||
+          event.key.toLowerCase() !== "k" || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      focusMemorySearch();
+    });
+
     const langMenu = document.getElementById("lang-menu");
     document.querySelectorAll(".lang-option[data-lang]").forEach(option => {
       option.addEventListener("click", () => {
@@ -282,7 +295,7 @@ import {
       promptPage.render();
       promptPage.refreshEditorTitle();
     }
-    if (state.page === "settings" && lazyPages.settings) lazyPages.settings.fetch();
+    if (state.page === "settings" && lazyPages.settings) lazyPages.settings.fetch(true);
     if (state.page === "profile" && lazyPages.profile) lazyPages.profile.render();
     if (state.page === "diagnostics" && lazyPages.diagnostics) lazyPages.diagnostics.render();
 

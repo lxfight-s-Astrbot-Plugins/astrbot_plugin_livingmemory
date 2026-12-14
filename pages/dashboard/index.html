@@ -15,13 +15,18 @@
       <aside class="sidebar">
         <div class="sidebar-brand" aria-label="LivingMemory">
           <span class="brand-mark" aria-hidden="true"><i data-lucide="network"></i></span>
+          <i data-lucide="fingerprint-pattern" class="ink-only ink-mark" aria-hidden="true"></i>
           <span class="brand-name">LivingMemory</span>
         </div>
         <button class="btn btn-secondary" id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar-menu">
           <i data-lucide="x" aria-hidden="true"></i><span data-i18n="nav.menu">Menu</span>
         </button>
         <div class="sidebar-menu" id="sidebar-menu">
+          <button type="button" class="ink-only" id="ink-find" aria-keyshortcuts="Control+k Meta+k">
+            <i data-lucide="search" aria-hidden="true"></i><span data-i18n="ink.search">Search memories</span><kbd>Ctrl K</kbd>
+          </button>
           <nav class="sidebar-nav" data-i18n-aria="nav.menu">
+            <span class="ink-only ink-caption" data-i18n="ink.workspace"></span>
             <button class="nav-item active" data-page="graph" data-i18n-aria="nav.graph">
               <i data-lucide="network" aria-hidden="true"></i>
               <span data-i18n="nav.graph">Knowledge Graph</span>
@@ -34,6 +39,7 @@
               <i data-lucide="scan-search" aria-hidden="true"></i>
               <span data-i18n="nav.recall">Recall Test</span>
             </button>
+            <span class="ink-only ink-caption" data-i18n="ink.manage"></span>
             <button class="nav-item" data-page="system" data-i18n-aria="nav.system">
               <i data-lucide="chart-no-axes-combined" aria-hidden="true"></i>
               <span data-i18n="nav.system">System</span>
@@ -46,11 +52,14 @@
               <i data-lucide="user" aria-hidden="true"></i>
               <span data-i18n="nav.profile">Profiles</span>
             </button>
+            <span class="ink-only ink-caption" data-i18n="ink.maintenance"></span>
             <button class="nav-item" data-page="diagnostics" data-i18n-aria="nav.diagnostics">
+              <i data-lucide="activity" class="ink-only" aria-hidden="true"></i>
               <i data-lucide="chart-no-axes-combined" aria-hidden="true"></i>
               <span data-i18n="nav.diagnostics">Diagnostics</span>
             </button>
             <button class="nav-item" data-page="settings" data-i18n-aria="nav.settings">
+              <i data-lucide="sliders-horizontal" class="ink-only" aria-hidden="true"></i>
               <i data-lucide="palette" aria-hidden="true"></i>
               <span data-i18n="nav.settings">Settings</span>
             </button>
@@ -223,6 +232,7 @@
                 <i data-lucide="pencil" aria-hidden="true"></i>
                 <span id="mem-batch-edit-label" data-i18n="batchEdit.button">Batch edit</span>
               </button>
+              <button class="btn btn-sm btn-secondary" type="button" id="mem-merge-selected" disabled data-i18n="merge.selected">Merge and archive originals</button>
               <button class="btn btn-sm btn-danger" id="mem-delete-selected" disabled data-i18n-title="delete.selectedTitle">
                 <i data-lucide="trash-2" aria-hidden="true"></i>
                 <span id="mem-delete-selected-label" data-i18n="delete.selected">Delete selected</span>
@@ -408,19 +418,13 @@
         <section class="page" id="page-settings">
           <header class="page-header">
             <div class="page-heading"><h1 class="page-title" data-i18n="nav.settings">Settings</h1></div>
+            <input class="input settings-search" id="settings-search" type="search" data-i18n-placeholder="settings.searchPlaceholder" data-i18n-aria="settings.searchPlaceholder" />
+            <button class="btn btn-primary" id="settings-save-btn" type="button" data-i18n="settings.save" disabled>Save</button>
           </header>
           <div class="page-body">
             <div id="settings-feedback" class="request-feedback" role="status" aria-live="polite" hidden>
               <span id="settings-feedback-message"></span>
               <button id="settings-retry" class="btn btn-sm btn-secondary" type="button" data-i18n="common.retry" hidden>Retry</button>
-            </div>
-            <div class="settings-toolbar">
-              <div class="settings-actions">
-                <input class="input settings-search" id="settings-search" type="search" data-i18n-placeholder="settings.searchPlaceholder" data-i18n-aria="settings.searchPlaceholder" />
-                <button class="btn btn-secondary btn-sm" id="settings-expand-all" type="button" data-i18n="settings.expandAll">Expand all</button>
-                <button class="btn btn-secondary btn-sm" id="settings-collapse-all" type="button" data-i18n="settings.collapseAll">Collapse all</button>
-                <button class="btn btn-primary" id="settings-save-btn" type="button" data-i18n="settings.save">Save</button>
-              </div>
             </div>
             <div id="settings-container"></div>
           </div>
@@ -494,6 +498,11 @@
               <input type="radio" name="appearance-style" value="terminal" />
               <span class="appearance-preview preview-terminal" aria-hidden="true"><span class="preview-nav"></span><span class="preview-main"><span></span><span></span><span></span></span></span>
               <strong data-i18n="appearance.terminal">Terminal</strong>
+            </label>
+            <label class="appearance-card">
+              <input type="radio" name="appearance-style" value="ink" />
+              <span class="appearance-preview preview-ink" aria-hidden="true"><span class="preview-nav"></span><span class="preview-main"><span></span><span></span><span></span></span></span>
+              <strong data-i18n="appearance.ink">Ink</strong>
             </label>
             </div>
           </fieldset>

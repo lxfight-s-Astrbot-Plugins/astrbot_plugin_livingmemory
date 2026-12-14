@@ -41,7 +41,7 @@ test("default theme and presets keep tertiary text and focus ring readable", () 
   }
   assert.match(art, /outline:\s*2px solid var\(--border-focus\)/);
 
-  for (const [name, mode] of [["paper", ""], ["paper", '[data-theme="dark"]'], ["terminal", ""], ["terminal", '[data-theme="dark"]']]) {
+  for (const [name, mode] of [["ink", ""], ["ink", '[data-theme="dark"]'], ["paper", ""], ["paper", '[data-theme="dark"]'], ["terminal", ""], ["terminal", '[data-theme="dark"]']]) {
     const block = tokens.match(new RegExp(':root\\[data-style="' + name + '"\\]' + mode.replace(/[[\]]/g, "\\$&") + " \\{([\\s\\S]*?)\\n\\}"));
     assert.ok(block, name + mode + " preset block");
     const [tertiary] = colors(block[1], "text-tertiary");
