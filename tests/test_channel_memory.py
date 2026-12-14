@@ -276,13 +276,12 @@ async def test_group_summary_is_written_to_channel_scope(tmp_path: Path):
         )
     _configure_processor(handler)
     plan = await handler._memory_reflection._build_reflection_window(
-        event, session_id, 4, None
+        event, session_id, None
     )
     assert plan is not None
     assert plan.memory_scope == CHANNEL
 
     await handler._memory_reflection._consume_reflection_segments(plan)
-    await engine.add_memory.async_wait() if False else None
     assert engine.add_memory.await_count == 1
     kwargs = engine.add_memory.await_args.kwargs
     assert kwargs["session_id"] == CHANNEL
@@ -310,7 +309,7 @@ async def test_private_summary_stays_in_private_scope(tmp_path: Path):
         )
     _configure_processor(handler)
     plan = await handler._memory_reflection._build_reflection_window(
-        event, session_id, 4, None
+        event, session_id, None
     )
     assert plan is not None
     assert plan.memory_scope == session_id

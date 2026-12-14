@@ -148,6 +148,7 @@
     "guide": "LivingMemory Management Interface\n\nPlease access via AstrBot official WebUI:\n• Open AstrBot Dashboard\n• Go to Plugins -> LivingMemory -> Pages -> dashboard\n\nTips:\n• Plugin page reuses AstrBot login state, no extra login needed\n• Requires AstrBot >= 4.24.2\n\nAvailable in interface:\n• Memory editing and management\n• Visual statistics and analysis\n• Graph browsing and recall debugging\n• Data migration and index maintenance"
   },
   "summarize": {
+    "changed": "The conversation changed. This summary was cancelled.",
     "action_name": "Memory summarization",
     "access_denied": "The current user or session is not on the long-term memory allowlist.",
     "invalid_count": "The summary message count must be an integer greater than or equal to 2.",

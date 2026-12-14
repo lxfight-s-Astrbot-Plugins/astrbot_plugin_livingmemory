@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
@@ -175,7 +176,7 @@ async def test_reflection_llm_failure_does_not_touch_profile(tmp_path: Path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("phase", ["profile", "commit"])
+@pytest.mark.parametrize("phase", ["profile", "commit", "double_cancel"])
 async def test_cancel_during_profile_keeps_committed_memory(tmp_path, phase):
     from astrbot.api.provider import LLMResponse
     from tests.real_engine_support import HostContext, make_handler, close_handler
@@ -212,9 +213,20 @@ async def test_cancel_during_profile_keeps_committed_memory(tmp_path, phase):
             else (store.connection, "COMMIT")
         )
 
+        release = threading.Event()
+
+        def cancel_twice():
+            task.cancel()
+            loop.call_soon(task.cancel)
+            loop.call_soon(release.set)
+
         def cancel_on_sql(statement):
             if statement.startswith(sql):
-                loop.call_soon_threadsafe(task.cancel)
+                if phase == "double_cancel":
+                    loop.call_soon_threadsafe(cancel_twice)
+                    release.wait(timeout=3)
+                else:
+                    loop.call_soon_threadsafe(task.cancel)
 
         await db.set_trace_callback(cancel_on_sql)
         task = asyncio.create_task(

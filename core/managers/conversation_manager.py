@@ -755,6 +755,28 @@ class ConversationManager:
             self._session_locks[session_id] = lock
         return lock
 
+    async def manual_summary_window(
+        self, session_id: str, count: int | None
+    ) -> tuple[int, int, int, list[Message]]:
+        """Capture the revision, bounds and requested history before yielding to the user."""
+        async with self._session_lock(session_id):
+            revision = self._session_revisions.get(session_id, 0)
+            session = await self.store.get_session(session_id)
+            if session is None:
+                return revision, 0, 0, []
+            total = session.message_count
+            start = (
+                max(0, total - count)
+                if count is not None
+                else int(session.metadata.get("last_summarized_index") or 0)
+            )
+            if total - start < 2:
+                return revision, start, total, []
+            messages = await self.store.get_messages_range(
+                session_id, offset=start, limit=total - start
+            )
+            return revision, start, total, messages
+
     async def get_summary_window(
         self, session_id: str, limit: int
     ) -> tuple[int, list[Message], int]:
@@ -782,6 +804,7 @@ class ConversationManager:
         expected_revision: int | None,
         *,
         retry_count: int = 0,
+        require_progress: bool = False,
     ) -> bool:
         """Commit or record a retry for a snapshot in the retained history."""
         async with self._session_lock(session_id):
@@ -790,21 +813,26 @@ class ConversationManager:
                 and self._session_revisions.get(session_id, 0) != expected_revision
             ):
                 return False
+            cancelled = False
             try:
-                await self.store.commit_summary_cursor(
+                accepted = await self.store.commit_summary_cursor(
                     session_id,
                     last_message.timestamp,
                     last_message.id,
                     retry_count=retry_count,
+                    require_progress=require_progress,
                 )
+                if not accepted:
+                    return False
             except SummaryCommittedCancelled:
-                await self.invalidate_cache(session_id)
-                raise
+                cancelled = True
             if not retry_count:
                 try:
                     await self.invalidate_cache(session_id)
                 except asyncio.CancelledError as exc:
                     raise SummaryCommittedCancelled() from exc
+            if cancelled:
+                raise SummaryCommittedCancelled()
             return True
 
     async def trim_session_messages(
