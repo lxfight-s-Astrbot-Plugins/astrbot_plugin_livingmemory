@@ -804,6 +804,7 @@ class ConversationManager:
         expected_revision: int | None,
         *,
         retry_count: int = 0,
+        require_progress: bool = False,
     ) -> bool:
         """Commit or record a retry for a snapshot in the retained history."""
         async with self._session_lock(session_id):
@@ -812,21 +813,26 @@ class ConversationManager:
                 and self._session_revisions.get(session_id, 0) != expected_revision
             ):
                 return False
+            cancelled = False
             try:
-                await self.store.commit_summary_cursor(
+                accepted = await self.store.commit_summary_cursor(
                     session_id,
                     last_message.timestamp,
                     last_message.id,
                     retry_count=retry_count,
+                    require_progress=require_progress,
                 )
+                if not accepted:
+                    return False
             except SummaryCommittedCancelled:
-                await self.invalidate_cache(session_id)
-                raise
+                cancelled = True
             if not retry_count:
                 try:
                     await self.invalidate_cache(session_id)
                 except asyncio.CancelledError as exc:
                     raise SummaryCommittedCancelled() from exc
+            if cancelled:
+                raise SummaryCommittedCancelled()
             return True
 
     async def trim_session_messages(

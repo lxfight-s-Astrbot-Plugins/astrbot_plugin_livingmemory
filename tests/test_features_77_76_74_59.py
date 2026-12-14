@@ -235,6 +235,25 @@ async def test_manual_summary_rejects_a_replaced_window(manual):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("requested", [None, 4])
+async def test_manual_overlap_preserves_newer_pending_summary(manual, requested):
+    command, manager, engine, _ = manual
+    sid = _MockEvent.unified_msg_origin
+    replies = command.handle_summarize(_MockEvent(), requested)
+    await anext(replies)
+    _, original, _ = await manager.get_summary_window(sid, 10)
+    await manager.commit_summary_cursor(sid, original[-1], 0)
+    await manager.add_message(sid, "user", "new question")
+    tail = await manager.add_message(sid, "assistant", "new answer")
+    await manager.commit_summary_cursor(sid, tail, 0, retry_count=2)
+    pending = await manager.get_session_metadata(sid, "pending_summary")
+    result = [r async for r in replies]
+    assert any("总结完成" in r for r in result) == (requested is not None)
+    assert (await engine.list_memories_page(page_size=10))["total"] == int(requested is not None)
+    assert await manager.get_session_metadata(sid, "pending_summary") == pending
+
+
+@pytest.mark.asyncio
 async def test_summarize_retries_once_on_low_quality_error(manual):
     command, _, engine, provider = manual
     provider.text_chat = AsyncMock(

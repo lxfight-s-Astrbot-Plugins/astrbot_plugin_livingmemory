@@ -393,7 +393,10 @@ class CommandHandler(
 
             try:
                 committed = await manager.commit_summary_cursor(
-                    session_id, history_messages[-1], revision
+                    session_id,
+                    history_messages[-1],
+                    revision,
+                    require_progress=requested_count is None,
                 )
             except SummaryCommittedCancelled:
                 raise

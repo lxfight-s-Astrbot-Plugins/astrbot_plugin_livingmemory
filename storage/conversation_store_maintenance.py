@@ -22,7 +22,8 @@ class ConversationStoreMaintenanceMixin:
         message_id: int,
         *,
         retry_count: int = 0,
-    ) -> None:
+        require_progress: bool = False,
+    ) -> bool:
         """Commit or record a retry by the snapshot's stable last-message position."""
         async with self._write_lock:
             row = await (
@@ -34,11 +35,23 @@ class ConversationStoreMaintenanceMixin:
                 )
             ).fetchone()
             metadata = json.loads(row[0] or "{}")
-            metadata["pending_summary"] = None
             cursor = int(metadata.get("last_summarized_index", 0) or 0)
             end = int(row[1])
+            if end <= cursor:
+                # Explicit recent-N summaries may revisit old messages without
+                # consuming a newer failed window or its cooldown.
+                return not require_progress
             if not retry_count:
-                metadata["last_summarized_index"] = max(cursor, end)
+                metadata["last_summarized_index"] = end
+                pending = metadata.get("pending_summary")
+                if (
+                    pending
+                    and pending["start_index"] == cursor
+                    and pending["end_index"] - end >= 2
+                ):
+                    pending["start_index"] = end
+                else:
+                    metadata["pending_summary"] = None
                 # A newer turn may have requested its own idle summary.
                 if end == row[2]:
                     metadata.pop("idle_summary_pending", None)
@@ -56,16 +69,19 @@ class ConversationStoreMaintenanceMixin:
                 )
                 # SQLite continues a queued COMMIT even if its waiter is cancelled.
                 commit = asyncio.create_task(self.connection.commit())
-                try:
-                    await asyncio.shield(commit)
-                except asyncio.CancelledError as exc:
-                    await commit
-                    raise SummaryCommittedCancelled() from exc
-            except SummaryCommittedCancelled:
-                raise
+                cancelled = False
+                while not commit.done():
+                    try:
+                        await asyncio.shield(commit)
+                    except asyncio.CancelledError:
+                        cancelled = True
+                commit.result()
             except BaseException:
                 await self.connection.rollback()
                 raise
+            if cancelled:
+                raise SummaryCommittedCancelled()
+            return True
 
     async def trim_session_messages(
         self,
