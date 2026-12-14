@@ -172,6 +172,8 @@ class ExternalApiStore:
         if "write" in scopes:
             scopes = [*scopes, "read"]
         normalized_scopes = [scope for scope in ("read", "write") if scope in scopes]
+        if scopes == ["plugin:read"]:
+            normalized_scopes = scopes
         if not normalized_scopes:
             raise ExternalApiStoreError("API key needs at least the 'read' scope")
         token = generate_api_key()
@@ -255,20 +257,25 @@ class ExternalApiStore:
             await db.close()
         return _row_to_key(row) if row is not None else None
 
-    async def find_active_key_by_hash(self, key_hash: str) -> ExternalApiKey | None:
-        """Return the non-revoked key matching a token hash, or ``None``."""
-        if not key_hash:
-            return None
-        db = await open_connection(self.db_path)
-        db.row_factory = _row_factory
+    async def find_active_key_by_hash(
+        self, key_hash: str, *, connection=None
+    ) -> ExternalApiKey | None:
+        """Reuse the engine reader for plugin calls without retaining grants."""
+        db = (
+            connection
+            if connection is not None
+            else await open_connection(self.db_path)
+        )
         try:
-            cursor = await db.execute(
+            async with db.execute(
                 "SELECT * FROM external_api_keys WHERE key_hash = ? AND revoked_at IS NULL",
                 (key_hash,),
-            )
-            row = await cursor.fetchone()
+            ) as cursor:
+                cursor.row_factory = _row_factory
+                row = await cursor.fetchone()
         finally:
-            await db.close()
+            if connection is None:
+                await db.close()
         return _row_to_key(row) if row is not None else None
 
     async def touch_last_used(self, key_id: int) -> None:
@@ -283,22 +290,24 @@ class ExternalApiStore:
         finally:
             await db.close()
 
-    async def revoke_key(self, identifier: str | int) -> ExternalApiKey | None:
+    async def revoke_key(
+        self, identifier: str | int, *, plugin_only: bool = False
+    ) -> ExternalApiKey | None:
         """Revoke a key by id or name; already-revoked keys keep their first stamp."""
         key = await self.get_key(identifier)
-        if key is None:
+        if key is None or (plugin_only and key.scopes != ["plugin:read"]):
             return None
         if key.revoked_at is None:
+            key.revoked_at = time.time()
             db = await open_connection(self.db_path)
             try:
                 await db.execute(
                     "UPDATE external_api_keys SET revoked_at = ? WHERE id = ?",
-                    (time.time(), key.id),
+                    (key.revoked_at, key.id),
                 )
                 await db.commit()
             finally:
                 await db.close()
-            key = await self.get_key(key.id) or key
         logger.info("[ExternalAPI] Revoked API key %s (id=%s)", key.name, key.id)
         return key
 

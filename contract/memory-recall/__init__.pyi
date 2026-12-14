@@ -1,0 +1,45 @@
+"""LivingMemory read service for AstrBot 4.30.4 and later."""
+
+from typing import Protocol, TypedDict
+
+class MemoryInfo(TypedDict):
+    """Public time in Unix seconds and importance, if recorded."""
+
+    create_time: float | None
+    importance: float | None
+
+class MemoryHit(TypedDict):
+    """An eligible document. Score is null on chronological reads."""
+
+    id: int
+    text: str
+    metadata: MemoryInfo
+    score: float | None
+
+class MemoryRecallService(Protocol):
+    """Read published, active memories without updating access statistics."""
+
+    async def recent(
+        self, *, grant: str, origin: str | None = None, limit: int = 10
+    ) -> list[MemoryHit]:
+        """Return at most limit (1–20) items newest first, or [] if none are visible.
+
+        grant is an administrator-issued read grant. Omit origin for the
+        active message. Background jobs need an explicitly granted UMO.
+        Raises ValueError for invalid input, PermissionError for denied access,
+        and ServiceUnavailableError while the provider is unavailable.
+        """
+        ...
+
+    async def search(
+        self, query: str, *, grant: str, origin: str | None = None, limit: int = 5
+    ) -> list[MemoryHit]:
+        """Return at most limit (1–20) ranked hits for nonempty query, or [] on no match.
+
+        grant is an administrator-issued read grant. Omit origin for the
+        active message. Background jobs need an explicitly granted UMO.
+        Retrieval can use the configured embedding provider.
+        Raises ValueError for invalid input, PermissionError for denied access,
+        and ServiceUnavailableError while the provider is unavailable.
+        """
+        ...

@@ -198,14 +198,15 @@ export class DiagnosticsPage extends DiagnosticsRenderBase {
 
   async fetchExternal() {
     const status = await this.api.get("external/status");
-    if (!status || status.enabled === false) {
+    if (!status || (status.enabled === false && !status.plugin_service)) {
       this.external = { keys: [], audit: [], disabled: true, status: status || null };
       this.loaded.external = true;
       return;
     }
+    if (!status.enabled && !["plugin", "background"].includes(this.keyForm.mode)) this.keyForm.mode = "plugin";
     const [keysData, auditData] = await Promise.all([
       this.api.get("external/keys"),
-      this.api.get("external/audit", { limit: 50 }),
+      status.enabled ? this.api.get("external/audit", { limit: 50 }) : null,
     ]);
     this.external = {
       keys: asArray(keysData && keysData.keys),
@@ -224,12 +225,18 @@ export class DiagnosticsPage extends DiagnosticsRenderBase {
       this.render();
       return null;
     }
+    if (form.mode === "background" && (this._splitList(form.personas).length !== 1 || this._splitList(form.scopes).length !== 1)) {
+      this.feedback = window.t("diag.originRequired");
+      this.render();
+      return null;
+    }
+    this.feedback = "";
     this._creatingKey = true;
     this.render();
     try {
       const body = {
         name: String(form.name).trim(),
-        mode: form.mode === "write" ? "write" : "read",
+        mode: form.mode || "read",
       };
       const personas = this._splitList(form.personas);
       const scopes = this._splitList(form.scopes);
@@ -262,12 +269,10 @@ export class DiagnosticsPage extends DiagnosticsRenderBase {
   async copyToken() {
     if (!this.token) return;
     try {
-      if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(this.token);
-      }
+      await navigator.clipboard.writeText(this.token);
       this.feedback = window.t("diag.tokenCopied");
     } catch (_error) {
-      this.feedback = this.token;
+      this.feedback = window.t("diag.copyManually");
     }
     this.render();
   }
@@ -392,7 +397,12 @@ export class DiagnosticsPage extends DiagnosticsRenderBase {
   _onChange(event) {
     const target = event.target;
     if (!target || !target.dataset) return;
-    if (target.dataset.diagField === "trace-limit") {
+    if (target.dataset.keyField === "mode") {
+      this.keyForm.mode = target.value;
+      this.keyForm.scopes = "";
+      this.feedback = "";
+      this.render();
+    } else if (target.dataset.diagField === "trace-limit") {
       this.traceLimit = Number(target.value) || 20;
       this.loaded.traces = false;
       this.loadTab("traces", true);

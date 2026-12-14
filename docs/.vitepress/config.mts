@@ -127,6 +127,7 @@ function sidebarZh() {
       items: [
         { text: '功能说明', link: '/features' },
         { text: '技术架构', link: '/architecture' },
+        { text: '插件间只读调用', link: '/plugin-service' },
         { text: '外部记忆 API', link: '/external-api' },
         { text: '部署文档站', link: '/deployment' }
       ]
@@ -152,6 +153,7 @@ function sidebarEn() {
       items: [
         { text: 'Features', link: '/en/features' },
         { text: 'Architecture', link: '/en/architecture' },
+        { text: 'Plugin recall service', link: '/en/plugin-service' },
         { text: 'External Memory API', link: '/en/external-api' },
         { text: 'Docs Deployment', link: '/en/deployment' }
       ]

@@ -459,12 +459,14 @@ class ExternalApiService:
             return []
         return await self.store.list_keys()
 
-    async def revoke_key(self, identifier: str | int) -> ExternalApiKey | None:
+    async def revoke_key(
+        self, identifier: str | int, *, plugin_only: bool = False
+    ) -> ExternalApiKey | None:
         """Revoke one key by id or name."""
         await self.ensure_initialized()
         if self.store is None:  # pragma: no cover - guarded by ensure_initialized
             return None
-        return await self.store.revoke_key(identifier)
+        return await self.store.revoke_key(identifier, plugin_only=plugin_only)
 
     # ==================== 请求处理 ====================
 
@@ -513,8 +515,6 @@ class ExternalApiService:
             if auth_error is not None:
                 response = auth_error
                 return auth_error
-            if key is None:  # pragma: no cover - defensive, authenticate covers this
-                raise ExternalApiError(401, "unauthorized", "Invalid API key")
             audit["key_id"] = key.id
             audit["key_name"] = key.name
 
@@ -574,6 +574,24 @@ class ExternalApiService:
             audit.setdefault("latency_ms", 0)
             audit["latency_ms"] = round((self._clock() - started) * 1000.0, 2)
             await self._record_audit(audit)
+
+    async def authorize_plugin(self, grant: str) -> ExternalApiKey:
+        """Resolve a revocable in-process grant independent of the HTTP listener."""
+        await self.ensure_initialized()
+        key = await self.store.find_active_key_by_hash(
+            hash_api_key(grant), connection=self.memory_engine.db_connection
+        )
+        if key is None or key.scopes != ["plugin:read"]:
+            raise PermissionError("Invalid or revoked plugin grant")
+        allowed, _ = self.rate_limiter.check(key, write=False)
+        if not allowed:
+            raise PermissionError("Plugin grant rate limit exceeded")
+        return key
+
+    async def touch_plugin_grant(self, key: ExternalApiKey) -> None:
+        """Coalesce dashboard timestamps without caching authorization decisions."""
+        if not key.last_used_at or time.time() - key.last_used_at >= 60:
+            await self._touch_key(key)
 
     async def _authenticate(
         self, headers: Mapping[str, str] | None

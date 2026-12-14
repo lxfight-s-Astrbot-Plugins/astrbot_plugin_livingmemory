@@ -137,6 +137,7 @@ function setup(options = {}) {
       if (path === "external/status") {
         return {
           enabled: !options.externalDisabled,
+          plugin_service: options.pluginService,
           listen_host: "127.0.0.1",
           listen_port: 7801,
           audit_retention_days: 30,
@@ -320,6 +321,24 @@ test("external tab explains that the API is disabled instead of showing Not foun
       !ctx.calls.some((call) => call.path === "external/keys" || call.path === "external/audit"),
       "禁用时不应请求 key/audit 接口"
     );
+  } finally {
+    teardown();
+  }
+});
+
+test("plugin grants work without the HTTP listener and bind a single background origin", async () => {
+  const { page, root, calls } = setup({ externalDisabled: true, pluginService: true });
+  try {
+    await page.activateTab("external");
+    assert.match(root.innerHTML, /diag\.currentMessage/);
+    assert.doesNotMatch(root.innerHTML, /diag-key-scopes|diag-key-write|diag\.httpWrite/);
+    page._onChange({ target: { dataset: { keyField: "mode" }, value: "background" } });
+    assert.match(root.innerHTML, /diag-key-scopes/);
+    await page.createKey({ name: "diary", mode: "background", scopes: "host:FriendMessage:alice", personas: "tea" });
+    const create = calls.find((c) => c.method === "POST" && c.path === "external/keys");
+    assert.equal(create.body.mode, "background");
+    assert.deepEqual(create.body.allowed_scopes, ["host:FriendMessage:alice"]);
+    assert.deepEqual(create.body.allowed_personas, ["tea"]);
   } finally {
     teardown();
   }

@@ -101,6 +101,14 @@ def get_session_config(context: Any, umo: str | None = None) -> dict[str, Any]:
     return cfg if isinstance(cfg, dict) else {}
 
 
+def active_message() -> Any:
+    """Read the host event only while its scheduler scope is active."""
+    from astrbot.core.platform.astr_message_event import current_message_event
+
+    event = current_message_event.get()
+    return event if event is not None and event._execution_active else None
+
+
 def is_synthetic_wakeup_event(event: Any) -> bool:
     """Return True for framework-synthesized wakeup/cron events, not user turns."""
     platform = (
