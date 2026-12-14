@@ -23,7 +23,7 @@ from astrbot.api.platform import MessageType
 from ...storage.conversation_store import ConversationStore
 from ..astrbot_compat import get_event_turn_checkpoint, is_synthetic_wakeup_event
 from ..memory_scope import resolve_sender_alias
-from ..models.conversation_models import Message, Session
+from ..models.conversation_models import Message, Session, SummaryCommittedCancelled
 from ..utils.history_alignment import compute_revert_cutoff
 
 
@@ -790,14 +790,21 @@ class ConversationManager:
                 and self._session_revisions.get(session_id, 0) != expected_revision
             ):
                 return False
-            await self.store.commit_summary_cursor(
-                session_id,
-                last_message.timestamp,
-                last_message.id,
-                retry_count=retry_count,
-            )
-            if not retry_count:
+            try:
+                await self.store.commit_summary_cursor(
+                    session_id,
+                    last_message.timestamp,
+                    last_message.id,
+                    retry_count=retry_count,
+                )
+            except SummaryCommittedCancelled:
                 await self.invalidate_cache(session_id)
+                raise
+            if not retry_count:
+                try:
+                    await self.invalidate_cache(session_id)
+                except asyncio.CancelledError as exc:
+                    raise SummaryCommittedCancelled() from exc
             return True
 
     async def trim_session_messages(

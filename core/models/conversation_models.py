@@ -3,6 +3,7 @@
 包含 Message、Session、MemoryEvent 三个核心数据模型
 """
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass, field
@@ -10,6 +11,10 @@ from datetime import datetime
 from typing import Any
 
 from astrbot.api import logger
+
+
+class SummaryCommittedCancelled(asyncio.CancelledError):
+    """Cancellation arrived after SQLite accepted the summary cursor."""
 
 
 @dataclass

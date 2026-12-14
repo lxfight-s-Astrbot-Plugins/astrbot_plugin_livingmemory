@@ -1,5 +1,7 @@
 """反思存储任务：总结成功后才写入用户档案，失败/回滚不生效。"""
 
+import asyncio
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
@@ -170,3 +172,61 @@ async def test_reflection_llm_failure_does_not_touch_profile(tmp_path: Path):
         assert await engine.profile_manager.get_profile(SCOPE, PERSONA) is None
     finally:
         await engine.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phase", ["profile", "commit"])
+async def test_cancel_during_profile_keeps_committed_memory(tmp_path, phase):
+    from astrbot.api.provider import LLMResponse
+    from tests.real_engine_support import HostContext, make_handler, close_handler
+    from tests.test_event_handler_recall import _Event, _resp
+
+    class Provider:
+        async def text_chat(self, **kwargs):
+            payload = dict(
+                _PROFILE_METADATA,
+                summary="用户在晨跑后经常点一杯燕麦拿铁。",
+                importance=0.9,
+            )
+            return LLMResponse(role="assistant", completion_text=json.dumps(payload))
+
+    host = HostContext(persona_id=PERSONA)
+    host.persona_manager.get_persona = AsyncMock(return_value=None)
+    bundle = await make_handler(
+        tmp_path,
+        host=host,
+        llm_provider=Provider(),
+        config={"reflection_engine": {"summary_trigger_rounds": 10}},
+    )
+    handler, manager, store, engine, _ = bundle
+    event = _Event(message_str="我喜欢燕麦拿铁")
+    sid = event.unified_msg_origin
+    try:
+        await manager.add_message_from_event(event, "user", event.message_str)
+        await handler.handle_memory_reflection(event, _resp("下次跑完步给你买。"))
+        start, messages, retry = await manager.get_summary_window(sid, 120)
+        loop = asyncio.get_running_loop()
+        db, sql = (
+            (engine.db_connection, "SELECT * FROM memory_profiles ")
+            if phase == "profile"
+            else (store.connection, "COMMIT")
+        )
+
+        def cancel_on_sql(statement):
+            if statement.startswith(sql):
+                loop.call_soon_threadsafe(task.cancel)
+
+        await db.set_trace_callback(cancel_on_sql)
+        task = asyncio.create_task(
+            handler._memory_reflection._storage_task(
+                sid, messages, PERSONA, start, len(messages), retry
+            )
+        )
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await db.set_trace_callback(None)
+        assert await manager.get_session_metadata(sid, "last_summarized_index") == 2
+        assert (await engine.list_memories_page(page_size=10))["total"] == 1
+        assert await manager.get_session_metadata(sid, "pending_summary") is None
+    finally:
+        await close_handler(*bundle)

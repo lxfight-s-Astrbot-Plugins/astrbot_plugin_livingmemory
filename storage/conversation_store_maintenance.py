@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from time import time
 from typing import Any
 
 from astrbot.api import logger
 
-from ..core.models.conversation_models import Message
+from ..core.models.conversation_models import Message, SummaryCommittedCancelled
 
 
 class ConversationStoreMaintenanceMixin:
@@ -50,7 +51,15 @@ class ConversationStoreMaintenanceMixin:
                     "UPDATE sessions SET metadata = ? WHERE session_id = ?",
                     (json.dumps(metadata, ensure_ascii=False), session_id),
                 )
-                await self.connection.commit()
+                # SQLite continues a queued COMMIT even if its waiter is cancelled.
+                commit = asyncio.create_task(self.connection.commit())
+                try:
+                    await asyncio.shield(commit)
+                except asyncio.CancelledError as exc:
+                    await commit
+                    raise SummaryCommittedCancelled() from exc
+            except SummaryCommittedCancelled:
+                raise
             except BaseException:
                 await self.connection.rollback()
                 raise
