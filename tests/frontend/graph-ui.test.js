@@ -199,6 +199,7 @@ test("ensureGraphScene loads the constrained overview without full_graph", async
   assert.equal(calls.length, 1);
   assert.equal(calls[0].path, "page/graph/overview");
   assert.equal(calls[0].params.full_graph, undefined, "默认概览不应传 full_graph");
+  assert.equal(calls[0].params.include_communities, "false");
 });
 
 test("resetting the view does not request graph data", () => {
@@ -223,6 +224,7 @@ test("overview button asks for confirmation, then toggles full graph and limited
   await flushMicrotasks();
   assert.equal(confirmLayer(), null, "确认后应关闭弹层");
   assert.equal(calls[0].params.full_graph, "true", "第一次点击应显式请求全量图");
+  assert.equal(calls[0].params.include_communities, undefined);
   assert.equal(btn.getAttribute("data-i18n-aria"), "graph.limitedBtn", "全量模式下按钮应显示「受限概览」");
 
   btn.trigger("click");

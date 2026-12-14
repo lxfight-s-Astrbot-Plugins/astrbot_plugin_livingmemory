@@ -114,7 +114,9 @@ export default class Graph3D {
         fragmentShader: `varying vec3 vColor; varying float vAlpha;
           void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;
             float falloff=exp(-r*r*mix(2.6,5.5,step(.15,vAlpha)));
-            gl_FragColor=vec4(vColor,falloff*(1.-r*r)*vAlpha);#include <colorspace_fragment>}`,
+            gl_FragColor=vec4(vColor,falloff*(1.-r*r)*vAlpha);
+          #include <colorspace_fragment>
+        }`,
       })
     );
     this.scene.add(this.dust);
@@ -520,7 +522,9 @@ export default class Graph3D {
       fragmentShader: `uniform float uOpacity; varying vec3 vColor; varying float vHaze;
         void main(){float r=length(gl_PointCoord-.5)*2.;if(r>1.)discard;
           float light=mix(exp(-r*r*7.5)*.26,exp(-r*r*3.4)*(1.-r*r)*.045,vHaze);
-          gl_FragColor=vec4(vColor,light*uOpacity);#include <colorspace_fragment>}`,
+          gl_FragColor=vec4(vColor,light*uOpacity);
+          #include <colorspace_fragment>
+        }`,
     }));
     this.graphGroup.add(this.tidalStreams);
   }

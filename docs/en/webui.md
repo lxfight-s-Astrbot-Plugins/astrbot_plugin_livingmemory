@@ -2,6 +2,8 @@
 
 LivingMemory uses AstrBot official Plugin Views (`Pages` in older releases) for its dashboard. No extra web server is required.
 
+Limited 2D overviews use local grouping. On the first switch to 3D, the dashboard loads community IDs for the displayed scope. Only a limited `graph/overview` request with `include_communities=false` skips grouping. The response reports `communities_included`. Full graphs and search results retain their groups.
+
 ## Entry
 
 Open AstrBot WebUI:

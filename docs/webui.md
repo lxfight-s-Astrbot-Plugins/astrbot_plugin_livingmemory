@@ -2,6 +2,8 @@
 
 LivingMemory 使用 AstrBot 官方插件视图（Views，旧版称 Pages）提供管理界面，不需要额外启动 Web 服务。
 
+2D 有限概览使用浏览器布局分组，首次切到 3D 时按当前快照的过滤范围补取社区信息。`graph/overview` 仅在有限概览显式传入 `include_communities=false` 时跳过后端分组，响应的 `communities_included` 表示是否包含社区编号。完整图谱与搜索结果保留原有分组。
+
 ## 入口
 
 进入 AstrBot WebUI：

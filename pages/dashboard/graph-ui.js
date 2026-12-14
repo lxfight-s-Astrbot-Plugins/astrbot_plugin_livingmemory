@@ -264,6 +264,13 @@
 
   async function switchView() {
     const mode = dom.viewMode.value;
+    if (mode === "3d" && state.payload?.communities_included === false) {
+      await fetchOverview(false, true);
+      if (dom.viewMode.value !== mode || !state.pageActive || state.payload?.communities_included === false) {
+        dom.viewMode.value = state.viewMode;
+        return;
+      }
+    }
     if (mode === "3d" && !state.graph3D) {
       const instance = await createGraph3D();
       if (!instance || dom.viewMode.value !== "3d") {
@@ -431,7 +438,7 @@
     });
   }
 
-  async function fetchOverview(fullGraph) {
+  async function fetchOverview(fullGraph, for3D = false) {
     var isFull = fullGraph === true;
     /* 全量图可能耗时数十秒、响应可达数十 MB：先让用户明确确认。 */
     if (isFull && !(await confirmFullGraphLoad())) return;
@@ -458,9 +465,11 @@
     }
 
     try {
-      var filters = getFilters();
+      var filters = for3D ? state.payload.filters : getFilters();
       var params = new URLSearchParams();
       if (isFull) params.set("full_graph", "true");
+      else if (!for3D && state.viewMode === "2d") params.set("include_communities", "false");
+      if (filters.persona_id) params.set("persona_id", filters.persona_id);
       if (filters.session_id) params.set("session_id", filters.session_id);
       var qs = params.toString();
       var payload = await requestGraph("/graph/overview" + (qs ? "?" + qs : ""));
@@ -469,7 +478,7 @@
       state.hasLoadedOverview = true;
       state.overviewMode = isFull ? "full" : "limited";
       setOverviewButtonLabel();
-      renderPayload(payload, true);
+      renderPayload(payload, true, for3D);
       // 统计卡片由 renderPayload 内部统一刷新，此处不再重复请求
     } catch (e) {
       if (generation !== state.loadGeneration) return;
@@ -672,9 +681,10 @@
     state.isLoading = loading;
     if (dom.searchButton) dom.searchButton.disabled = loading;
     if (dom.overviewButton) dom.overviewButton.disabled = loading;
+    if (dom.viewMode) dom.viewMode.disabled = loading;
   }
 
-  function renderPayload(payload, focusSelection) {
+  function renderPayload(payload, focusSelection, preserveSelection = false) {
     var snapshot = payload.snapshot || {};
     /* 全量图谱 snapshot 的 key/metadata/status 等边字段前端从不消费，
        却占 payload 体积一半以上；入库时收敛为渲染与详情实际用到的字段，
@@ -699,7 +709,10 @@
       focusSelection !== false &&
       payload.mode !== "overview";
 
-    if (!shouldFocusSelection) {
+    if (preserveSelection) {
+      if (!state.graphIndex.nodeMap.has(state.selectedNodeId)) state.selectedNodeId = null;
+      if (!state.graphIndex.memoryMap.has(state.selectedMemoryId)) state.selectedMemoryId = null;
+    } else if (!shouldFocusSelection) {
       state.selectedNodeId = null;
       state.selectedMemoryId = null;
     }
