@@ -28,7 +28,7 @@ from ...storage.sqlite_connection import (
 )
 
 # Match metadata.yaml; backup manifests use this plugin version.
-PLUGIN_VERSION = "2.16.3"
+PLUGIN_VERSION = "2.17.0"
 
 # Retention policies enforced by BackupManager.prune().
 KEEP_VERSION_BACKUPS = 2

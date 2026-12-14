@@ -14,7 +14,7 @@ hero:
       text: Quick Start
       link: /en/guide/getting-started
     - theme: alt
-      text: Get 2.16.3
+      text: Get 2.17.0
       link: /en/releases
 features:
   - title: Automatic long-term memory
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard and agent tools"]
 ```
 
-## 2.16.3 is released
+## 2.17.0 is released
 
-Version 2.16.3 separates personal profiles from shared global memories, fixes WebChat history alignment after edits and retries, and reduces graph, vector and conversation processing costs. [Releases and Upgrades](/en/releases)
+2.17.0 simplifies initial setup, adds the optional Ink theme and introduces a scoped, read-only memory service for other AstrBot plugins. [Releases and Upgrades](/en/releases)
 
 ## Who is this for?
 

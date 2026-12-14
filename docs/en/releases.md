@@ -1,5 +1,38 @@
 # Releases and Upgrades
 
+## 2.17.0 · December 14, 2026
+
+**2.17.0 simplifies initial setup, adds the optional Ink theme and introduces a scoped, read-only memory service for other AstrBot plugins.** [Download 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0)
+
+### Upgrading
+
+- Reload after upgrading from 2.16.3. No manual database migration is required. Existing themes, tokenizer and summary frequency are preserved. LivingMemory supports AstrBot `>=4.24.2,<5`. Plugin services require AstrBot 4.30.4 or later.
+- Both embedding prefixes default to empty. After changing the document prefix, run `/lmem rebuild-index full` and, if graph memory is enabled, `/lmem rebuild-graph`. Query-only changes need no rebuild.
+- With channel memory enabled, summaries remain shared and profiles are separated by source conversation, speaker and persona. Old channel profiles stay on the dashboard without automatic reassignment.
+
+### Settings and appearance
+
+- Six common settings and three presets cover recall count and summary frequency. Preview changes before saving. Browse advanced groups, search all settings or reset individual values.
+- Choose Ink in Appearance for light, dark or automatic mode. The artwork and font are bundled. Press `Ctrl+K` or `⌘K` for memory search.
+- Select host embedding and reranking providers and configure independent query and document prefixes.
+
+### Memory management and recall
+
+- Merge active memories from one conversation. Originals are archived and source IDs retained.
+- Optional idle summaries run only after a completed bot reply. This can increase model usage. Failed jobs observe a five-minute cooldown, including queued jobs.
+- With recent context enabled, short follow-ups can reuse the previous top hit if it is still accessible. No extra model call is required.
+- Fixed profile injection and tool updates in unfiltered legacy mode without isolated sessions.
+
+### Plugin integration
+
+- In Diagnostics → Plugins & API, grant read access for the active message or one scheduled conversation. No HTTP listener is required. Access is off by default.
+- `memory-recall` exposes `recent` and `search` under origin, persona and visibility restrictions. Raw conversations, profiles and writes stay private. [Integration guide](/en/plugin-service)
+
+### Performance
+
+- Adapter statistics load on demand. Long queries bypass the tokenization cache.
+- Plugin-owned vector stores skip duplicate host full-text indexing. LivingMemory keyword and graph retrieval remain available.
+
 ## 2.16.3 · December 12, 2026
 
 **In global mode, group members still share long-term memories and now have separate personal profiles.** This release also fixes stale WebChat history after edits and retries, and reduces the cost of processing long conversations and searching large memory stores. [Download 2.16.3](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.16.3)
