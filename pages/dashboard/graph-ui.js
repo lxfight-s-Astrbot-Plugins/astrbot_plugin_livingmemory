@@ -468,7 +468,7 @@
       var filters = for3D ? state.payload.filters : getFilters();
       var params = new URLSearchParams();
       if (isFull) params.set("full_graph", "true");
-      else if (!for3D && state.viewMode === "2d") params.set("include_communities", "false");
+      else if (!for3D && dom.viewMode.value !== "3d") params.set("include_communities", "false");
       if (filters.persona_id) params.set("persona_id", filters.persona_id);
       if (filters.session_id) params.set("session_id", filters.session_id);
       var qs = params.toString();

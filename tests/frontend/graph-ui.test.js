@@ -202,6 +202,17 @@ test("ensureGraphScene loads the constrained overview without full_graph", async
   assert.equal(calls[0].params.include_communities, "false");
 });
 
+test("a session request during 3D import uses the selected view", async () => {
+  const { calls, elements } = loadGraphUi(true);
+  elements["graph-view-mode"].value = "3d";
+  const filter = elements["graph-session-filter"];
+  filter.value = "other";
+  filter._listeners.keydown[0]({ key: "Enter", preventDefault() {} });
+  await flushMicrotasks();
+  assert.equal(calls[0].params.session_id, "other");
+  assert.equal(calls[0].params.include_communities, undefined);
+});
+
 test("resetting the view does not request graph data", () => {
   const { calls, elements, viewCalls } = loadGraphUi(true);
   elements["graph-reset-view"].trigger("click");
