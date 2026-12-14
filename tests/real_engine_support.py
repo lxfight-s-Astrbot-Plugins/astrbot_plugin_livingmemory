@@ -186,23 +186,35 @@ async def make_handler(
             "profile_min_confidence": profile.get("min_confidence", 0.6),
         },
     )
+    handler, manager, store = await make_handler_bundle(
+        tmp_path, memory_engine=engine, config=merged, host=host, llm_provider=llm_provider
+    )
+    return handler, manager, store, engine, db
+
+
+async def make_handler_bundle(
+    tmp_path: Path, *, memory_engine=None, config=None, host=None, llm_provider=None
+):
+    """Open only the conversation store. The caller owns any supplied engine."""
+    host = host or HostContext()
+    config = config if config is not None else merge_config(EVENT_HANDLER_CONFIG, {})
     store = ConversationStore(str(tmp_path / "conversations.db"))
     await store.initialize()
     manager = ConversationManager(
         store=store, max_cache_size=10, context_window_size=50, session_ttl=3600
     )
     handler = EventHandler(
-        context=host or HostContext(),
-        config_manager=ConfigManager(merged),
-        memory_engine=engine,
+        context=host,
+        config_manager=ConfigManager(config),
+        memory_engine=memory_engine,
         memory_processor=MemoryProcessor(
-            config=merged,
+            config=config,
             llm_provider=llm_provider or _DeterministicLLMProvider(),
-            context=host or HostContext(),
+            context=host,
         ),
         conversation_manager=manager,
     )
-    return handler, manager, store, engine, db
+    return handler, manager, store
 
 
 async def close_handler(handler, manager, store, engine, db) -> None:
@@ -279,30 +291,6 @@ class SummaryProvider:
             )
         finally:
             self.active -= 1
-
-
-async def make_handler_bundle(tmp_path: Path, *, memory_engine=None, config=None):
-    """Real handler + real conversation store; engine may be substituted.
-
-    Returns ``(handler, manager, store)`` for tests that only assert on
-    conversation state. When ``memory_engine`` is omitted a real engine is used.
-
-    Args:
-        tmp_path: Directory for the databases.
-        memory_engine: Optional engine substitute (external collaborator double).
-        config: Optional config overrides.
-
-    Returns:
-        ``(handler, manager, store)``.
-    """
-    handler, manager, store, engine, db = await make_handler(
-        tmp_path, config=config, host=HostContext()
-    )
-    if memory_engine is not None:
-        handler.memory_engine = memory_engine
-        handler._memory_reflection.memory_engine = memory_engine
-        handler._memory_recall.memory_engine = memory_engine
-    return handler, manager, store
 
 
 async def seed_turns(manager, session_id: str, checkpoints) -> None:
