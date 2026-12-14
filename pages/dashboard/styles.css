@@ -976,7 +976,6 @@ body {
   box-shadow: var(--shadow-sm);
 }
 
-.result-card-header,
 .recall-result-header {
   display: flex;
   align-items: center;
@@ -985,7 +984,6 @@ body {
   flex-wrap: wrap;
 }
 
-.result-rank,
 .recall-result-rank {
   font-size: 12px;
   font-weight: 600;
@@ -993,33 +991,12 @@ body {
   width: 28px;
 }
 
-.result-score-badge,
-.recall-result-score {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px 10px;
-  border-radius: var(--radius-full);
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--bg-hover);
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.result-score-badge b,
-.recall-result-score b {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.result-content,
 .recall-result-content {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-primary);
-  line-height: 1.6;
+  line-height: 1.7;
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin-bottom: var(--space-3);

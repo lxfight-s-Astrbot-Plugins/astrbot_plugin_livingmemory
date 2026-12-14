@@ -52,6 +52,12 @@ test("only the retrieval routes that contributed are shown", async t => {
   }, 120);
 
   const html = el("recall-results").innerHTML;
+  assert.match(html, /recall\.word/);
+  assert.match(html, /recall\.graph/);
+  assert.doesNotMatch(html, /recall\.meaning/);
+  assert.ok(html.indexOf("recall.word") < html.indexOf("<details"));
+  assert.match(html, /<details class="recall-scores">[\s\S]*0\.812/);
+  assert.equal(el("recall-time-text").textContent, "recall.ms 120");
   assert.match(html, /graph\.scoreDocKW/);
   assert.match(html, /0\.310/);
   assert.match(html, /graph\.scoreGraphKW/);

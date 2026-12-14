@@ -278,7 +278,14 @@ import {
     });
   }
 
+  function updateGuideLink() {
+    const lang = window.getLanguage() === "zh" ? "" : "en/";
+    document.getElementById("first-guide").href =
+      "https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/" + lang + "guide/getting-started";
+  }
+
   function refreshDynamicI18n() {
+    updateGuideLink();
     updateLanguageMenu();
 
     if (state.page === "memory") {
@@ -313,10 +320,13 @@ import {
   /* ================================================================
      Graph Page (依赖 graph-ui.js)
      ================================================================ */
+  let guideDismissed = false;
   async function fetchGraphStats() {
     try {
       const data = await api.get("stats");
 
+      document.getElementById("first-memory").hidden =
+        guideDismissed || data.total_memories !== 0 || data.graph_nodes > 0;
       document.getElementById("gs-total").textContent = data.total_memories || 0;
       document.getElementById("gs-nodes").textContent = data.graph_nodes || 0;
       document.getElementById("gs-edges").textContent = data.graph_edges || 0;
@@ -360,6 +370,14 @@ import {
     window.LMAppearance.setContext(context);
 
     initSidebar();
+    updateGuideLink();
+    document.getElementById("first-settings").addEventListener("click", () => switchPage("settings"));
+    document.getElementById("first-skip").addEventListener("click", () => {
+      guideDismissed = true;
+      document.getElementById("first-memory").hidden = true;
+      document.getElementById("graph-view-mode").focus();
+      window.dispatchEvent(new Event("resize"));
+    });
 
     memoryPage.initEventListeners();
     recallPage.initEventListeners();

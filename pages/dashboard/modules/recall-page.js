@@ -109,7 +109,6 @@ export class RecallPage {
    * @param {number} elapsed - 耗时（毫秒）
    */
   renderResults(data, elapsed) {
-    // 后端返回 results，不是 memories
     const memories = data.results || data.memories || [];
     const count = memories.length;
 
@@ -123,7 +122,7 @@ export class RecallPage {
     if (countText) countText.textContent = window.t("recall.resultsCount", count);
     if (timeText) {
       const time = data.elapsed_time_ms ?? elapsed;
-      timeText.textContent = window.t("recall.timeElapsed", (time / 1000).toFixed(2));
+      timeText.textContent = time < 1000 ? window.t("recall.ms", Math.round(time)) : window.t("recall.timeElapsed", (time / 1000).toFixed(2));
     }
     // 回显卡片的检索范围：输入框可能已被改写，结果归属只能由响应确认
     if (contextText) {
@@ -139,7 +138,7 @@ export class RecallPage {
 
     if (count === 0) {
       resultsEl.innerHTML = '<div class="empty-state" role="status"><i data-lucide="search" aria-hidden="true"></i><span>' +
-        window.t("recall.noMatch") + "</span></div>";
+        window.t("recall.noMatch") + "</span><small>" + window.t("recall.suggest") + "</small></div>";
       window.lmHydrateIcons?.();
       return;
     }
@@ -147,80 +146,70 @@ export class RecallPage {
     let html = '<div class="recall-results-list">';
 
     memories.forEach((mem, idx) => {
-      // 后端返回 memory_id 和 content
-      const memoryId = mem.memory_id || mem.id;
+      const memoryId = mem.memory_id ?? mem.id;
       const content = mem.content || mem.text || mem.summary || "";
-      // similarity_score 是各检索路线融合后的最终得分，不是单一向量相似度
-      const score = mem.similarity_score != null ? Number(mem.similarity_score).toFixed(3) :
-                    (mem.score != null ? Number(mem.score).toFixed(3) : "--");
-      const importance = normalizeImportance(mem.metadata?.importance ?? 0.5).toFixed(1);
-      const type = mem.metadata?.memory_type || "GENERAL";
-      const status = mem.metadata?.status || "active";
-
-      // 分项得分回答"为什么召回它"：只渲染实际命中的检索路线，无分项时不占位
+      const meta = mem.metadata || {};
+      const score = mem.similarity_score ?? mem.score;
+      const importance = normalizeImportance(meta.importance ?? 0.5).toFixed(1);
       const breakdown = mem.score_breakdown || {};
-      const routes = [];
-      [
-        ["graph.scoreDocKW", "document_keyword_score"],
-        ["graph.scoreDocVec", "document_vector_score"],
-        ["graph.scoreGraphKW", "graph_keyword_score"],
-        ["graph.scoreGraphVec", "graph_vector_score"],
-      ].forEach(([labelKey, field]) => {
-        const value = Number(breakdown[field] || 0);
+      const reasons = new Set();
+      const scores = [];
+      for (const [field, label, reason] of [
+        ["document_keyword_score", "graph.scoreDocKW", "recall.word"],
+        ["document_vector_score", "graph.scoreDocVec", "recall.meaning"],
+        ["graph_keyword_score", "graph.scoreGraphKW", "recall.graph"],
+        ["graph_vector_score", "graph.scoreGraphVec", "recall.graph"],
+      ]) {
+        const value = breakdown[field];
         if (value > 0) {
-          routes.push('<span class="recall-route-chip"><span>' + esc(window.t(labelKey)) + '</span><b>' + value.toFixed(3) + '</b></span>');
+          reasons.add(reason);
+          scores.push('<span>' + esc(window.t(label)) + ' <b>' + Number(value).toFixed(3) + '</b></span>');
         }
-      });
+      }
 
-      html += '<div class="result-card recall-result-item" role="button" tabindex="0" aria-label="' + esc(window.t("table.openMemory", memoryId)) + '" data-memory-id="' + memoryId + '">';
-      html += '<div class="result-card-header recall-result-header">';
-      html += '<span class="result-rank recall-result-rank">#' + (idx + 1) + '</span>';
-      html += '<span class="cell-mono recall-result-id">' + esc(window.t("recall.resultId")) + ' ' + esc(String(memoryId)) + '</span>';
-      html += '<span class="result-score-badge recall-result-score">' + esc(window.t("recall.resultScore")) + ' <b>' + score + '</b></span>';
-      html += statusPill(status);
-      html += '<span class="type-tag">' + esc(typeLabel(type)) + '</span>';
-      html += '</div>';
-      html += '<div class="result-content recall-result-content">' + esc(content) + '</div>';
-      if (routes.length) {
-        html += '<div class="recall-result-routes">' + routes.join("") + '</div>';
+      html += '<article class="result-card recall-result-item">';
+      html += '<button type="button" class="recall-open" title="' + esc(window.t("table.openMemory", memoryId)) + '">';
+      html += '<span class="recall-result-header">';
+      html += '<span class="recall-result-rank">#' + (idx + 1) + '</span>';
+      html += '<span class="type-tag">' + esc(typeLabel(meta.memory_type || "GENERAL")) + '</span>';
+      if (meta.status && meta.status !== "active") html += statusPill(meta.status);
+      if (meta.create_time) {
+        const date = new Date(meta.create_time * 1000);
+        html += '<span class="recall-result-id">' + date.toLocaleDateString(window.getLanguage()) + '</span>';
       }
+      html += '</span><span class="recall-result-content">' + esc(content) + '</span>';
+      if (reasons.size) {
+        html += '<span class="recall-result-routes">';
+        for (const key of reasons) html += '<span class="recall-route-chip">' + esc(window.t(key)) + '</span>';
+        html += '</span>';
+      }
+      html += '</button>';
+      html += '<details class="recall-scores"><summary>' + esc(window.t("recall.scores")) + '</summary>';
       html += '<div class="recall-result-meta text-secondary">';
-      html += '<span>' + window.t("detail.importance") + ' ' + importance + '/10</span>';
-      if (mem.metadata?.session_id) {
-        html += '<span>' + esc(window.t("detail.sessionId")) + ' ' + esc(String(mem.metadata.session_id)) + '</span>';
-      }
-      html += '</div>';
-      html += '</div>';
+      if (score != null) html += '<span>' + esc(window.t("recall.resultScore")) + ' <b>' + Number(score).toFixed(3) + '</b></span>';
+      html += scores.join("");
+      html += '<span>' + esc(window.t("detail.importance")) + ' ' + importance + '/10</span>';
+      html += '<span>' + esc(window.t("recall.resultId")) + ' ' + esc(String(memoryId)) + '</span>';
+      if (meta.session_id) html += '<span>' + esc(window.t("detail.sessionId")) + ' ' + esc(String(meta.session_id)) + '</span>';
+      html += '</div></details></article>';
     });
 
-    html += '</div>';
-    resultsEl.innerHTML = html;
-
-    // 绑定点击事件
-    resultsEl.querySelectorAll(".recall-result-item").forEach(item => {
-      item.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          item.click();
-        }
-      });
-      item.addEventListener("click", () => {
-        const memoryId = item.dataset.memoryId;
-        const memory = memories.find(m => String(m.memory_id || m.id) === memoryId);
-        if (memory) {
-          this.peek.renderMemory({
-            memory_id: memory.memory_id || memory.id,
-            summary: memory.content || memory.text || memory.summary,
-            content: memory.content || memory.text,
-            memory_type: memory.metadata?.memory_type,
-            importance: memory.metadata?.importance,
-            status: memory.metadata?.status,
-            created_at: memory.metadata?.create_time
-              ? new Date(memory.metadata.create_time * 1000).toLocaleString()
-              : "--",
-            raw: memory
-          });
-        }
+    resultsEl.innerHTML = html + '</div>';
+    resultsEl.querySelectorAll(".recall-open").forEach((button, index) => {
+      button.addEventListener("click", () => {
+        const memory = memories[index];
+        this.peek.renderMemory({
+          memory_id: memory.memory_id ?? memory.id,
+          summary: memory.content || memory.text || memory.summary,
+          content: memory.content || memory.text,
+          memory_type: memory.metadata?.memory_type,
+          importance: memory.metadata?.importance,
+          status: memory.metadata?.status,
+          created_at: memory.metadata?.create_time
+            ? new Date(memory.metadata.create_time * 1000).toLocaleString()
+            : "--",
+          raw: memory
+        });
       });
     });
   }

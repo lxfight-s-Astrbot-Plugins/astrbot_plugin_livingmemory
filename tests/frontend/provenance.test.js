@@ -130,6 +130,7 @@ test("source messages are collapsed and mark the bot turns", t => {
   globalThis.document = { getElementById: peekElement() };
   const panel = new PeekPanel({ isEditing: false }, {});
   panel.renderDetailView(detail({
+    key_facts: ["Coffee"], topics: ["Breakfast"],
     source_messages: [
       { sender_name: "Alice", content: "hello", role: "user", timestamp: 1700000000 },
       { sender_name: "Bot", content: "hi there", role: "assistant", timestamp: 1700000001 },
@@ -137,6 +138,8 @@ test("source messages are collapsed and mark the bot turns", t => {
   }));
 
   const html = globalThis.document.getElementById("peek-body").innerHTML;
-  assert.match(html, /<details class="peek-details">/);
+  assert.ok(html.indexOf("Coffee") < html.indexOf("Alice"));
+  assert.ok(html.indexOf("Breakfast") < html.indexOf("detail.metadata"));
+  assert.match(html, /<details class="peek-details"><summary>detail\.metadata/);
   assert.equal((html.match(/detail\.botMessage/g) || []).length, 1);
 });
