@@ -184,3 +184,50 @@ async def test_tool_rejects_invalid_arguments(tmp_path: Path, monkeypatch):
         assert "invalid" in payload["error"]
     finally:
         await engine.close()
+
+
+@pytest.mark.asyncio
+async def test_tool_writes_profile_under_legacy_unfiltered_mode(
+    tmp_path: Path, monkeypatch
+):
+    engine = await _make_engine(tmp_path)
+    try:
+        memory_id = await engine.add_memory(
+            content="用户喜欢燕麦拿铁",
+            session_id=SCOPE,
+            persona_id=PERSONA,
+            importance=0.8,
+        )
+        monkeypatch.setattr(
+            "astrbot_plugin_livingmemory.core.utils.get_persona_id",
+            AsyncMock(return_value=PERSONA),
+        )
+        tool = UpdateUserProfileTool(
+            context=SimpleNamespace(),
+            config_manager=ConfigManager(
+                {
+                    "filtering_settings": {
+                        "memory_scope_mode": "legacy",
+                        "use_session_filtering": False,
+                        "isolated_sessions": "",
+                    }
+                }
+            ),
+            memory_engine=engine,
+        )
+
+        raw = await tool.call(
+            _agent_context(),
+            section="basic",
+            field="称呼",
+            value="小林",
+            operation="set",
+            confidence=0.9,
+            evidence=[memory_id],
+        )
+        payload = json.loads(raw)
+        assert payload["updated"] is True
+        profile = await engine.profile_manager.get_profile(SCOPE, PERSONA)
+        assert profile["profile"]["basic"]["称呼"] == "小林"
+    finally:
+        await engine.close()

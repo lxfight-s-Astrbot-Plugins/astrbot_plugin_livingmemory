@@ -229,10 +229,14 @@ def resolve_sender_alias(
     return sender_name
 
 
-def global_profile_scope(session_id: str, sender_id: str) -> str | None:
-    """Partition global profiles by adapter instance and actual account ID."""
+def global_profile_scope(
+    session_id: str, sender_id: str, *, channel: bool = False
+) -> str | None:
+    """Partition shared profiles by speaker, retaining the origin for channels."""
     if not sender_id or sender_id == session_id:
         return None
+    if channel:
+        return f"livingmemory:channel-profile:{session_id}:{sender_id}"
     adapter_id = session_id.partition(":")[0]
     return f"livingmemory:profile:{adapter_id}:{sender_id}"
 
@@ -258,12 +262,16 @@ class EventMemoryAccess:
 
     def profile_scope(self, event: Any) -> str | None:
         """Keep shared memory retrieval separate from personal profile access."""
-        if self.scope == GLOBAL_MEMORY_SCOPE:
+        if not self.allowed:
+            return None
+        if self.scope == GLOBAL_MEMORY_SCOPE or self.channel_scope:
             return global_profile_scope(
                 event.unified_msg_origin,
                 _event_value(event, "get_sender_id", "sender_id"),
+                channel=bool(self.channel_scope),
             )
-        return self.scope
+        # Unfiltered legacy recall still stores profiles under the message origin.
+        return self.scope or event.unified_msg_origin
 
     @property
     def extra_read_scopes(self) -> list[str]:

@@ -186,6 +186,49 @@ def test_legacy_shared_pool_excludes_configured_isolated_sessions():
 
 
 @pytest.mark.asyncio
+async def test_legacy_unfiltered_profile_scope_matches_session_fallback(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from astrbot_plugin_livingmemory.core.memory_scope import (
+        EventMemoryAccess,
+        global_profile_scope,
+        resolve_event_memory_access,
+    )
+
+    monkeypatch.setattr(
+        "astrbot_plugin_livingmemory.core.utils.get_persona_id",
+        AsyncMock(return_value="doro"),
+    )
+    event = _Event(session_id="test:private:unfiltered")
+    unfiltered = _config(
+        filtering_settings={
+            "memory_scope_mode": "legacy",
+            "use_session_filtering": False,
+            "isolated_sessions": "",
+        }
+    )
+    access = await resolve_event_memory_access(unfiltered, None, event)
+    assert access.scope is None
+    assert access.profile_scope(event) == event.unified_msg_origin
+
+    denied = EventMemoryAccess(allowed=False, persona_id=None, scope=None)
+    assert denied.profile_scope(event) is None
+
+    shared_with_isolated = _config(
+        filtering_settings={
+            "memory_scope_mode": "legacy",
+            "use_session_filtering": False,
+            "isolated_sessions": "other:session:1",
+        }
+    )
+    global_access = await resolve_event_memory_access(shared_with_isolated, None, event)
+    assert global_access.scope == GLOBAL_MEMORY_SCOPE
+    assert global_access.profile_scope(event) == global_profile_scope(
+        event.unified_msg_origin, event.sender_id
+    )
+
+
+@pytest.mark.asyncio
 async def test_conversation_manager_applies_user_alias_only_to_user_messages(tmp_path):
     store = ConversationStore(str(tmp_path / "aliases.db"))
     await store.initialize()

@@ -486,7 +486,8 @@ async def test_recall_with_recent_context_preserves_oldest_message_and_order(
 
 
 @pytest.mark.asyncio
-async def test_global_group_summary_keeps_each_speakers_profile_separate(tmp_path):
+@pytest.mark.parametrize("mode", ["global", "channel"])
+async def test_global_group_summary_keeps_each_speakers_profile_separate(tmp_path, mode):
     from astrbot.api.provider import LLMResponse
 
     class SummaryProvider:
@@ -508,7 +509,11 @@ async def test_global_group_summary_keeps_each_speakers_profile_separate(tmp_pat
             return LLMResponse(role="assistant", completion_text=json.dumps(payload))
 
     bundle = await make_handler(
-        tmp_path, config={"filtering_settings": {"memory_scope_mode": "global"}},
+        tmp_path, config={
+            "filtering_settings": {"memory_scope_mode": "global" if mode == "global" else "legacy",
+                                   "use_session_filtering": False},
+            "channel_memory": {"enabled": mode == "channel"},
+        },
         llm_provider=SummaryProvider(), host=HostContext(persona_id="character")
     )
     handler, manager, _, engine, _ = bundle

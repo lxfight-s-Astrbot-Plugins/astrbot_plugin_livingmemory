@@ -4,7 +4,6 @@
 断言对象是最终注入文本。
 """
 
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -180,6 +179,32 @@ async def test_disabled_profile_settings_skip_the_profile(tmp_path):
         req = await _recall(handler)
 
         assert "小林" not in _injected(req)
+    finally:
+        await close_handler(handler, manager, store, engine, db)
+
+
+@pytest.mark.asyncio
+async def test_legacy_unfiltered_mode_still_injects_session_profile(tmp_path):
+    """legacy 模式关闭会话过滤且未配置 isolated_sessions 时仍能读取会话档案（#550）。"""
+    handler, manager, store, engine, db = await make_handler(
+        tmp_path,
+        config={
+            "filtering_settings": {
+                "memory_scope_mode": "legacy",
+                "use_session_filtering": False,
+                "isolated_sessions": "",
+            },
+            "recall_engine": {"top_k": 5, "min_similarity_for_retrieval": 0.0},
+            "profile_settings": {"enabled": True, "max_chars": 300},
+        },
+        host=HostContext(persona_id=PERSONA),
+    )
+    try:
+        await _seed_profile(engine)
+
+        req = await _recall(handler, "无关查询")
+
+        assert "小林" in _injected(req)
     finally:
         await close_handler(handler, manager, store, engine, db)
 
