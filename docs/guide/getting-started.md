@@ -6,24 +6,10 @@ LivingMemory 是一个 AstrBot 长期记忆插件。它会在普通对话之外�
 
 当前稳定版为 **2.17.0**（上一版本 2.16.3）。指定标签下载、升级和回退步骤见[版本与升级](/releases)。
 
-1. 将插件目录放到 AstrBot 的 `data/plugins/` 目录下。
+1. 在 AstrBot 插件市场安装 `astrbot_plugin_livingmemory`，或将插件目录放到 `data/plugins/` 下。
 2. 重启或重载 AstrBot。
 3. AstrBot 会根据 `requirements.txt` 自动安装 Python 依赖。
 4. 打开 AstrBot 插件配置页面，找到 `LivingMemory`。
-
-若管理页面的接口均提示“未找到该路由”（[#374](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/374)），请确认运行 AstrBot 的环境已安装 `networkx`：该问题的报告环境安装此库后恢复正常，依赖文件已包含 `networkx>=3.0`。可在 AstrBot 根目录使用运行 AstrBot 的 Python 环境执行以下命令安装完整依赖，然后重新启动：
-
-```bash
-python -m pip install -r data/plugins/astrbot_plugin_livingmemory/requirements.txt
-```
-
-插件直接使用的 Python 库由 `requirements.txt` 声明；`faiss-cpu` 沿用 AstrBot 提供的版本，避免覆盖宿主的运行时。
-
-## 写入时间戳错误
-
-若写入记忆时出现 `Datetime values must have timezone information`（[#370](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/370)），请升级 **AstrBot 至 4.29.0 或更高版本**，然后重新启动。升级前保留 AstrBot 配置与插件数据备份。
-
-SQLModel 从 0.0.45 起将默认的 `datetime` 字段改为 UTC 时区类型；AstrBot 4.24.2 等旧版本的文档模型仍写入无时区时间，因此会拒绝写入。AstrBot [#10211](https://github.com/AstrBotDevs/AstrBot/pull/10211) 已明确声明原有本地时间类型，并随 4.29.0 发布。修复位于宿主，单独更新 LivingMemory 无法替换该模型；升级后保留历史时间戳语义，无需重建嵌入。
 
 ## 必需配置
 
@@ -38,7 +24,7 @@ SQLModel 从 0.0.45 起将默认的 `datetime` 字段改为 UTC 时区类型；A
 
 ## 嵌入模型
 
-LivingMemory 的语义召回依赖 Embedding Provider，而不是用于聊天的 LLM。推荐免费的 `BAAI/bge-m3`（1024 维）；从获取密钥、创建 Provider 到查找 ID 的完整步骤，见[嵌入模型与 BGE-M3](/guide/embedding-model)。
+LivingMemory 使用嵌入模型进行语义检索。可选用 `BAAI/bge-m3`（1024 维）；从获取密钥、创建 Provider 到查找 ID 的完整步骤，见[嵌入模型与 BGE-M3](/guide/embedding-model)。
 
 ## 推荐配置
 
@@ -59,12 +45,28 @@ AstrBot 版本建议为 `4.24.2` 或更高。进入：
 
 ## 验证是否工作
 
-发送几轮对话后，可以使用：
+使用 AstrBot 管理员账号，在同一个会话里告诉机器人“周六上午十点，我们在星野书店见”。聊几轮后逐条发送以下命令，等总结完成再搜索。
 
 ```text
 /lmem status
 /lmem summarize
-/lmem search 你的关键词
+/lmem search 星野书店
 ```
 
-如果能看到记忆数量和搜索结果，说明基础链路已经跑通。
+检查搜索结果中是否有书店和见面时间。还可以在管理页用「召回测试」试试换个问法能否找到这条记忆。
+
+## 管理页提示未找到路由
+
+若管理页面的接口均提示“未找到该路由”（[#374](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/374)），请确认运行 AstrBot 的环境已安装 `networkx`：该问题的报告环境安装此库后恢复正常，依赖文件已包含 `networkx>=3.0`。可在 AstrBot 根目录使用运行 AstrBot 的 Python 环境执行以下命令安装完整依赖，然后重新启动：
+
+```bash
+python -m pip install -r data/plugins/astrbot_plugin_livingmemory/requirements.txt
+```
+
+插件直接使用的 Python 库由 `requirements.txt` 声明；`faiss-cpu` 沿用 AstrBot 提供的版本，避免覆盖宿主的运行时。
+
+## 写入时间戳错误
+
+若写入记忆时出现 `Datetime values must have timezone information`（[#370](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/370)），请升级 **AstrBot 至 4.29.0 或更高版本**，然后重新启动。升级前保留 AstrBot 配置与插件数据备份。
+
+SQLModel 从 0.0.45 起将默认的 `datetime` 字段改为 UTC 时区类型；AstrBot 4.24.2 等旧版本的文档模型仍写入无时区时间，因此会拒绝写入。AstrBot [#10211](https://github.com/AstrBotDevs/AstrBot/pull/10211) 已明确声明原有本地时间类型，并随 4.29.0 发布。修复位于宿主，单独更新 LivingMemory 无法替换该模型；升级后保留历史时间戳语义，无需重建嵌入。

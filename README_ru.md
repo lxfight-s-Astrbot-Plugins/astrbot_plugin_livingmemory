@@ -2,7 +2,10 @@
   <a href="README.md">中文</a> · <a href="README_en.md">English</a> · <strong>Русский</strong>
 </p>
 
-![LivingMemory: долговременная память, связывающая предпочтения, людей, планы и контекст](docs/public/images/livingmemory-cover.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/images/cover-ru-dark.webp">
+  <img src="docs/public/images/cover-ru.webp" width="100%" alt="LivingMemory · Долговременная память для AstrBot">
+</picture>
 
 <p align="center">
   <a href="https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/"><strong>Документация · EN</strong></a> ·
@@ -11,62 +14,55 @@
   <a href="https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues"><strong>Обратная связь</strong></a>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-52675c?style=flat-square" alt="Python 3.10 или новее">
-  <img src="https://img.shields.io/badge/AstrBot-4.24.2%2B-52675c?style=flat-square" alt="Для представлений плагина требуется AstrBot 4.24.2 или новее">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-52675c?style=flat-square" alt="AGPL-3.0"></a>
-</p>
+LivingMemory помогает AstrBot запоминать ваши предпочтения, планы и ход работы над проектами. Когда вы вернётесь к знакомой теме, бот сможет продолжить разговор.
 
-## Сохранить важное из разговора
+> **Вы** В субботу в десять утра встречаемся в книжном магазине «Звезда».<br>
+> **Через несколько дней** Во сколько мы встречаемся на выходных?<br>
+> **Пример ответа** В субботу в 10 утра, в книжном магазине «Звезда».
 
-LivingMemory хранит для AstrBot предпочтения, отношения, ход проектов и прежние договорённости. Плагин создаёт сводки диалогов, находит нужный контекст с помощью ключевых слов, векторов и графа, а также управляет памятью через архивирование, затухание и усиление при обращении.
+## Первая настройка
 
-> **Последняя стабильная версия: 2.17.0**<br>
-> Версия 2.17.0 упрощает настройку, добавляет тему Ink и доступ к чтению памяти для других плагинов AstrBot с разрешением на конкретный чат.<br>
-> [Скачать 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0) · [Обновление · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/releases) · [Прежние версии](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases)
+1. Найдите `astrbot_plugin_livingmemory` в каталоге плагинов AstrBot и установите его. Для ручной установки скачайте [стабильную версию 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0).
+2. Добавьте и проверьте в AstrBot **провайдера эмбеддингов**. Подойдёт, например, `BAAI/bge-m3` (1024 измерения). [Инструкция на английском](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model)
+3. В настройках LivingMemory выберите модель эмбеддингов в поле `provider_settings.embedding_provider_id` (AstrBot 4.30.4 и новее). В предыдущих версиях введите **ID провайдера**. Оставьте поле модели для сводок пустым, чтобы использовать основную модель чата. Сохраните настройки и перезагрузите плагин.
 
-## От сохранения к воспоминанию
+## Проверка памяти
 
-- **Автоматическая запись** — Сводки создаются после заданного числа реплик. Важные записи могут сохранять исходные сообщения для проверки и повторного обобщения.
-- **Поиск с учётом контекста** — Документы и граф поддерживают поиск по ключевым словам и векторам, объединение рейтингов, фильтрацию области и проверку жизненного цикла.
-- **Инструменты агента** — `recall_long_term_memory` и `memorize_long_term_memory` позволяют читать и записывать долговременную память по мере необходимости.
-- **Управление через Views** — Просмотр графов 2D/3D, приближение к узлам и связанным воспоминаниям, редактирование памяти, тестирование поиска, настройка промптов и состояние системы.
+Войдите как администратор AstrBot. Обменяйтесь с ботом несколькими сообщениями в одном чате и упомяните встречу в книжном магазине. Отправляйте команды по одной. Дождитесь создания сводки перед поиском.
 
-## Одно пространство, пять стилей
+| Команда | Что проверить |
+| --- | --- |
+| `/lmem status` | Работает ли плагин |
+| `/lmem summarize` | Сохраняется ли сводка новых сообщений |
+| `/lmem search Звезда` | Есть ли в результатах место и время встречи |
 
-**macOS 26** — парящее стекло Liquid Glass поверх обоев. **Studio** — мягкие карточки. **Paper** — тёплые поверхности и заголовки с засечками. **Terminal** — моноширинный шрифт и приборная компоновка. **Ink** — хвойные оттенки, горный пейзаж и компактные настройки.
+Сводки создаются автоматически через заданное число реплик. В разделе «Тест поиска» попробуйте спросить «Во сколько мы встречаемся на выходных?».
 
-Каждый стиль поддерживает светлый, тёмный и автоматический режимы. Переключение доступно в настройках внешнего вида; выбор сохраняется в текущем браузере. При увеличении графа подписи остаются стабильными, а на телефоне доступны фильтр диалога и переход к записи.
+## Управление памятью
 
-Граф 3D использует отдельную сцену с тёплым светом, вращением, масштабированием, фокусировкой на узлах и связанными воспоминаниями. Узлы и связи отрисовываются пакетами на GPU.
+Откройте **Плагины → LivingMemory → Представления → dashboard**. В старых версиях AstrBot раздел называется `Pages`.
 
-[Темы и работа с панелью · EN →](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/webui)
+![LivingMemory с выбранным режимом «Баланс»](docs/public/images/pink-settings-ru.png)
 
-## Начало работы
+На снимке показана новая тема по умолчанию в версии для разработки. Если вы уже выбрали тему, она сохранится. В стабильной версии 2.17.0 оформление отличается.
 
-1. Установите плагин из каталога AstrBot или поместите выбранную версию в `data/plugins/astrbot_plugin_livingmemory`.
-2. Сначала создайте и включите провайдер Embedding в разделе AstrBot «Model Providers → Embedding» (настройка бесплатной `BAAI/bge-m3` описана [здесь · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model)), затем перезагрузите AstrBot и укажите ID этого провайдера и LLM-провайдера в настройках LivingMemory. Пустое поле Embedding лишь выбирает первый доступный провайдер, что может привести к неверной модели или сбою инициализации индексов.
-3. Откройте `Plugins → LivingMemory → Views → dashboard` (в старых версиях AstrBot раздел называется `Pages`). Для представлений плагина требуется **AstrBot 4.24.2 или новее**.
+| Задача | Где настроить |
+| --- | --- |
+| Реже создавать сводки | В частых настройках выберите режим «Экономно». |
+| Разделить память разных чатов | В настройках доступа включите изоляцию по сеансам. |
+| Исправить ошибку | Найдите запись в разделе «Память» и отредактируйте её. |
+| Изучить связи между людьми и событиями | Переключайте режимы 2D/3D в графе знаний. |
+| Разрешить другому плагину читать память | [Выдайте разрешение](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/plugin-service) в разделе диагностики. |
 
-Для тестирования скачайте указанный выше тег и следуйте [инструкции по установке и откату · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/releases). Перед обновлением сохраните резервную копию данных и конфигурации плагина.
+## Частые вопросы
 
-После нескольких реплик проверьте `/lmem status`, `/lmem summarize` и `/lmem search ключевые слова`.
+**Зачем нужны эмбеддинги, если чат уже работает?** Модель чата составляет сводки, а модель эмбеддингов ищет записи по смыслу. В настройках плагина укажите ID провайдера AstrBot. Название модели `BAAI/bge-m3` задаётся отдельно у провайдера.
 
-## Бесплатная модель Embedding
+**Почему поиск не находит недавний разговор?** Проверьте, готова ли сводка, совпадают ли сеанс и персона. Если запись есть, но бот её не использует, посмотрите результаты поиска в разделе диагностики.
 
-Семантический поиск LivingMemory зависит от Embedding Provider. Рекомендуется бесплатная модель `BAAI/bge-m3` от SiliconFlow (1024 измерения). В разделе AstrBot «Model Providers → Embedding → Add Model Provider → OpenAI Embedding» укажите:
+**Планируете обновление?** Сохраните резервную копию данных и настроек плагина и следуйте [инструкции](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/releases).
 
-- Provider ID: оставьте значение, созданное AstrBot, например `openai_embedding`
-- API Base URL: `https://api.siliconflow.cn/v1`
-- API Key: ключ, созданный в консоли SiliconFlow
-- Embedding Model: `BAAI/bge-m3`
-- Embedding Dimensions: `1024`
-
-Сохраните и протестируйте провайдер, затем укажите его Provider ID в `provider_settings.embedding_provider_id` настроек LivingMemory. ID модели и ID провайдера различаются; полная инструкция доступна [здесь · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model).
-
-## Подробнее
-
-[Быстрый старт · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/getting-started) · [Настройки · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/configuration) · [Команды · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/commands) · [Архитектура · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/architecture) · [История изменений](CHANGELOG.md)
+[Быстрый старт](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/getting-started) · [Команды](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/commands) · [Настройки](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/configuration) · [История изменений](CHANGELOG.md)
 
 При обновлении с v1.4.0–v1.4.2 сначала прочитайте [инструкцию по миграции · EN](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/configuration#backup-migration-and-cleanup).
 

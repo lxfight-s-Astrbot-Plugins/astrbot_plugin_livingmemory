@@ -6,24 +6,10 @@ LivingMemory is a long-term memory plugin for AstrBot. It maintains a searchable
 
 The current stable version is **2.17.0** (previous version: 2.16.3). See [Releases and Upgrades](/en/releases) for tagged downloads, upgrade and rollback steps.
 
-1. Put the plugin directory under AstrBot's `data/plugins/` directory.
+1. Install `astrbot_plugin_livingmemory` from the AstrBot plugin market or place the plugin directory under `data/plugins/`.
 2. Restart or reload AstrBot.
 3. AstrBot will install Python dependencies from `requirements.txt`.
 4. Open the AstrBot plugin configuration page and select `LivingMemory`.
-
-If every dashboard API reports a missing route ([#374](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/374)), confirm that `networkx` is installed in the environment running AstrBot. Installing it resolved the reported failure; `networkx>=3.0` is already declared in the requirements. Run the following from the AstrBot root using the same Python environment to install all dependencies, then restart:
-
-```bash
-python -m pip install -r data/plugins/astrbot_plugin_livingmemory/requirements.txt
-```
-
-The plugin declares its direct Python dependencies in `requirements.txt`. It uses the `faiss-cpu` version provided by AstrBot to avoid replacing the host runtime.
-
-## Timestamp write errors
-
-If memory writes report `Datetime values must have timezone information` ([#370](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/370)), upgrade **AstrBot to 4.29.0 or later**, then restart it. Retain backups of AstrBot configuration and plugin data before upgrading.
-
-Since 0.0.45, SQLModel infers UTC-aware types for ordinary `datetime` fields. Older AstrBot versions such as 4.24.2 still insert naive timestamps into their document models, causing writes to fail. AstrBot [#10211](https://github.com/AstrBotDevs/AstrBot/pull/10211) explicitly preserves the existing local-time type and was released in 4.29.0. Updating LivingMemory alone cannot replace the host model. The host fix preserves historical timestamp semantics and does not require regenerating embeddings.
 
 ## Required configuration
 
@@ -38,7 +24,7 @@ Since 0.0.45, SQLModel infers UTC-aware types for ordinary `datetime` fields. Ol
 
 ## Embedding model
 
-LivingMemory's semantic recall depends on an Embedding Provider, not the chat LLM. The free `BAAI/bge-m3` model (1024 dimensions) is recommended; see [Embedding Models and BGE-M3](/en/guide/embedding-model) for the full workflow from obtaining a key and creating a provider to finding its ID.
+LivingMemory uses an embedding provider for semantic recall. One option is `BAAI/bge-m3` (1024 dimensions). See [Embedding Models and BGE-M3](/en/guide/embedding-model) for the full workflow from obtaining a key and creating a provider to finding its ID.
 
 ## Recommended settings
 
@@ -59,12 +45,28 @@ The dashboard lets you inspect memories, debug recall, view version backups, and
 
 ## Verify the setup
 
-After several turns of conversation, try:
+Use an AstrBot administrator account. In one conversation, tell the bot “Let’s meet at Star Books at 10 am on Saturday.” After a few exchanges, send these commands one at a time. Wait for the summary before searching.
 
 ```text
 /lmem status
 /lmem summarize
-/lmem search your keywords
+/lmem search Star Books
 ```
 
-If status and search results appear, the basic pipeline is working.
+Look for the bookshop and meeting time in the results. Use **Recall Test** in the dashboard to see which memories match a different wording.
+
+## Missing dashboard routes
+
+If every dashboard API reports a missing route ([#374](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/374)), confirm that `networkx` is installed in the environment running AstrBot. Installing it resolved the reported failure; `networkx>=3.0` is already declared in the requirements. Run the following from the AstrBot root using the same Python environment to install all dependencies, then restart:
+
+```bash
+python -m pip install -r data/plugins/astrbot_plugin_livingmemory/requirements.txt
+```
+
+The plugin declares its direct Python dependencies in `requirements.txt`. It uses the `faiss-cpu` version provided by AstrBot to avoid replacing the host runtime.
+
+## Timestamp write errors
+
+If memory writes report `Datetime values must have timezone information` ([#370](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/370)), upgrade **AstrBot to 4.29.0 or later**, then restart it. Retain backups of AstrBot configuration and plugin data before upgrading.
+
+Since 0.0.45, SQLModel infers UTC-aware types for ordinary `datetime` fields. Older AstrBot versions such as 4.24.2 still insert naive timestamps into their document models, causing writes to fail. AstrBot [#10211](https://github.com/AstrBotDevs/AstrBot/pull/10211) explicitly preserves the existing local-time type and was released in 4.29.0. Updating LivingMemory alone cannot replace the host model. The host fix preserves historical timestamp semantics and does not require regenerating embeddings.

@@ -2,7 +2,10 @@
   <a href="README.md">中文</a> · <strong>English</strong> · <a href="README_ru.md">Русский</a>
 </p>
 
-![LivingMemory: long-term memory connecting preferences, people, plans and context](docs/public/images/livingmemory-cover.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/images/cover-en-dark.webp">
+  <img src="docs/public/images/cover-en.webp" width="100%" alt="LivingMemory · Long-term memory for AstrBot">
+</picture>
 
 <p align="center">
   <a href="https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/"><strong>Documentation</strong></a> ·
@@ -11,62 +14,55 @@
   <a href="https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues"><strong>Issues</strong></a>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-52675c?style=flat-square" alt="Python 3.10 or later">
-  <img src="https://img.shields.io/badge/AstrBot-4.24.2%2B-52675c?style=flat-square" alt="Plugin views require AstrBot 4.24.2 or later">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-52675c?style=flat-square" alt="AGPL-3.0"></a>
-</p>
+LivingMemory helps AstrBot remember your preferences, plans and project progress. When a topic comes up again, the bot can pick up where you left off.
 
-## Keep what matters from a conversation
+> **You** Let’s meet at Star Books at ten on Saturday morning.<br>
+> **A few days later** What time are we meeting this weekend?<br>
+> **Example reply** Saturday at 10 am, at Star Books.
 
-LivingMemory gives AstrBot a durable store of preferences, relationships, project progress and past agreements. It summarizes conversations, recalls relevant context through keywords, vectors and a graph, and manages memory through archiving, decay and access reinforcement.
+## First setup
 
-> **Latest stable: 2.17.0**<br>
-> 2.17.0 simplifies initial setup, adds the optional Ink theme and introduces a scoped, read-only memory service for other AstrBot plugins.<br>
-> [Download 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0) · [Releases and upgrades](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/releases) · [Earlier releases](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases)
+1. Search for `astrbot_plugin_livingmemory` in the AstrBot plugin market and install it. To pin a version, download [stable release 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0).
+2. Add and test an **embedding provider** in AstrBot. One option is `BAAI/bge-m3` (1024 dimensions). [Embedding setup guide](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model)
+3. In LivingMemory settings, select the embedding model under `provider_settings.embedding_provider_id` on AstrBot 4.30.4 or later. On older versions, enter its **Provider ID**. Leave the summary model blank to use the default chat model. Save and reload the plugin.
 
-## From remembering to recalling
+## Check your first memory
 
-- **Automatic capture** — Summarize conversations after the configured number of turns. Important memories can retain source messages for review and re-summarization.
-- **Context-aware recall** — Document and graph routes combine keyword and vector retrieval, rank fusion, scope filtering and lifecycle checks.
-- **Agent tools** — `recall_long_term_memory` and `memorize_long_term_memory` let the agent read and write long-term memory when needed.
-- **Visible and maintainable** — Browse 2D/3D graphs, zoom into nodes and inspect their memories, edit memories, test recall, manage prompts and inspect system status in official Plugin Views.
+Use an AstrBot administrator account. Chat for a few turns in one conversation and mention the bookshop plan above. Send these commands separately and wait for the summary to finish before searching.
 
-## One workspace, five styles
+| Command | What to look for |
+| --- | --- |
+| `/lmem status` | Check that the plugin is running. |
+| `/lmem summarize` | Save the conversation since the last summary. |
+| `/lmem search Star Books` | Look for the bookshop and the meeting time. |
 
-**macOS 26** offers floating Liquid Glass over a wallpaper; **Studio** uses soft cards; **Paper** pairs warm surfaces with serif headings; **Terminal** combines monospace type with instrument panels. **Ink** pairs pine green with a mountain landscape and compact settings.
+Summaries run automatically after the configured number of turns. Try “What time are we meeting this weekend?” in **Recall Test** to see whether different wording finds the same memory.
 
-Every style supports light, dark and automatic modes. Switch from “Appearance” in the dashboard; preferences stay in the current browser. Graph labels settle during zoomed reading, and mobile controls support session filtering and memory focus.
+## Manage memories
 
-The 3D graph has an independent warm-lit scene with rotation, zoom, node focus and associated memories. GPU batches render large sets of nodes and relationships.
+Open **Plugins → LivingMemory → Views → dashboard**. Older AstrBot versions call the entry `Pages`.
 
-[Explore themes and workflows →](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/webui)
+![LivingMemory common settings with the Balanced preset selected](docs/public/images/pink-settings-en.png)
 
-## Get started
+This preview shows Pink Cat, the new default on the development branch. Saved themes are preserved. Stable release 2.17.0 looks different.
 
-1. Install from the AstrBot plugin marketplace, or place the selected version under `data/plugins/astrbot_plugin_livingmemory`.
-2. Create and enable an Embedding Provider in AstrBot's Model Providers → Embedding page first (the free `BAAI/bge-m3` setup is documented [here](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model)), then reload AstrBot and fill in its ID plus the LLM provider in LivingMemory. Leaving the embedding field empty only falls back to the first available provider, which can pick the wrong model or break vector/graph index initialization.
-3. Open `Plugins → LivingMemory → Views → dashboard` (`Pages` in older AstrBot releases). Plugin views require **AstrBot 4.24.2 or later**.
+| Goal | Where to go |
+| --- | --- |
+| Make fewer summary requests | In Common settings, choose the preset with the longest summary interval. |
+| Keep conversations separate | In sharing settings, select session isolation. |
+| Correct a detail | Search in Memory and edit the entry. |
+| Explore people and events | Switch between 2D/3D views in Knowledge Graph. |
+| Give another plugin read access | [Create a grant](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/plugin-service) in Diagnostics. |
 
-For the beta, download the specific tag above and follow [installation and rollback steps](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/releases). Back up existing plugin data and configuration before upgrading.
+## Common questions
 
-After a few conversation turns, use `/lmem status`, `/lmem summarize` and `/lmem search your keywords` to check the pipeline.
+**Why do I need embeddings if chat already works?** The chat model writes summaries. The embedding model finds memories with similar meanings. Enter the AstrBot provider ID here. The model name, such as `BAAI/bge-m3`, belongs in the provider settings.
 
-## Free embedding model
+**Why can’t I find a recent chat?** Check that the summary finished and that the session and persona match. If a memory exists but the bot overlooks it, inspect the recall trace in Diagnostics.
 
-LivingMemory's semantic recall depends on an Embedding Provider. The free `BAAI/bge-m3` model from SiliconFlow (1024 dimensions) is recommended. In AstrBot's Model Providers → Embedding → Add Model Provider → OpenAI Embedding flow, enter:
+**Upgrading?** Back up your plugin data and configuration, then follow the [upgrade guide](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/releases).
 
-- Provider ID: keep the value generated by AstrBot, such as `openai_embedding`
-- API Base URL: `https://api.siliconflow.cn/v1`
-- API Key: a key created in the SiliconFlow console
-- Embedding Model: `BAAI/bge-m3`
-- Embedding Dimensions: `1024`
-
-Save and test the provider, then set `provider_settings.embedding_provider_id` in LivingMemory to that Provider ID. The model ID and Provider ID are different; see [Embedding Models and BGE-M3](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model) for the full guide.
-
-## Keep exploring
-
-[Quick start](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/getting-started) · [Configuration](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/configuration) · [Commands](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/commands) · [Architecture](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/architecture) · [Changelog](CHANGELOG.md)
+[Quick start](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/getting-started) · [Commands](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/commands) · [Configuration](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/configuration) · [Changelog](CHANGELOG.md)
 
 Upgrading from v1.4.0–v1.4.2? Read the [backup and migration guide](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/configuration#backup-migration-and-cleanup) first.
 

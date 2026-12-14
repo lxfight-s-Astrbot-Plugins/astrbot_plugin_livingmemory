@@ -1,33 +1,6 @@
 # Features
 
-LivingMemory is not just a chat log. It transforms conversations into searchable, decay-aware long-term memories that agents can also use directly.
-
-<div class="feature-grid">
-  <div>
-    <h3>Automatic reflection</h3>
-    <p>After the configured number of rounds, the plugin asks the LLM to summarize recent conversation into structured memory.</p>
-  </div>
-  <div>
-    <h3>Rich retrieval content</h3>
-    <p>Retrieval content is assembled from <code>summary</code> + <code>key_facts</code> to preserve information density. <code>persona_summary</code> powers memory injection, dashboard display, and persona expression.</p>
-  </div>
-  <div>
-    <h3>Agent memory tools</h3>
-    <p>Agents can call <code>recall_long_term_memory</code> to search old memory or <code>memorize_long_term_memory</code> to store durable facts.</p>
-  </div>
-  <div>
-    <h3>Memory atomization</h3>
-    <p>Important facts become independent atoms with type, TTL, importance, access count, and decay state.</p>
-  </div>
-  <div>
-    <h3>User profiles</h3>
-    <p>Long-term memories consolidate into structured profiles organised by persona and scope, which can be browsed, edited, compared across versions and reviewed in the dashboard.</p>
-  </div>
-  <div>
-    <h3>Diagnostics</h3>
-    <p>Inspect recall traces, channel memories, external API audit logs and LLM usage in the dashboard to pinpoint retrieval or provider issues.</p>
-  </div>
-</div>
+LivingMemory turns conversations into searchable memories. Manage them in the [dashboard](/en/webui) and use recall traces to see which memories informed a reply.
 
 ## Where memories come from
 
@@ -40,11 +13,13 @@ LivingMemory is not just a chat log. It transforms conversations into searchable
 Summarization produces a persona-styled `summary` used for both memory injection and dashboard display (`persona_summary`), while retrieval content is assembled by code from `summary` and `key_facts` so a single compressed summary cannot drain information density. Custom prompts may still emit a factual `canonical_summary` for consumers such as graph extraction. Memories above the source-retention threshold also store their source messages separately in SQLite. Those messages are not indexed for normal recall, but remain available for Dashboard review, re-summarization, and deep source retrieval by the Agent recall tool.
 After a long idle gap, the next conversation turn triggers one catch-up summary immediately instead of waiting for the configured trigger rounds, so a sparse conversation cannot be silently left unsummarized forever.
 
+<div id="recall"></div>
+
 ## How recall works
 
-Before the LLM request is sent, LivingMemory retrieves relevant memories. Results can be appended to the user message, placed before or after it, or injected as simulated tool-call context.
+Before the model replies, relevant memories are added as temporary `extra_user_content`. Select a path below to see how it helps. Graph and atom retrieval require the corresponding features.
 
-<img class="diagram" src="/images/retrieval-flow.svg" alt="Dual route retrieval flow">
+<MemoryDiagram mode="recall" />
 
 Ranking combines:
 
@@ -56,7 +31,7 @@ Ranking combines:
 | Importance | Durable preferences and agreements are favored |
 | Time decay | Old memories gradually lose weight; only explicit model recall or deep reads count as access, passive injection does not |
 | Retrieval boundaries | Candidates can be filtered by minimum importance, vector similarity, and memory type |
-| Recent-memory reserve | Dedicated slots keep recent in-scope memories from being displaced by similarity ranking alone |
+| Recent memories | Recent in-scope memories can fill unused slots |
 | Recent context | Recall can include recent conversation within a configured age limit to reduce topic drift |
 
 ### Opt-in agentic recall (beta)
@@ -100,7 +75,7 @@ This feature is off by default (`channel_memory.enabled=false`); while off, writ
 
 ## Lifecycle behavior
 
-<img class="diagram" src="/images/lifecycle.svg" alt="Memory lifecycle">
+<MemoryDiagram mode="life" />
 
 | Mechanism | Purpose |
 | --- | --- |

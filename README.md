@@ -2,7 +2,10 @@
   <strong>中文</strong> · <a href="README_en.md">English</a> · <a href="README_ru.md">Русский</a>
 </p>
 
-![LivingMemory：连接偏好、人物、计划与上下文的长期记忆](docs/public/images/livingmemory-cover.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/public/images/cover-zh-dark.webp">
+  <img src="docs/public/images/cover-zh.webp" width="100%" alt="LivingMemory · AstrBot 长期记忆插件">
+</picture>
 
 <p align="center">
   <a href="https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/"><strong>使用文档</strong></a> ·
@@ -11,62 +14,55 @@
   <a href="https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues"><strong>问题反馈</strong></a>
 </p>
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.10%2B-52675c?style=flat-square" alt="Python 3.10 或更高">
-  <img src="https://img.shields.io/badge/AstrBot-4.24.2%2B-52675c?style=flat-square" alt="插件视图需要 AstrBot 4.24.2 或更高">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-52675c?style=flat-square" alt="AGPL-3.0"></a>
-</p>
+LivingMemory 让 AstrBot 记住你的口味、约定和项目进度。聊到相关话题时，它会找回之前的记忆，帮机器人接着聊下去。
 
-## 让对话留下有用的记忆
+> **你**　周六上午十点，我们在星野书店见。<br>
+> **过了几天，你问**　周六我们几点碰头？<br>
+> **机器人可能回答**　上午十点，在星野书店见。
 
-LivingMemory 为 AstrBot 保存长期偏好、人物关系、项目进展和历史约定。它从对话中整理记忆，在需要时结合关键词、语义和图谱召回，并通过归档、衰减和访问强化管理记忆生命周期。
+## 第一次使用
 
-> **最新稳定版：2.17.0**<br>
-> 2.17.0 简化了首次配置，新增可选主题「Ink · 墨屿」，并为其他 AstrBot 插件提供按会话授权的只读记忆服务。<br>
-> [下载 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0) · [版本与升级](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/releases) · [历史版本](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases)
+1. 在 AstrBot 插件市场搜索 `astrbot_plugin_livingmemory` 并安装。需要固定版本时，下载[稳定版 2.17.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.17.0)。
+2. 在 AstrBot 中添加并测试一个**嵌入模型提供商**。例如 `BAAI/bge-m3`（1024 维）。[查看配置步骤](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/guide/embedding-model)
+3. 打开 LivingMemory 插件配置，在 `provider_settings.embedding_provider_id` 中选择刚才的嵌入模型（AstrBot 4.30.4 起支持，旧版填写 **Provider ID**）。总结模型留空即可使用默认聊天模型。保存并重载插件。
 
-## 从记住，到想起来
+## 确认它记住了
 
-- **自动整理** — 达到配置的对话轮次后生成长期记忆；重要记录可保留原文，方便核验和重新总结。
-- **按上下文召回** — 文档与图谱都支持关键词和向量检索，融合排序后结合会话、人格和生命周期筛选。
-- **主动回忆与写入** — Agent 可调用 `recall_long_term_memory` 和 `memorize_long_term_memory`，按需读写长期记忆。
-- **看得见、可维护** — 在官方插件视图中浏览 2D/3D 图谱、点击节点变焦并查看关联记忆，以及编辑记忆、测试召回、管理提示词和查看系统状态。
+用 AstrBot 管理员账号，在同一会话里聊几轮，提到上面的书店约定。逐条发送以下命令，等总结完成再搜索。
 
-## 一个工作区，五种风格
+| 命令 | 看什么 |
+| --- | --- |
+| `/lmem status` | 插件是否正常运行 |
+| `/lmem summarize` | 把尚未总结的对话保存为长期记忆 |
+| `/lmem search 星野书店` | 结果里有没有书店和见面时间 |
 
-**macOS 26 · 液态玻璃** 的浮动玻璃与壁纸，**Studio · 轻盈** 的柔和卡片，**Paper · 书页** 的暖纸色与衬线标题，**Terminal · 终端** 的等宽字体和仪表布局，以及 **Ink · 墨屿** 的松绿色调与山水插画。
+日常使用时，达到设定轮次就会自动总结。想试试换个说法能否找到这段记忆，可以在「召回测试」中输入“周六我们几点碰头？”。
 
-每种风格均支持浅色、深色与自动模式。点击管理页面的「外观与主题」即时切换，偏好保存在当前浏览器。放大图谱时标签保持稳定，手机端也能筛选会话、定位记忆和完成管理操作。
+## 管理记忆
 
-3D 图谱使用独立的暖光空间，支持旋转、缩放、节点聚焦和关联记忆查看；大量节点与关系通过 GPU 批量绘制。
+进入 **插件 → LivingMemory → 视图 → dashboard**。旧版 AstrBot 的入口叫 `Pages`。
 
-[查看主题与操作指南 →](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/webui)
+![LivingMemory 常用设置，当前选中均衡预设](docs/public/images/pink-settings-zh.png)
 
-## 开始使用
+截图来自开发版。新版默认使用「粉色猫咪」，已保存的主题选择会保留。稳定版 2.17.0 的外观有所不同。
 
-1. 从 AstrBot 插件市场安装，或将指定版本的插件代码放入 `data/plugins/astrbot_plugin_livingmemory`。
-2. 先在 AstrBot 后台「模型提供商 → 嵌入」中创建并启用 Embedding Provider（推荐免费的 `BAAI/bge-m3`，见[配置步骤](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/guide/embedding-model)），再重载 AstrBot 并在 LivingMemory 配置中填写其 ID 与 LLM Provider；Embedding 留空只会回退到第一个可用 Provider，容易选错或导致向量/图索引初始化失败。
-3. 打开 `插件 → LivingMemory → 视图 → dashboard`（旧版 AstrBot 显示为 `Pages`）。插件视图需要 **AstrBot 4.24.2 或更高版本**。
+| 我想做什么 | 去哪里 |
+| --- | --- |
+| 少做几次总结，减少模型调用 | 设置 → 常用设置 → 记忆频率，选「精简」 |
+| 让不同聊天各自保留记忆 | 设置 → 共享范围，选择按会话隔离 |
+| 更正记错的内容 | 记忆管理，搜索关键词后打开详情编辑 |
+| 看人物和事件之间的联系 | 知识图谱，切换 2D/3D 视图 |
+| 允许其他插件读取记忆 | 在诊断页[按需授权](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/plugin-service) |
 
-测试版请从上方指定标签下载，具体安装及回退步骤见[版本与升级](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/releases)。已有数据时，升级前保留插件数据与配置备份。
+## 常见问题
 
-发送几轮对话后，用 `/lmem status` 查看状态、`/lmem summarize` 手动总结、`/lmem search 关键词` 检查召回。
+**已经能聊天，为什么还要配置嵌入模型？** 聊天模型负责总结，嵌入模型用来找回意思相近的内容。请填写 AstrBot 中的提供商 ID，模型名 `BAAI/bge-m3` 是另一项设置。
 
-## 免费的嵌入模型
+**刚聊过却搜不到？** 先确认当前会话已经完成总结，再检查共享范围和人格隔离。已保存但回复没有用到时，打开「诊断 → 召回追踪」查看本次匹配结果。
 
-LivingMemory 的语义召回依赖 Embedding Provider，推荐硅基流动当前免费的 `BAAI/bge-m3`（1024 维）。在 AstrBot「模型提供商 → 嵌入 → 新增模型提供商 → OpenAI Embedding」中填写：
+**准备升级？** 先备份插件数据和配置，再按[升级指南](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/releases)操作。
 
-- Provider ID：保留 AstrBot 生成的值，如 `openai_embedding`
-- API Base URL：`https://api.siliconflow.cn/v1`
-- API Key：硅基流动控制台创建的密钥
-- 嵌入模型：`BAAI/bge-m3`
-- 嵌入维度：`1024`
-
-保存并点击测试后，把该 Provider ID 填入 LivingMemory 的 `provider_settings.embedding_provider_id`。模型 ID 与 Provider ID 不同，完整说明见[嵌入模型与 BGE-M3](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/guide/embedding-model)。
-
-## 继续了解
-
-[快速开始](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/guide/getting-started) · [配置参考](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/configuration) · [命令速查](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/commands) · [技术架构](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/architecture) · [更新记录](CHANGELOG.md)
+[快速开始](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/guide/getting-started) · [命令速查](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/commands) · [配置参考](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/configuration) · [更新记录](CHANGELOG.md)
 
 从 v1.4.0–v1.4.2 升级时，请先查看[备份与迁移说明](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/configuration#备份迁移与清理)。
 

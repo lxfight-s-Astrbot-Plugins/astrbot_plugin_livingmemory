@@ -1,37 +1,8 @@
 # 功能说明
 
-LivingMemory 的目标不是简单保存聊天记录，而是把对话转化为可以检索、可以衰减、可以被 Agent 主动使用的长期记忆。
-
-<div class="feature-grid">
-  <div>
-    <h3>自动总结</h3>
-    <p>达到触发轮次后，插件会让 LLM 将最近对话总结为结构化记忆，并写入长期记忆库。</p>
-  </div>
-  <div>
-    <h3>富检索内容</h3>
-    <p>检索内容由 <code>summary</code> + <code>key_facts</code> 组装，保证信息密度；<code>persona_summary</code> 面向记忆注入、面板展示和人格表达。</p>
-  </div>
-  <div>
-    <h3>主动记忆工具</h3>
-    <p>Agent 可以主动调用 <code>recall_long_term_memory</code> 搜索旧记忆，或调用 <code>memorize_long_term_memory</code> 写入稳定事实。</p>
-  </div>
-  <div>
-    <h3>记忆原子化</h3>
-    <p>关键事实会拆成独立原子，每个原子都有类型、TTL、重要性、访问次数和衰减状态。</p>
-  </div>
-  <div>
-    <h3>用户档案</h3>
-    <p>长期记忆会沉淀为按人格与作用域组织的结构化档案，可在 Dashboard 中浏览、编辑、查看历史版本并审核待确认变更。</p>
-  </div>
-  <div>
-    <h3>诊断面板</h3>
-    <p>在 Dashboard 中查看召回追踪、频道记忆、外部 API 审计与 LLM 用量，快速定位检索或调用问题。</p>
-  </div>
-</div>
+LivingMemory 会从对话中整理出可检索的记忆。你可以在[管理页](/webui)查看和编辑记忆，通过召回追踪了解哪些内容参与了本次回答。
 
 ## 记忆从哪里来？
-
-插件有两种写入路径：
 
 | 路径 | 触发方式 | 适合内容 |
 | --- | --- | --- |
@@ -42,11 +13,13 @@ LivingMemory 的目标不是简单保存聊天记录，而是把对话转化为�
 总结产出的人格化 `summary` 同时用于记忆注入与面板展示（`persona_summary`），检索内容由代码从 `summary` 和 `key_facts` 组装，避免单一压缩摘要损失信息密度；自定义提示词也可以额外输出事实型 `canonical_summary`，供图抽取等场景使用。达到原文保留阈值的记忆还会把来源消息独立写入 SQLite；这些原文不进入检索索引，但可用于 Dashboard 核验、重新总结，以及 Agent 主动回忆时的深度回溯。
 长时间空闲后的下一轮对话会立即补一次总结，不必等待本轮积累到触发轮次，避免间隔太久导致这段对话被永久漏总结。
 
+<div id="recall"></div>
+
 ## 记忆如何被召回？
 
-用户发送消息后，插件会在 LLM 请求前执行检索。检索结果可以追加到用户消息、放到消息前后，或模拟工具调用注入到上下文。
+模型回复前，插件通过 `extra_user_content` 临时补充相关记忆。点选下图中的路径，看看它能找回哪些线索。图谱和原子检索需开启相应功能。
 
-<img class="diagram" src="/images/retrieval-flow.svg" alt="Dual route retrieval flow">
+<MemoryDiagram mode="recall" />
 
 召回结果会综合这些因素排序：
 
@@ -58,7 +31,7 @@ LivingMemory 的目标不是简单保存聊天记录，而是把对话转化为�
 | 重要性 | 用户偏好、长期约定等高重要性内容更容易被保留和召回 |
 | 时间衰减 | 旧记忆不会永久占据高权重，除非被反复访问或强化 |
 | 检索边界 | 可按最低重要性、最低向量相似度和记忆类型过滤候选 |
-| 近期保留 | 为当前作用域内的近期记忆预留槽位，避免只依赖相似度排名 |
+| 近期补位 | 候选不足时用当前作用域内的近期记忆补足空位 |
 | 最近上下文 | 可拼接限定时间范围内的最近对话，减少跨话题误召回 |
 
 ### 自主回忆（可选 Beta）
@@ -102,7 +75,7 @@ LivingMemory 的目标不是简单保存聊天记录，而是把对话转化为�
 
 ## 生命周期如何工作？
 
-<img class="diagram" src="/images/lifecycle.svg" alt="Memory lifecycle">
+<MemoryDiagram mode="life" />
 
 LivingMemory 会定期处理长期记忆：
 
