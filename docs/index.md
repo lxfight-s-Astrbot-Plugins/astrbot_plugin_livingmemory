@@ -14,7 +14,7 @@ hero:
       text: 快速开始
       link: /guide/getting-started
     - theme: alt
-      text: 2.16.3 稳定版
+      text: 2.17.0 稳定版
       link: /releases
 features:
   - title: 自动长期记忆
@@ -43,9 +43,9 @@ flowchart LR
     ENGINE --> API["Dashboard 与 Agent 工具"]
 ```
 
-## 2.16.3 已发布
+## 2.17.0 已发布
 
-2.16.3 将全局共享记忆与个人档案分开，修复 WebChat 编辑和重试后的历史对齐，减少图谱检索、向量筛选与会话处理的开销。 [版本与升级](/releases)
+2.17.0 简化了首次配置，新增可选主题「Ink · 墨屿」，并为其他 AstrBot 插件提供按会话授权的只读记忆服务。 [版本与升级](/releases)
 
 ## 这份文档适合谁？
 
