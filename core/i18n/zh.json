@@ -148,6 +148,7 @@
     "guide": "LivingMemory 管理界面\n\n请通过 AstrBot 官方 WebUI 访问:\n• 打开 AstrBot 仪表盘\n• 进入 插件 -> LivingMemory -> Pages -> dashboard\n\n提示:\n• 插件页面复用 AstrBot 登录态，无需额外登录\n• 需要 AstrBot >= 4.24.2 版本支持\n\n可在界面中执行:\n• 记忆编辑与管理\n• 可视化统计分析\n• 图谱浏览与召回调试\n• 数据迁移与索引维护"
   },
   "summarize": {
+    "changed": "会话已变更，本次总结已取消。",
     "action_name": "记忆总结",
     "access_denied": "当前用户或会话不在长期记忆白名单中。",
     "invalid_count": "总结消息条数必须是大于等于 2 的整数。",

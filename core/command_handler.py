@@ -3,6 +3,7 @@
 负责处理插件命令
 """
 
+import asyncio
 import os
 from collections.abc import AsyncGenerator
 from datetime import datetime
@@ -27,6 +28,7 @@ from .memory_scope import (
     resolve_memory_scope,
 )
 from .memory_source import serialize_source_messages
+from .models.conversation_models import SummaryCommittedCancelled
 from .retrieval.recall_trace import trace_request_context
 from .validators.index_maintenance import IndexValidator
 
@@ -271,20 +273,8 @@ class CommandHandler(
                 yield event.plain_result(t("summarize.access_denied"))
                 return
 
-            # 获取当前消息数和总结进度
-            actual_count = await self.conversation_manager.store.get_message_count(
-                session_id
-            )
-            last_summarized_index = (
-                await self.conversation_manager.get_session_metadata(
-                    session_id, "last_summarized_index", 0
-                )
-            )
-            try:
-                last_summarized_index = int(last_summarized_index)
-            except (TypeError, ValueError):
-                last_summarized_index = 0
-
+            manager = self.conversation_manager
+            requested_count = None
             if message_count is not None:
                 try:
                     requested_count = int(message_count)
@@ -293,7 +283,12 @@ class CommandHandler(
                 if requested_count < 2:
                     yield event.plain_result(t("summarize.invalid_count"))
                     return
-                last_summarized_index = max(0, actual_count - requested_count)
+            (
+                revision,
+                last_summarized_index,
+                actual_count,
+                history_messages,
+            ) = await manager.manual_summary_window(session_id, requested_count)
 
             unsummarized = actual_count - last_summarized_index
 
@@ -314,12 +309,6 @@ class CommandHandler(
                     end=actual_count,
                     count=unsummarized,
                 )
-            )
-
-            history_messages = await self.conversation_manager.get_messages_range(
-                session_id=session_id,
-                start_index=last_summarized_index,
-                end_index=actual_count,
             )
 
             if not history_messages:
@@ -361,6 +350,10 @@ class CommandHandler(
                         continue
                     raise
 
+            if await manager.get_session_revision(session_id) != revision:
+                yield event.plain_result(t("summarize.changed"))
+                return
+
             atoms = self._memory_processor.classify_atoms_from_metadata(
                 metadata=metadata,
                 parent_importance=importance,
@@ -398,6 +391,20 @@ class CommandHandler(
                 ),
             )
 
+            try:
+                committed = await manager.commit_summary_cursor(
+                    session_id, history_messages[-1], revision
+                )
+            except SummaryCommittedCancelled:
+                raise
+            except (asyncio.CancelledError, Exception):
+                await self.memory_engine.delete_memory(memory_id)
+                raise
+            if not committed:
+                await self.memory_engine.delete_memory(memory_id)
+                yield event.plain_result(t("summarize.changed"))
+                return
+
             if profile_updates and memory_id is not None:
                 await self.memory_engine.profile_manager.apply_summary_updates(
                     memory_scope,
@@ -407,13 +414,6 @@ class CommandHandler(
                     memory_id,
                     "manual_summary",
                 )
-
-            await self.conversation_manager.update_session_metadata(
-                session_id, "last_summarized_index", actual_count
-            )
-            await self.conversation_manager.update_session_metadata(
-                session_id, "pending_summary", None
-            )
 
             topics = ", ".join(metadata.get("topics", [])) or t("common.none")
             yield event.plain_result(

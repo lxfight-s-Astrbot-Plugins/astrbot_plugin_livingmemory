@@ -20,6 +20,8 @@ LivingMemory commands use the `/lmem` prefix.
 | `/lmem diag orphans` | (Admin) Read-only preview of orphan graph-vector candidates not referenced by `graph_entries` (count and sample IDs, no deletion) |
 | `/lmem help` | Show help |
 
+Manual summaries use the message window captured at the start. Editing or resetting that conversation cancels the stale summary. Later messages remain pending.
+
 ## Index maintenance states
 
 Startup index maintenance runs in the background only when needed (a changed embedding provider fingerprint or data left by a migration). Use `/lmem status` to inspect non-idle states:

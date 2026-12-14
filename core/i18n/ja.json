@@ -148,6 +148,7 @@
     "guide": "LivingMemory 管理画面\n\nAstrBot 公式 WebUI からアクセスしてください:\n• AstrBot ダッシュボードを開く\n• プラグイン -> LivingMemory -> Pages -> dashboard へ進む\n\nヒント:\n• プラグイン画面は AstrBot のログイン状態を共有するため、追加ログインは不要です\n• AstrBot >= 4.24.2 が必要です\n\n画面でできること:\n• 記憶の編集と管理\n• 可視化統計分析\n• グラフ閲覧と検索デバッグ\n• データ移行とインデックス保守"
   },
   "summarize": {
+    "changed": "会話が変更されたため、今回の要約を中止しました。",
     "action_name": "記憶要約",
     "access_denied": "現在のユーザーまたはセッションは長期記憶の許可リストに含まれていません。",
     "invalid_count": "要約するメッセージ件数は 2 以上の整数である必要があります。",

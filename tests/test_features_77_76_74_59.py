@@ -7,13 +7,20 @@ Tests for features #77, #76, #74, #59.
 #59 - Group chat sender nicknames preserved in memory
 """
 
+import json
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, Mock
 
 import pytest
-from astrbot_plugin_livingmemory.core.base.config_manager import ConfigManager
+import pytest_asyncio
+from tests.real_engine_support import (
+    make_handler,
+    close_handler,
+    HostContext,
+    SummaryProvider,
+)
 from astrbot_plugin_livingmemory.core.base.exceptions import LowQualityMemoryError
 from astrbot_plugin_livingmemory.core.command_handler import CommandHandler
 from astrbot_plugin_livingmemory.core.managers.conversation_manager import (
@@ -131,37 +138,30 @@ _VALID_GROUP_JSON_RESPONSE = """{
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _make_command_handler(
-    memory_processor=None, conversation_manager=None, memory_engine=None
-):
-    """Build a CommandHandler with sensible defaults."""
-    if memory_engine is None:
-        memory_engine = Mock()
-        memory_engine.db_path = "/tmp/test.db"
-        memory_engine.get_statistics = AsyncMock(
-            return_value={"total_memories": 0, "sessions": {}, "newest_memory": None}
-        )
-        memory_engine.add_memory = AsyncMock(return_value=1)
-
-    if conversation_manager is None:
-        conversation_manager = Mock()
-        conversation_manager.store = Mock()
-        conversation_manager.store.get_message_count = AsyncMock(return_value=5)
-        conversation_manager.get_session_metadata = AsyncMock(return_value=0)
-        conversation_manager.get_messages_range = AsyncMock(
-            return_value=_make_private_messages()
-        )
-        conversation_manager.update_session_metadata = AsyncMock()
-        conversation_manager.clear_session = AsyncMock()
-
-    return CommandHandler(
-        context=Mock(),
-        config_manager=ConfigManager(),
-        memory_engine=memory_engine,
-        conversation_manager=conversation_manager,
-        index_validator=None,
-        memory_processor=memory_processor,
+@pytest_asyncio.fixture
+async def manual(tmp_path):
+    provider = SummaryProvider()
+    bundle = await make_handler(tmp_path, host=HostContext(), llm_provider=provider)
+    handler, manager, _, engine, _ = bundle
+    command = CommandHandler(
+        handler.context,
+        handler.config_manager,
+        engine,
+        manager,
+        None,
+        handler.memory_processor,
     )
+    try:
+        for i in range(10):
+            await manager.add_message(
+                _MockEvent.unified_msg_origin,
+                "user" if i % 2 == 0 else "assistant",
+                f"message {i}",
+                sender_id="user-1",
+            )
+        yield command, manager, engine, provider
+    finally:
+        await close_handler(*bundle)
 
 
 class _MockEvent:
@@ -187,226 +187,79 @@ class _MockEvent:
 
 
 @pytest.mark.asyncio
-async def test_summarize_no_unsummarized_messages():
-    """handle_summarize should report nothing to summarize when already up-to-date."""
-    conv_mgr = Mock()
-    conv_mgr.store = Mock()
-    conv_mgr.store.get_message_count = AsyncMock(return_value=3)
-    conv_mgr.get_session_metadata = AsyncMock(return_value=3)  # already summarized all
-    conv_mgr.update_session_metadata = AsyncMock()
-
-    handler = _make_command_handler(
-        memory_processor=Mock(),
-        conversation_manager=conv_mgr,
-    )
-    msgs = [m async for m in handler.handle_summarize(_MockEvent())]
-    assert any("没有需要总结" in m for m in msgs)
-
-
-@pytest.mark.asyncio
-async def test_summarize_rejects_explicit_count_below_two():
-    conv_mgr = Mock()
-    conv_mgr.store = Mock()
-    conv_mgr.store.get_message_count = AsyncMock(return_value=10)
-    conv_mgr.get_session_metadata = AsyncMock(return_value=10)
-    conv_mgr.get_messages_range = AsyncMock()
-    handler = _make_command_handler(
-        memory_processor=Mock(),
-        conversation_manager=conv_mgr,
-    )
-
-    messages = [item async for item in handler.handle_summarize(_MockEvent(), 1)]
-
-    assert any("大于等于 2" in item for item in messages)
-    conv_mgr.get_messages_range.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_summarize_calls_processor_and_stores_memory():
-    """handle_summarize should call process_conversation and add_memory."""
-    memory_processor = Mock()
-    memory_processor.process_conversation = AsyncMock(
-        return_value=(
-            "张三提醒我明天下午三点开会",
-            {"topics": ["会议"], "source_window": {}},
-            0.8,
-        )
-    )
-
-    memory_engine = Mock()
-    memory_engine.db_path = "/tmp/test.db"
-    memory_engine.add_memory = AsyncMock(return_value=1)
-
-    conv_mgr = Mock()
-    conv_mgr.store = Mock()
-    conv_mgr.store.get_message_count = AsyncMock(return_value=5)
-    conv_mgr.get_session_metadata = AsyncMock(return_value=0)
-    conv_mgr.get_messages_range = AsyncMock(return_value=_make_private_messages())
-    conv_mgr.update_session_metadata = AsyncMock()
-
-    context = Mock()
-    context.conversation_manager = Mock()
-
-    handler = CommandHandler(
-        context=context,
-        config_manager=ConfigManager(),
-        memory_engine=memory_engine,
-        conversation_manager=conv_mgr,
-        index_validator=None,
-        memory_processor=memory_processor,
-    )
-
-    with patch(
-        "astrbot_plugin_livingmemory.core.utils.get_persona_id",
-        new=AsyncMock(return_value="persona_1"),
-    ):
-        msgs = [m async for m in handler.handle_summarize(_MockEvent())]
-
-    # Should have called process_conversation
-    memory_processor.process_conversation.assert_awaited_once()
-    # Should have stored the memory
-    memory_engine.add_memory.assert_awaited_once()
-    # Should report success
-    assert any("总结完成" in m for m in msgs)
-
-
-@pytest.mark.asyncio
-async def test_summarize_retries_once_on_low_quality_error():
-    """handle_summarize 遇到偶发质量拒绝时应自动重试一次（#483）。"""
-    memory_processor = Mock()
-    memory_processor.process_conversation = AsyncMock(
-        side_effect=[
-            LowQualityMemoryError("总结质量不达标（generic_term=群成员）"),
-            (
-                "张三和李四完成了群聊迁移排查",
-                {"topics": ["排障"], "source_window": {}},
-                0.7,
-            ),
-        ]
-    )
-    memory_processor.classify_atoms_from_metadata = Mock(return_value=[])
-
-    memory_engine = Mock()
-    memory_engine.db_path = "/tmp/test.db"
-    memory_engine.add_memory = AsyncMock(return_value=1)
-
-    conv_mgr = Mock()
-    conv_mgr.store = Mock()
-    conv_mgr.store.get_message_count = AsyncMock(return_value=5)
-    conv_mgr.get_session_metadata = AsyncMock(return_value=0)
-    conv_mgr.get_messages_range = AsyncMock(return_value=_make_private_messages())
-    conv_mgr.update_session_metadata = AsyncMock()
-
-    context = Mock()
-    context.conversation_manager = Mock()
-
-    handler = CommandHandler(
-        context=context,
-        config_manager=ConfigManager(),
-        memory_engine=memory_engine,
-        conversation_manager=conv_mgr,
-        index_validator=None,
-        memory_processor=memory_processor,
-    )
-
-    with patch(
-        "astrbot_plugin_livingmemory.core.utils.get_persona_id",
-        new=AsyncMock(return_value="persona_1"),
-    ):
-        msgs = [m async for m in handler.handle_summarize(_MockEvent())]
-
-    assert memory_processor.process_conversation.await_count == 2
-    memory_engine.add_memory.assert_awaited_once()
-    assert any("总结完成" in m for m in msgs)
-
-
-@pytest.mark.asyncio
-async def test_summarize_updates_last_summarized_index():
-    """handle_summarize should update last_summarized_index to actual_count."""
-    memory_processor = Mock()
-    memory_processor.process_conversation = AsyncMock(
-        return_value=(
-            "summary text",
-            {"topics": ["test"]},
-            0.5,
-        )
-    )
-
-    memory_engine = Mock()
-    memory_engine.db_path = "/tmp/test.db"
-    memory_engine.add_memory = AsyncMock(return_value=1)
-
-    conv_mgr = Mock()
-    conv_mgr.store = Mock()
-    conv_mgr.store.get_message_count = AsyncMock(return_value=10)
-    conv_mgr.get_session_metadata = AsyncMock(return_value=4)
-    conv_mgr.get_messages_range = AsyncMock(return_value=_make_private_messages())
-    conv_mgr.update_session_metadata = AsyncMock()
-
-    context = Mock()
-
-    handler = CommandHandler(
-        context=context,
-        config_manager=ConfigManager(),
-        memory_engine=memory_engine,
-        conversation_manager=conv_mgr,
-        index_validator=None,
-        memory_processor=memory_processor,
-    )
-
-    with patch(
-        "astrbot_plugin_livingmemory.core.utils.get_persona_id",
-        new=AsyncMock(return_value=None),
-    ):
-        _ = [m async for m in handler.handle_summarize(_MockEvent())]
-
-    # last_summarized_index should be updated to actual_count (10)
-    conv_mgr.update_session_metadata.assert_any_await(
+async def test_summarize_no_unsummarized_messages(manual):
+    command, manager, _, provider = manual
+    await manager.update_session_metadata(
         _MockEvent.unified_msg_origin, "last_summarized_index", 10
     )
+    replies = [m async for m in command.handle_summarize(_MockEvent())]
+    assert any("没有需要总结" in m for m in replies)
+    assert provider.calls == 0
 
 
 @pytest.mark.asyncio
-async def test_summarize_explicit_count_ignores_completed_progress():
-    memory_processor = Mock()
-    memory_processor.process_conversation = AsyncMock(
-        return_value=("replacement summary", {"topics": []}, 0.5)
-    )
-    memory_processor.classify_atoms_from_metadata.return_value = []
-    conv_mgr = Mock()
-    conv_mgr.store = Mock()
-    conv_mgr.store.get_message_count = AsyncMock(return_value=10)
-    conv_mgr.get_session_metadata = AsyncMock(return_value=10)
-    conv_mgr.get_messages_range = AsyncMock(return_value=_make_private_messages())
-    conv_mgr.update_session_metadata = AsyncMock()
-    handler = _make_command_handler(
-        memory_processor=memory_processor,
-        conversation_manager=conv_mgr,
-    )
-
-    with patch(
-        "astrbot_plugin_livingmemory.core.utils.get_persona_id",
-        new=AsyncMock(return_value=None),
-    ):
-        messages = [item async for item in handler.handle_summarize(_MockEvent(), 4)]
-
-    conv_mgr.get_messages_range.assert_awaited_once_with(
-        session_id=_MockEvent.unified_msg_origin,
-        start_index=6,
-        end_index=10,
-    )
-    assert any("总结完成" in item for item in messages)
+async def test_summarize_rejects_explicit_count_below_two(manual):
+    command, _, _, provider = manual
+    replies = [m async for m in command.handle_summarize(_MockEvent(), 1)]
+    assert any("大于等于 2" in m for m in replies)
+    assert provider.calls == 0
 
 
 @pytest.mark.asyncio
-async def test_summarize_help_text_includes_summarize_command():
-    """The help text should mention /lmem summarize."""
-    handler = _make_command_handler()
-    msgs = [m async for m in handler.handle_help(_MockEvent())]
-    assert any("summarize" in m for m in msgs)
+@pytest.mark.parametrize(("previous", "requested", "start"), [(4, None, 4), (10, 4, 6)])
+async def test_manual_summary_window_and_progress(manual, previous, requested, start):
+    command, manager, engine, provider = manual
+    sid = _MockEvent.unified_msg_origin
+    await manager.update_session_metadata(sid, "last_summarized_index", previous)
+    replies = [m async for m in command.handle_summarize(_MockEvent(), requested)]
+    assert any("总结完成" in m for m in replies)
+    assert provider.calls == 1
+    rows = (await engine.list_memories_page(page_size=10))["items"]
+    assert len(rows) == 1
+    assert json.loads(rows[0]["metadata"])["source_window"]["start_index"] == start
+    assert await manager.get_session_metadata(sid, "last_summarized_index") == 10
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+@pytest.mark.asyncio
+async def test_manual_summary_rejects_a_replaced_window(manual):
+    command, manager, engine, _ = manual
+    sid = _MockEvent.unified_msg_origin
+    replies = command.handle_summarize(_MockEvent())
+    await anext(replies)
+    await manager.clear_session(sid)
+    await manager.add_message(sid, "user", "different conversation")
+    await manager.add_message(sid, "assistant", "new reply")
+    assert not any("总结完成" in item for item in [m async for m in replies])
+    assert not (await engine.list_memories_page(page_size=10))["items"]
+    assert not await manager.get_session_metadata(sid, "last_summarized_index", 0)
+
+
+@pytest.mark.asyncio
+async def test_summarize_retries_once_on_low_quality_error(manual):
+    command, _, engine, provider = manual
+    provider.text_chat = AsyncMock(
+        side_effect=[
+            SimpleNamespace(
+                completion_text=_VALID_JSON_RESPONSE.replace(
+                    "张三提醒我明天下午三点开会，我确认了会议安排", "开会"
+                )
+            ),
+            SimpleNamespace(completion_text=_VALID_JSON_RESPONSE),
+        ]
+    )
+    replies = [m async for m in command.handle_summarize(_MockEvent())]
+    assert provider.text_chat.await_count == 2
+    assert len((await engine.list_memories_page(page_size=10))["items"]) == 1
+    assert any("总结完成" in m for m in replies)
+
+
+@pytest.mark.asyncio
+async def test_summarize_help_text_includes_summarize_command(manual):
+    command, *_ = manual
+    replies = [m async for m in command.handle_help(_MockEvent())]
+    assert any("summarize" in m for m in replies)
+
+
 # #76 – Token limit protection in VectorRetriever
 # ─────────────────────────────────────────────────────────────────────────────
 
