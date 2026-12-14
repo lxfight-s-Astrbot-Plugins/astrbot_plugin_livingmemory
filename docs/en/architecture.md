@@ -2,6 +2,8 @@
 
 LivingMemory keeps automatic memory and active agent tools on one data model: conversation messages live in `ConversationStore`, long-term memories in the shared `documents` table, fine-grained facts in `memory_atoms`, and graph structures in the `graph_*` tables. Every read and write goes through the public `MemoryEngine` API. This page follows the runtime order and explains the responsibilities and trade-offs of each layer instead of only showing a module diagram.
 
+On a cache miss, automatic recall overlaps local atom search with document and graph retrieval. Atom lookup makes no embedding request. Parent deduplication and live-fact filtering still run before returning results. SQLite aggregates candidate IDs within the original scope and limits to avoid per-row object allocation.
+
 ## Runtime overview
 
 ```mermaid

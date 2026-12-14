@@ -198,43 +198,53 @@ class MemoryRecallService(EngineService):
         ):
             self._schedule_runtime_session_migration(migration_scope)
 
-        # 【关键修改】不再提取UUID，直接使用完整的unified_msg_origin进行匹配
-        # 因为现在数据库中存储的就是完整格式
-        # session_id 和 persona_id 保持原样传递给检索器
-
-        # 执行混合检索 / 双路检索
-        diagnostics: dict[str, Any] | None = {} if trace_active else None
-        if self.dual_route_retriever is not None:
-            results = await self.dual_route_retriever.search(
-                query,
-                k,
-                scope_filter,
-                persona_id,
-                diagnostics=diagnostics,
-            )
-            if trace_active:
-                self._record_route_diagnostics(recorder, trace, diagnostics)
-        else:
-            if self.hybrid_retriever is None:
-                raise RuntimeError("混合检索器未初始化")
-            hybrid_started = time.perf_counter()
-            results = await self.hybrid_retriever.search(
-                query, k, scope_filter, persona_id
-            )
-            if trace_active:
-                recorder.route(
-                    trace,
-                    "hybrid",
-                    candidates=len(results),
-                    ms=(time.perf_counter() - hybrid_started) * 1000.0,
-                )
-
+        atom_task = None
         if self.atom_retriever is not None:
-            atoms_started = time.perf_counter()
-            atom_results, atom_error = await search_route(
-                "atoms",
-                self.atom_retriever.search(query, k * 2, scope_filter, persona_id),
-            )
+
+            async def read_atoms():
+                started = time.perf_counter()
+                rows, error = await search_route(
+                    "atoms",
+                    self.atom_retriever.search(query, k * 2, scope_filter, persona_id),
+                )
+                return rows, error, (time.perf_counter() - started) * 1000
+
+            atom_task = asyncio.create_task(read_atoms())
+        try:
+            diagnostics: dict[str, Any] | None = {} if trace_active else None
+            if self.dual_route_retriever is not None:
+                results = await self.dual_route_retriever.search(
+                    query,
+                    k,
+                    scope_filter,
+                    persona_id,
+                    diagnostics=diagnostics,
+                )
+                if trace_active:
+                    self._record_route_diagnostics(recorder, trace, diagnostics)
+            else:
+                if self.hybrid_retriever is None:
+                    raise RuntimeError("混合检索器未初始化")
+                hybrid_started = time.perf_counter()
+                results = await self.hybrid_retriever.search(
+                    query, k, scope_filter, persona_id
+                )
+                if trace_active:
+                    recorder.route(
+                        trace,
+                        "hybrid",
+                        candidates=len(results),
+                        ms=(time.perf_counter() - hybrid_started) * 1000.0,
+                    )
+
+        except BaseException:
+            if atom_task is not None:
+                atom_task.cancel()
+                await asyncio.gather(atom_task, return_exceptions=True)
+            raise
+
+        if atom_task is not None:
+            atom_results, atom_error, atom_ms = await atom_task
             if trace_active:
                 recorder.route(
                     trace,
@@ -242,7 +252,7 @@ class MemoryRecallService(EngineService):
                     candidates=len(atom_results),
                     ok=atom_error is None,
                     error=None if atom_error is None else type(atom_error).__name__,
-                    ms=(time.perf_counter() - atoms_started) * 1000.0,
+                    ms=atom_ms,
                 )
                 if atom_error is not None:
                     trace.notes.append("atom_route_failed")

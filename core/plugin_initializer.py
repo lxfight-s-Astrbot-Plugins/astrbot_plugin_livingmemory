@@ -499,7 +499,9 @@ class PluginInitializer(
                 new_config.get("search_cache_max_size", 256)
             )
             if self.memory_engine.hybrid_retriever is not None:
-                self.memory_engine.hybrid_retriever.apply_config(self.memory_engine.config)
+                self.memory_engine.hybrid_retriever.apply_config(
+                    self.memory_engine.config
+                )
             if self.memory_engine.dual_route_retriever is not None:
                 dr = self.memory_engine.dual_route_retriever
                 dr.config.update(new_config)

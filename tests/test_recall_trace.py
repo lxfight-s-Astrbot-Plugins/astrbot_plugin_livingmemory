@@ -662,3 +662,46 @@ async def test_dual_route_reports_route_details_in_diagnostics() -> None:
     assert diagnostics["route_details"]["graph"]["candidates"] == 1
     assert diagnostics["route_details"]["graph"]["ms"] >= 0
     assert diagnostics["routes"] == {"document": True, "graph": True}
+
+
+@pytest.mark.asyncio
+async def test_local_atom_query_runs_during_embedding(tmp_path, monkeypatch):
+    from astrbot_plugin_livingmemory.core.retrieval.atom_retriever import AtomRetriever
+    from astrbot_plugin_livingmemory.storage.atom_store import AtomStore
+    from tests.real_engine_support import make_engine, close_engine
+
+    engine, db = await make_engine(tmp_path)
+    engine.atom_store = AtomStore(engine.db_path, cache_reads=True, text_processor=engine.text_processor)
+    engine.atom_retriever = AtomRetriever(engine.atom_store)
+    engine.atom_enabled = True
+    try:
+        await engine.atom_store.initialize()
+        await engine.add_memory("tea", session_id="chat")
+        loop = asyncio.get_running_loop()
+        searched = asyncio.Event()
+        started = asyncio.Event()
+        release = asyncio.Event()
+        provider = db.embedding_provider
+        embed = provider.get_embedding
+
+        async def delayed(text):
+            started.set()
+            await release.wait()
+            return await embed(text)
+
+        monkeypatch.setattr(provider, "get_embedding", delayed)
+        async with engine.atom_store._reader.connect() as connection:
+            def observe(statement):
+                if "FROM memory_atoms_fts" in statement:
+                    loop.call_soon_threadsafe(searched.set)
+            await connection.set_trace_callback(observe)
+            task = asyncio.create_task(engine.search_memories("tea", session_id="chat"))
+            try:
+                await asyncio.wait_for(started.wait(), 3)
+                await asyncio.wait_for(searched.wait(), 2)
+            finally:
+                release.set()
+                results = await task
+            assert results[0].content == "tea"
+    finally:
+        await close_engine(engine, db)
