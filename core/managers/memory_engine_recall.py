@@ -680,6 +680,8 @@ class MemoryRecallService(EngineService):
         count: int,
         session_id: str | list[str] | None,
         persona_id: str | None,
+        *,
+        origin: str | None = None,
     ) -> list[HybridResult]:
         """按创建时间倒序取当前范围内的近期记忆，作为相关性不足时的补位候选。
 
@@ -714,7 +716,16 @@ class MemoryRecallService(EngineService):
         conditions.append(ownership)
         params.extend(ownership_params)
         max_age_hours = max(0, int(self.config.get("recent_memory_max_age_hours", 72)))
-        if max_age_hours > 0:
+        if origin:
+            conditions.extend(
+                [
+                    "COALESCE(json_extract(metadata, '$.source_session_id'), json_extract(metadata, '$.session_id')) = ?",
+                    "COALESCE(json_extract(metadata, '$.visibility'), 'public') = 'public'",
+                    "json_extract(metadata, '$.superseded_by') IS NULL",
+                ]
+            )
+            params.append(origin)
+        elif max_age_hours > 0:
             # 表达式与 idx_doc_create_time 逐字匹配，可走索引范围扫描
             conditions.append(
                 "COALESCE(CAST(json_extract(metadata, '$.create_time') AS REAL), 0) >= ?"
@@ -742,7 +753,8 @@ class MemoryRecallService(EngineService):
             )
             for row in rows
         ]
-        return self._filter_by_retrieval_policy(recent)[:count]
+        filtered = self._filter_by_retrieval_policy(recent)
+        return filtered if origin else filtered[:count]
 
     async def _merge_recent_memories(
         self,

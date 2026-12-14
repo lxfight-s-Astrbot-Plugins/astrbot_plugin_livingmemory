@@ -134,6 +134,7 @@ class HybridRetriever:
         diagnostics: dict[str, Any] | None = None,
         *,
         relevance_only: bool = False,
+        allow_rerank: bool = True,
     ) -> list[HybridResult]:
         """
         执行混合检索
@@ -152,7 +153,7 @@ class HybridRetriever:
             return []
 
         candidate_k = max(k, k * self.candidate_multiplier)
-        if self.rerank_enabled:
+        if allow_rerank and self.rerank_enabled:
             candidate_k = max(candidate_k, self.rerank_candidates)
         # Retrieve enough candidates before reranking, not just before fusion.
         (
@@ -217,7 +218,9 @@ class HybridRetriever:
 
         # 启用重排序时多保留候选，让 Rerank 模型在更大候选池里挑出真正相关的 top_k
         rerank_active = (
-            self.rerank_enabled and self.rerank_provider_resolver is not None
+            allow_rerank
+            and self.rerank_enabled
+            and self.rerank_provider_resolver is not None
         )
         fuse_top_k = self.rerank_candidates if rerank_active else k
         if relevance_only:

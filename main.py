@@ -147,6 +147,12 @@ class LivingMemoryPlugin(Star):
         if self._terminating or self._init_started:
             return
         self._init_started = True
+        registry = getattr(self.context, "service", None)
+        if registry is not None:
+            from .core.plugin_recall import PluginRecall
+            from .service_protocol import MemoryRecallService
+
+            registry.provide((MemoryRecallService, PluginRecall(self)))
         self.page_api.register_routes()
         set_active_plugin(self)
 

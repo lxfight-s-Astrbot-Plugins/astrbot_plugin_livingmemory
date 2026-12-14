@@ -79,8 +79,16 @@ class ExternalHandler:
         self._service_engine_id = id(engine)
         return service
 
-    async def _disabled_response(self, service: Any) -> dict[str, Any] | None:
-        if service.enabled:
+    @property
+    def supports_plugin_grants(self) -> bool:
+        return (
+            getattr(getattr(self.plugin, "context", None), "service", None) is not None
+        )
+
+    def _disabled_response(
+        self, service: Any, *, http_only=False
+    ) -> dict[str, Any] | None:
+        if service.enabled or (not http_only and self.supports_plugin_grants):
             return None
         return {
             "status": "error",
@@ -107,6 +115,7 @@ class ExternalHandler:
         return self.utils.ok(
             {
                 "enabled": bool(read("enabled", False)),
+                "plugin_service": self.supports_plugin_grants,
                 "listen_host": str(read("listen_host", "127.0.0.1")),
                 "listen_port": int(read("listen_port", 7801)),
                 "audit_retention_days": int(read("audit_retention_days", 30)),
@@ -116,16 +125,20 @@ class ExternalHandler:
     async def list_keys(self, ready: dict[str, Any]) -> dict[str, Any]:
         """Return every API key (prefix and limits only, never the token)."""
         service = self.get_service(ready.get("memory_engine"))
-        disabled = await self._disabled_response(service)
+        disabled = self._disabled_response(service)
         if disabled is not None:
             return disabled
-        keys = [key.to_public_dict() for key in await service.list_keys()]
+        keys = [
+            key.to_public_dict()
+            for key in await service.list_keys()
+            if service.enabled or key.scopes == ["plugin:read"]
+        ]
         return self.utils.ok({"keys": keys, "total": len(keys)})
 
     async def create_key(self, ready: dict[str, Any]) -> dict[str, Any]:
         """Create one API key and return its plaintext token exactly once."""
         service = self.get_service(ready.get("memory_engine"))
-        disabled = await self._disabled_response(service)
+        disabled = self._disabled_response(service)
         if disabled is not None:
             return disabled
         payload = await request.get_json(silent=True) or {}
@@ -133,29 +146,43 @@ class ExternalHandler:
         if not name:
             return {**self.utils.error("name 不能为空"), "code": "invalid_request"}
         mode = str(payload.get("mode") or "").strip().lower()
-        scopes = payload.get("scopes")
-        if isinstance(scopes, list):
-            normalized_scopes = [str(item).strip().lower() for item in scopes]
+        if mode in ("plugin", "background"):
+            if not self.supports_plugin_grants:
+                return self.utils.error("AstrBot 4.30.4+ required")
+            normalized_scopes = ["plugin:read"]
+        elif not service.enabled:
+            return self.utils.error("HTTP API disabled")
+        elif isinstance(payload.get("scopes"), list):
+            requested = {str(item).strip().lower() for item in payload["scopes"]}
+            normalized_scopes = [s for s in ("read", "write") if s in requested]
         elif mode in ("write", "write_only"):
             normalized_scopes = ["read", "write"]
-        elif mode == "read" or not mode:
+        elif mode in ("read", ""):
             normalized_scopes = ["read"]
         else:
-            return {
-                **self.utils.error("mode 必须是 read 或 write"),
-                "code": "invalid_request",
-            }
-        normalized_scopes = [
-            scope for scope in ("read", "write") if scope in normalized_scopes
-        ]
+            normalized_scopes = []
         if not normalized_scopes:
             return {
-                **self.utils.error("scopes 至少包含 read"),
+                **self.utils.error("Invalid mode or scopes"),
                 "code": "invalid_request",
             }
-        personas = self._string_list(payload.get("allowed_personas"))
-        scopes_allow = self._string_list(payload.get("allowed_scopes"))
         try:
+            personas = self._string_list(payload.get("allowed_personas"))
+            scopes_allow = self._string_list(payload.get("allowed_scopes"))
+            if mode == "plugin":
+                scopes_allow = None
+            if mode == "background":
+                if len(scopes_allow or []) != 1 or len(personas or []) != 1:
+                    raise ValueError("One origin and one persona are required")
+                from astrbot.api.platform import MessageSession, MessageType
+
+                session = MessageSession.from_str(scopes_allow[0])
+                if (
+                    not session.platform_id
+                    or not session.session_id
+                    or session.message_type == MessageType.OTHER_MESSAGE
+                ):
+                    raise ValueError("Invalid message origin")
             rate_limit = self._optional_positive_int(payload.get("rate_limit_per_min"))
             write_limit = self._optional_positive_int(
                 payload.get("write_limit_per_min")
@@ -178,7 +205,7 @@ class ExternalHandler:
     async def revoke_key(self, ready: dict[str, Any], key_id: str) -> dict[str, Any]:
         """Revoke one API key by numeric id (path parameter)."""
         service = self.get_service(ready.get("memory_engine"))
-        disabled = await self._disabled_response(service)
+        disabled = self._disabled_response(service)
         if disabled is not None:
             return disabled
         try:
@@ -188,7 +215,7 @@ class ExternalHandler:
                 **self.utils.error("key_id 必须是整数"),
                 "code": "invalid_request",
             }
-        record = await service.revoke_key(parsed_id)
+        record = await service.revoke_key(parsed_id, plugin_only=not service.enabled)
         if record is None:
             return {**self.utils.error("API key 不存在"), "code": "not_found"}
         return self.utils.ok({"key": record.to_public_dict()})
@@ -196,7 +223,7 @@ class ExternalHandler:
     async def list_audit(self, ready: dict[str, Any]) -> dict[str, Any]:
         """Return the newest external API audit records (sanitized, read-only)."""
         service = self.get_service(ready.get("memory_engine"))
-        disabled = await self._disabled_response(service)
+        disabled = self._disabled_response(service, http_only=True)
         if disabled is not None:
             return disabled
         try:

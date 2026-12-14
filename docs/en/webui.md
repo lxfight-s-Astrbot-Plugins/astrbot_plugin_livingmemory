@@ -162,7 +162,7 @@ The Diagnostics page groups troubleshooting data into four tabs:
 | --- | --- |
 | Traces | Inspect recent recall routes, candidate counts, latency, injected content and filter reasons; open a trace detail and look up memory lineage |
 | Channels | List channels that have memories, then drill into one channel and page through its memories |
-| External API | Manage external API keys (the token is shown once on creation), revoke keys, and review the recent audit log |
+| Plugins & API | Issue and revoke [plugin read grants](/en/plugin-service), manage HTTP keys and review the HTTP audit log |
 | LLM usage | Inspect call counts, token usage, provider distribution, the fallback chain and the per-provider timeout |
 
 Trace retention and persistence are configuration-driven; the page prompts you to enable tracing when it is off. External API key plaintext is shown only once at creation.
