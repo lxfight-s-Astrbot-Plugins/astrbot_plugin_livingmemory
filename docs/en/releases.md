@@ -19,6 +19,7 @@
 
 ### Reliability
 
+- Repeated writes to one FAISS index share a single delayed task. Bulk updates create fewer background tasks while explicit saves, rebuilds and shutdown still wait for persistence.
 - Editing or resetting a conversation discards obsolete manual summaries. Later cancellation preserves committed memories. Idle state and summary progress are saved together to reduce repeated queries.
 - Fixed missing `memory-recall` results when other sessions or consolidated records filled the candidate pool. Reload waits for existing polling and plugin reads to finish.
 

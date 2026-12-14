@@ -144,7 +144,7 @@ The example shows a cache miss with graph and atom retrieval enabled.
 ## Concurrency model
 
 - A single event loop per process; at startup SQLite probes whether the data directory supports WAL and falls back to rollback journal on filesystems that cannot host the shared-memory index, such as Docker Desktop shared mounts; `busy_timeout = 10000` and writes concentrated on the one `MemoryEngine` connection reduce lock contention in a read-heavy workload.
-- FAISS uses a readers-writer lock: searches hold a read lock in the default thread pool, while mutations and flushes hold the write lock; flushes run serially on a single-thread executor with debouncing to preserve write order.
+- FAISS mutations take the write lock. Searches use a bounded pool and share the read lock with the single flush worker. Each index keeps one delayed task. A new mutation extends the quiet period. Rebuilds and shutdown wait for the latest write.
 - The conversation layer has its own session lock and store write lock: message deletion, metadata writes, revision bumps and cursor clamping happen in the same critical section.
 - The cache has its own lock; invalidation and rebuild never block requests for long; background tasks are tracked in a set and their done callbacks record exceptions.
 - Initialization, index rebuilds and decay scheduling are controlled background tasks; unload sets the shutdown flag first and then cancels and awaits them so no new task starts during shutdown.
