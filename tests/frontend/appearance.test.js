@@ -11,7 +11,7 @@ function boot({ saved = {}, dark = false, blocked = false } = {}) {
   const elements = {};
   const names = ["appearance-style", "appearance-mode", "appearance-accent", "appearance-wallpaper", "appearance-radius", "appearance-density", "appearance-font"];
   const values = {
-    "appearance-style": ["macos", "studio", "paper", "terminal", "ink"],
+    "appearance-style": ["pink", "macos", "studio", "paper", "terminal", "ink"],
     "appearance-mode": ["system", "light", "dark"],
     "appearance-accent": ["", "#007aff"],
     "appearance-wallpaper": ["", "dusk"],
@@ -156,7 +156,7 @@ test("custom CSS applies live and persists; reset restores every default", () =>
   input("appearance-style", "studio");
   input("appearance-accent", "#ff3b30");
   events["appearance-reset:click"]();
-  assert.equal(root.dataset.style, "macos");
+  assert.equal(root.dataset.style, "pink");
   assert.equal(vars["--accent"], undefined);
   assert.equal(element("appearance-css").value, "");
   assert.equal(head[0].textContent, "");
@@ -189,7 +189,7 @@ test("invalid saved preferences fall back and invalid control values are ignored
   });
   appearance.init();
   input("appearance-style", "unknown");
-  assert.equal(root.dataset.style, "macos");
+  assert.equal(root.dataset.style, "pink");
   assert.equal(root.dataset.theme, "light");
   assert.deepEqual(Object.keys(vars).filter(name => name !== "--on-accent" || vars[name]), []);
 });
@@ -215,12 +215,13 @@ test("preferences and radio state stay synchronized across tabs, including stora
   events.storage({ key: "unrelated" });
   storage.clear();
   events.storage({ key: null });
-  assert.equal(root.dataset.style, "macos");
-  assert.deepEqual(checked(inputs).filter(item => /^(style|mode)/.test(item)), ["style:macos", "mode:system"]);
+  assert.equal(root.dataset.style, "pink");
+  assert.deepEqual(checked(inputs).filter(item => /^(style|mode)/.test(item)), ["style:pink", "mode:system"]);
 });
 
-test("AstrBot 4.30 host themeColors drives default accent without overriding explicit user selection", () => {
-  const { appearance, vars, input } = boot();
+test("macOS keeps its host accent unless the user selects a color", () => {
+  const { appearance, vars, input, root } = boot({ saved: { lmem_style: "macos" } });
+  assert.equal(root.dataset.style, "macos");
   appearance.init();
   appearance.setContext({ isDark: false, themeColors: { primary: "#6750A4", "on-primary": "#FFF" } });
   assert.equal(vars["--accent"], "#6750a4");
@@ -240,6 +241,21 @@ test("AstrBot 4.30 host themeColors drives default accent without overriding exp
   // Invalid host colors are ignored safely.
   appearance.setContext({ themeColors: { primary: "not-a-color" } });
   assert.equal(vars["--accent"], undefined);
+});
+
+test("Pink Cat is the first-paint default and follows host mode without inheriting its accent", () => {
+  const { appearance, root, vars, input, inputs, storage } = boot();
+  assert.equal(root.dataset.style, "pink");
+  appearance.init();
+  appearance.setContext({ isDark: true, themeColors: { primary: "#108050" } });
+  assert.equal(root.dataset.theme, "dark");
+  assert.equal(vars["--accent"], undefined);
+  assert.ok(checked(inputs).includes("style:pink"));
+  input("appearance-accent", "#334499");
+  assert.equal(vars["--accent"], "#334499");
+  input("appearance-style", "macos");
+  input("appearance-style", "pink");
+  assert.equal(storage.get("lmem_style"), "pink");
 });
 
 test("Ink keeps its palette, respects manual colors and restores host colors on exit", () => {

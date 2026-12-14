@@ -29,6 +29,7 @@
     "header.lang": "语言",
     "language.toast": "语言：{0}",
     "header.theme": "外观与主题",
+    "appearance.pink": "粉色猫咪",
     "appearance.macos": "macOS 26 · 液态玻璃",
     "appearance.tabTheme": "主题",
     "appearance.tabAdvanced": "高级",

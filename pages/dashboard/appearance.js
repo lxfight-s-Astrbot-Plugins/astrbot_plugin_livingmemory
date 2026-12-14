@@ -2,7 +2,8 @@
 (() => {
   "use strict";
 
-  const STYLES = ["macos", "studio", "paper", "terminal", "ink"];
+  const DEFAULT_STYLE = "pink";
+  const STYLES = [DEFAULT_STYLE, "macos", "studio", "paper", "terminal", "ink"];
   const MODES = ["system", "light", "dark"];
   const WALLPAPERS = ["aurora", "dusk", "forest", "graphite", "none", "image"];
   const FONTS = ["serif", "mono"];
@@ -12,8 +13,7 @@
   const media = window.matchMedia("(prefers-color-scheme: dark)");
   const root = document.documentElement;
 
-  let style = "macos";
-  let mode = "system";
+  let style, mode;
   let custom = {};
   let css = "";
   let image = "";
@@ -136,8 +136,8 @@
     setAttr("wallpaper", custom.wallpaper);
     setAttr("font", custom.font);
     root.style.colorScheme = theme;
-    // Ink has its own day/night palette. An explicit user color still wins.
-    const accent = custom.accent || (style === "ink" ? undefined : hostAccent);
+    // Branded themes follow the host color mode but keep their own accent.
+    const accent = custom.accent || (style === "pink" || style === "ink" ? undefined : hostAccent);
     setVar("--accent", accent);
     setVar("--on-accent", accent && (custom.accent ? onAccent(accent) : hostOnAccent || onAccent(accent)));
     setVar("--glass-strength", custom.glass);
@@ -154,19 +154,17 @@
   }
 
   function load() {
-    style = "macos";
-    mode = "system";
     const savedStyle = read(KEYS.style);
     const savedMode = read(KEYS.mode);
-    if (STYLES.includes(savedStyle)) style = savedStyle;
-    if (MODES.includes(savedMode)) mode = savedMode;
+    style = STYLES.includes(savedStyle) ? savedStyle : DEFAULT_STYLE;
+    mode = MODES.includes(savedMode) ? savedMode : "system";
     custom = clean(parse(read(KEYS.custom)));
     css = read(KEYS.css) || "";
     image = read(KEYS.image) || "";
   }
 
   function reset() {
-    style = "macos";
+    style = DEFAULT_STYLE;
     mode = "system";
     custom = {};
     css = "";

@@ -1,5 +1,4 @@
-/* Design tokens. The macOS 26 Liquid Glass look is the default; presets and user
-   customization only swap values here, components read them. */
+/* Appearance presets. Explicit user overrides are applied by appearance.js. */
 
 :root {
   color-scheme: light;
@@ -184,7 +183,7 @@
   --accent: #5fe0e4; --graph-surface: #091d27; --wp-base: #07131a;
 }
 
-/* Ink */
+/* Local Latin type for the illustrated themes. */
 @font-face {
   font-family: "LM Geist";
   font-style: normal;
@@ -192,6 +191,38 @@
   font-display: swap;
   src: url("../vendor/geist-latin.woff2") format("woff2");
 }
+/* Pink Cat */
+:root[data-style="pink"] {
+  --font-ui: "LM Geist", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --bg-app: #fff4f6; --bg-window: #fffdfc; --bg-glass: #fff8fa; --bg-card: #ffffff;
+  --bg-tint: #fff0f4; --bg-hover: #fbe5ed; --bg-input: #fffafb;
+  --text-primary: #311922; --text-secondary: #694b57; --text-tertiary: #795968;
+  --border-light: #eedce3; --border-normal: #d7bbc6;
+  --accent: #b92e5b; --on-accent: #ffffff;
+  --accent-light: color-mix(in srgb, var(--accent) 11%, var(--bg-card));
+  --graph-surface: #fffafb; --graph-line: #926177;
+  --node-topic: #ca386a; --node-person: #2d67af; --node-fact: #9b62bd;
+  --node-summary: #cc721d; --node-other: #735462;
+  --screen-overlay: #30132252;
+  --glass-strength: 0; --r-ctl: calc(10px * var(--radius-scale));
+  --sheen: none; --card-edge: inset 0 0 0 1px var(--border-light);
+  --glass-edge: 0 0 0 1px var(--border-light); --glass-filter: none;
+  --wp-a: transparent; --wp-b: transparent; --wp-c: transparent; --wp-base: var(--bg-app);
+  --cat-paper: #fff2f6; --cat-stripe: #fdaec3; --cat-blue: #235e9e;
+}
+:root[data-style="pink"][data-theme="dark"] {
+  --bg-app: #1e171e; --bg-window: #251c23; --bg-glass: #2b1d27; --bg-card: #30232c;
+  --bg-tint: #3a2532; --bg-hover: #482e3b; --bg-input: #241921;
+  --text-primary: #fff0f3; --text-secondary: #dfc7d1; --text-tertiary: #cbaab9;
+  --border-light: #503844; --border-normal: #785769;
+  --accent: #ff9aba; --on-accent: #2c0c11;
+  --graph-surface: #241b24; --graph-line: #b98ca4;
+  --node-topic: #ff90b3; --node-person: #91c4ff; --node-fact: #ceacff;
+  --node-summary: #ffc77b; --node-other: #d8b9c7;
+  --screen-overlay: #0e070d99; --cat-paper: #3d2532; --cat-stripe: #7a4057; --cat-blue: #aaccff;
+}
+
+/* Ink */
 :root[data-style="ink"] {
   --bg-app: #ffffff; --bg-window: #ffffff; --bg-glass: #f6f7f5; --bg-card: #ffffff;
   --bg-tint: #f2f5f0; --bg-hover: #e8ece7; --bg-input: var(--bg-card);
