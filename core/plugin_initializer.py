@@ -499,34 +499,7 @@ class PluginInitializer(
                 new_config.get("search_cache_max_size", 256)
             )
             if self.memory_engine.hybrid_retriever is not None:
-                hr = self.memory_engine.hybrid_retriever
-                hr.config.update(new_config)
-                hr.decay_rate = float(new_config.get("decay_rate", 0.01))
-                hr.importance_weight = float(new_config.get("importance_weight", 1.0))
-                hr.fallback_enabled = bool(new_config.get("fallback_enabled", True))
-                hr.fusion_mode = str(
-                    new_config.get("fusion_mode", "score") or "score"
-                ).lower()
-                hr.fusion_bm25_weight = min(
-                    1.0, max(0.0, float(new_config.get("fusion_bm25_weight", 0.5)))
-                )
-                hr.fusion_agreement_bonus = min(
-                    1.0,
-                    max(0.0, float(new_config.get("fusion_agreement_bonus", 0.25))),
-                )
-                hr.candidate_multiplier = max(
-                    1,
-                    min(
-                        10,
-                        int(new_config.get("recall_candidate_multiplier", 3) or 1),
-                    ),
-                )
-                hr.rerank_enabled = bool(new_config.get("rerank_enabled", False))
-                hr.rerank_candidates = max(
-                    2, min(100, int(new_config.get("rerank_candidates", 20) or 20))
-                )
-                if getattr(hr, "rrf_fusion", None) is not None:
-                    hr.rrf_fusion.k = int(new_config.get("rrf_k", 60))
+                self.memory_engine.hybrid_retriever.apply_config(self.memory_engine.config)
             if self.memory_engine.dual_route_retriever is not None:
                 dr = self.memory_engine.dual_route_retriever
                 dr.config.update(new_config)

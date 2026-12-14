@@ -79,10 +79,15 @@ class HybridRetriever:
         self.bm25_retriever = bm25_retriever
         self.vector_retriever = vector_retriever
         self.rrf_fusion = rrf_fusion
-        self.config = config or {}
         self.rerank_provider_resolver = rerank_provider_resolver
+        self.apply_config(config or {})
 
-        # 配置参数
+    def apply_config(self, config: dict[str, Any]) -> None:
+        """Apply the same retrieval settings at startup and on live reload."""
+        self.config = config
+        if "rrf_k" in config:
+            self.rrf_fusion.k = int(config["rrf_k"])
+
         self.decay_rate = self.config.get("decay_rate", 0.01)
         self.importance_weight = self.config.get("importance_weight", 1.0)
         self.fallback_enabled = self.config.get("fallback_enabled", True)
