@@ -30,6 +30,7 @@ from ..utils import (
     format_profile_for_injection,
 )
 from .memory_reflection import cancel_session_storage_task
+from .message_utils import recall_image_captions
 
 if TYPE_CHECKING:
     from ..base.config_manager import ConfigManager
@@ -205,8 +206,12 @@ class MemoryRecall:
                     )
                     return
 
-                if not actual_query:
-                    logger.warning(f"[{session_id}] 原始用户消息为空，跳过记忆召回")
+                query_for_search = actual_query
+                if has_extra_parts:
+                    captions = recall_image_captions(event, extra_parts)
+                    if captions:
+                        query_for_search = "\n".join([actual_query, *captions]).strip()
+                if not query_for_search:
                     return
 
                 # on_llm_request 钩子在 _ensure_persona_and_skills 之前触发，
@@ -217,9 +222,6 @@ class MemoryRecall:
                 recall_session_id = recall_access.scope
                 # 检索过滤受 use_persona_filtering 控制；写入/档案仍用真实人格。
                 recall_persona_id = recall_access.recall_persona_id
-
-                # 使用原始用户输入作为召回关键字
-                query_for_search = actual_query
 
                 # 上下文扩展：拼接最近2轮对话作为查询，提升检索精准度
                 expand = self.config_manager.get(
@@ -293,7 +295,7 @@ class MemoryRecall:
                                     context_parts.append(content.strip())
                             if context_parts:
                                 expanded = " | ".join(context_parts)
-                                query_for_search = expanded + " " + actual_query
+                                query_for_search = expanded + " " + query_for_search
                                 logger.debug(
                                     f"[{session_id}] Expanded query with context: "
                                     f"{len(context_parts)} history messages + current message, "
