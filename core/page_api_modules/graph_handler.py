@@ -118,6 +118,7 @@ class GraphHandler:
             - session_id: 会话ID过滤（可选）
             - persona_id: 人格ID过滤（可选）
             - full_graph: 返回作用域内完整图谱（默认false）
+            - include_communities: Include server community IDs on limited views (default true).
             - limit_memories: 记忆数量限制（默认12，最大24）
             - limit_entries: 入口数量限制（默认36，最大80）
             - limit_nodes: 节点数量限制（默认48，最大80）
@@ -182,19 +183,21 @@ class GraphHandler:
                     limit_nodes=limit_nodes,
                     limit_edges=limit_edges,
                 )
-            await asyncio.to_thread(self._assign_communities, snapshot)
-            return self.utils.ok(
-                self.utils.build_graph_view_payload(
-                    snapshot,
-                    stats,
-                    enabled=True,
-                    mode="overview",
-                    filters={
-                        "session_id": session_id,
-                        "persona_id": persona_id,
-                    },
-                )
+            include = (
+                full_graph
+                or str(args.get("include_communities", "true")).lower() != "false"
             )
+            if include:
+                await asyncio.to_thread(self._assign_communities, snapshot)
+            payload = self.utils.build_graph_view_payload(
+                snapshot,
+                stats,
+                enabled=True,
+                mode="overview",
+                filters={"session_id": session_id, "persona_id": persona_id},
+            )
+            payload["communities_included"] = include
+            return self.utils.ok(payload)
         except Exception as exc:
             logger.error(f"[PageAPI] 获取图谱概览失败: {exc}", exc_info=True)
             return self.utils.error(str(exc))

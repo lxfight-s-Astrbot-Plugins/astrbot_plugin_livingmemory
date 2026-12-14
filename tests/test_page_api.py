@@ -1044,6 +1044,28 @@ class TestTestRecall:
 
 class TestGraphEndpoints:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("include", [False, True])
+    async def test_limited_overview_can_skip_communities(self, tmp_path, include):
+        from astrbot_plugin_livingmemory.storage.graph_store import GraphStore
+        from tests.test_full_graph_scale import _seed_full_graph
+
+        store = GraphStore(str(tmp_path / "graph.db"))
+        await store.initialize()
+        try:
+            await _seed_full_graph(store)
+            api = PluginPageApi(FakePlugin(memory_engine=FakeMemoryEngine(graph_store=store)))
+            args = {"session_id": "selected"}
+            if not include:
+                args["include_communities"] = "false"
+            with _patch_page_request(_mock_page_request(args=args)):
+                data = (await api.get_graph_overview())["data"]
+            assert data["communities_included"] is include
+            assert len(data["snapshot"]["nodes"]) == 48
+            assert all(("community" in node) == include for node in data["snapshot"]["nodes"])
+        finally:
+            await store.close()
+
+    @pytest.mark.asyncio
     async def test_overview_invalid_params(self, api):
         req = _mock_page_request(
             args={
