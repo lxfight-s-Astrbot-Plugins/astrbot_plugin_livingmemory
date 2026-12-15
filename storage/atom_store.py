@@ -413,15 +413,13 @@ class AtomStore:
             try:
                 # 多词查询先走 FTS5 隐式 AND 交集，避开高频单字在 OR 下扫全表；
                 # 只有命中不足 limit 时才回补 OR 候选，兼顾召回率与延迟。
-                cursor = await db.execute(
+                rows = await db.execute_fetchall(
                     fts_sql, (fts_and_query, *filter_params, limit)
                 )
-                rows = list(await cursor.fetchall())
                 if len(escaped) > 1 and len(rows) < limit:
-                    cursor = await db.execute(
+                    or_rows = await db.execute_fetchall(
                         fts_sql, (fts_or_query, *filter_params, limit)
                     )
-                    or_rows = await cursor.fetchall()
                     seen_ids = {int(row["id"]) for row in rows}
                     for row in or_rows:
                         row_id = int(row["id"])

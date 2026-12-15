@@ -944,7 +944,7 @@ async def test_graph_retrieval_keeps_memories_without_status(
         # Commit from another connection just before the node SELECT, after
         # a separate archive probe would have seen only active documents.
         async with store._reader.connect() as reader:
-            execute = reader.execute
+            execute = reader.execute_fetchall
             changed = False
 
             async def archive_before_node_select(sql, parameters=None):
@@ -960,7 +960,7 @@ async def test_graph_retrieval_keeps_memories_without_status(
                 return await execute(sql, parameters)
 
             with monkeypatch.context() as patch:
-                patch.setattr(reader, "execute", archive_before_node_select)
+                patch.setattr(reader, "execute_fetchall", archive_before_node_select)
                 nodes_found = await store.search_nodes_by_tokens(["苏州"], limit=10)
         assert changed
         # A node with both active and archived sources is excluded; a missing

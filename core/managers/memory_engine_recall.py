@@ -682,13 +682,12 @@ class MemoryRecallService(EngineService):
             params.append(time.time() - max_age_hours * 3600)
         params.append(max(count * 3, count))
 
-        cursor = await self.db_connection.execute(
+        rows = await self.db_connection.execute_fetchall(
             "SELECT id, text, metadata FROM documents INDEXED BY idx_doc_create_time WHERE "
             + " AND ".join(conditions)
             + " ORDER BY COALESCE(CAST(json_extract(metadata, '$.create_time') AS REAL), 0) DESC, id DESC LIMIT ?",
             params,
         )
-        rows = await cursor.fetchall()
         recent = [
             HybridResult(
                 doc_id=int(row["id"]),
