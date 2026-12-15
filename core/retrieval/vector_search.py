@@ -158,7 +158,7 @@ async def retrieve_vectors(
 
     # 候选窗口翻倍重查时复用已取回的文档，避免每轮重复 SQL + JSON 解析；
     # 每轮只需查询新增的 kNN id。
-    documents_by_id: dict[int, dict] = {}
+    documents_by_id: dict[int, dict | None] = {}
 
     while True:
         if native:
@@ -173,8 +173,17 @@ async def retrieve_vectors(
                 )
             else:
                 scores, indices = await storage.search(vector, fetch_k)
-            ids = [int(value) for value in indices[0] if value >= 0]
-            new_ids = [doc_id for doc_id in ids if doc_id not in documents_by_id]
+            new_ids = []
+            valid_count = 0
+            for value in indices[0]:
+                if value < 0:
+                    continue
+                valid_count += 1
+                doc_id = int(value)
+                if doc_id not in documents_by_id:
+                    # Missing or filtered documents stay absent for this search.
+                    documents_by_id[doc_id] = None
+                    new_ids.append(doc_id)
             if new_ids:
                 documents = await retrieve_documents(
                     db,
@@ -183,18 +192,14 @@ async def retrieve_vectors(
                     origin=origin,
                     limit=len(new_ids),
                 )
-                documents_by_id.update(
-                    {int(document["id"]): document for document in documents}
-                )
-            by_id = documents_by_id
-            raw = [
-                SimpleNamespace(
-                    data=by_id[int(doc_id)], similarity=1.0 - float(score) / 2.0
-                )
+                for document in documents:
+                    documents_by_id[int(document["id"])] = document
+            raw = (
+                SimpleNamespace(data=doc, similarity=1.0 - float(score) / 2.0)
                 for score, doc_id in zip(scores[0], indices[0])
-                if int(doc_id) in by_id
-            ]
-            exhausted = len(ids) < fetch_k
+                if (doc := documents_by_id.get(int(doc_id))) is not None
+            )
+            exhausted = valid_count < fetch_k
         else:
             # Older host adapters expose only retrieve; preserve their public API.
             host_filters = {

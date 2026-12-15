@@ -3,15 +3,22 @@ RRF融合器 - Reciprocal Rank Fusion
 实现纯Python的结果融合算法,用于合并BM25和向量检索结果
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
-from typing import Any
+from itertools import chain
+from typing import TYPE_CHECKING, Any
 
 # 复用检索器自身的结果类型，避免 RRF 层重复定义同字段 dataclass 造成类型不一致
 from .bm25_retriever import BM25Result
 from .vector_retriever import VectorResult
 
+if TYPE_CHECKING:
+    from .graph_keyword_retriever import GraphKeywordResult
+    from .graph_vector_retriever import GraphVectorResult
 
-@dataclass
+
+@dataclass(slots=True)
 class FusedResult:
     """融合后的检索结果"""
 
@@ -49,8 +56,8 @@ class RRFFusion:
 
     def fuse(
         self,
-        bm25_results: list[BM25Result],
-        vector_results: list[VectorResult],
+        bm25_results: list[BM25Result] | list[GraphKeywordResult],
+        vector_results: list[VectorResult] | list[GraphVectorResult],
         top_k: int,
     ) -> list[FusedResult]:
         """
@@ -64,90 +71,49 @@ class RRFFusion:
         Returns:
             List[FusedResult]: 融合后的结果,按RRF分数降序排列
         """
-        # 处理空列表情况
-        if not bm25_results and not vector_results:
-            return []
-
-        # 如果只有一路结果,直接转换并返回
         if not bm25_results:
             return self._convert_vector_only(vector_results, top_k)
         if not vector_results:
             return self._convert_bm25_only(bm25_results, top_k)
 
-        # 构建文档索引:收集所有出现的文档ID
-        all_doc_ids = set()
-        for result in bm25_results:
-            all_doc_ids.add(result.doc_id)
+        # Preserve the existing set traversal for ties and keyword-first content.
+        doc_ids = {r.doc_id for r in chain(bm25_results, vector_results)}
+        bm25_rank = {r.doc_id: i for i, r in enumerate(bm25_results)}
+        vector_rank = {r.doc_id: i for i, r in enumerate(vector_results)}
+        sources = {r.doc_id: r for r in bm25_results}
         for result in vector_results:
-            all_doc_ids.add(result.doc_id)
+            sources.setdefault(result.doc_id, result)
 
-        # 构建排名映射
-        bm25_rank_map = {
-            result.doc_id: rank for rank, result in enumerate(bm25_results)
-        }
-        vector_rank_map = {
-            result.doc_id: rank for rank, result in enumerate(vector_results)
-        }
+        scores = {}
+        for doc_id in doc_ids:
+            score = 0.0
+            if doc_id in bm25_rank:
+                score += 1.0 / (self.k + bm25_rank[doc_id] + 1)
+            if doc_id in vector_rank:
+                score += 1.0 / (self.k + vector_rank[doc_id] + 1)
+            scores[doc_id] = score
 
-        # 构建文档内容和分数映射
-        doc_content_map = {}
-        doc_metadata_map = {}
-        bm25_score_map = {}
-        vector_score_map = {}
-
-        for result in bm25_results:
-            doc_content_map[result.doc_id] = result.content
-            doc_metadata_map[result.doc_id] = result.metadata
-            bm25_score_map[result.doc_id] = result.score
-
-        for result in vector_results:
-            if result.doc_id not in doc_content_map:
-                doc_content_map[result.doc_id] = result.content
-                doc_metadata_map[result.doc_id] = result.metadata
-            vector_score_map[result.doc_id] = result.score
-
-        # 计算每个文档的RRF分数
-        fused_scores = {}
-        for doc_id in all_doc_ids:
-            rrf_score = 0.0
-
-            # 来自BM25的贡献
-            if doc_id in bm25_rank_map:
-                rank = bm25_rank_map[doc_id]
-                rrf_score += 1.0 / (self.k + rank + 1)  # rank从0开始,+1转换为1-based
-
-            # 来自向量检索的贡献
-            if doc_id in vector_rank_map:
-                rank = vector_rank_map[doc_id]
-                rrf_score += 1.0 / (self.k + rank + 1)
-
-            fused_scores[doc_id] = rrf_score
-
-        # 按RRF分数降序排序
-        sorted_doc_ids = sorted(
-            all_doc_ids, key=lambda doc_id: fused_scores[doc_id], reverse=True
-        )
-
-        # 构建融合结果
-        fused_results = []
-        for doc_id in sorted_doc_ids[:top_k]:
-            fused_results.append(
-                FusedResult(
-                    doc_id=doc_id,
-                    rrf_score=fused_scores[doc_id],
-                    bm25_score=bm25_score_map.get(doc_id),
-                    vector_score=vector_score_map.get(doc_id),
-                    content=doc_content_map[doc_id],
-                    metadata=doc_metadata_map[doc_id],
-                )
+        ordered = sorted(doc_ids, key=scores.__getitem__, reverse=True)
+        return [
+            FusedResult(
+                doc_id=doc_id,
+                rrf_score=scores[doc_id],
+                bm25_score=bm25_results[bm25_rank[doc_id]].score
+                if doc_id in bm25_rank
+                else None,
+                vector_score=vector_results[vector_rank[doc_id]].score
+                if doc_id in vector_rank
+                else None,
+                content=sources[doc_id].content,
+                metadata=sources[doc_id].metadata,
             )
-
-        return fused_results
+            for doc_id in ordered[:top_k]
+        ]
 
     def fuse_scores(
         self,
-        bm25_results: list[BM25Result],
-        vector_results: list[VectorResult],
+        bm25_results: list[BM25Result] | list[GraphKeywordResult],
+        vector_results: list[VectorResult] | list[GraphVectorResult],
         top_k: int,
         bm25_weight: float = 0.5,
         agreement_bonus: float = 0.0,
@@ -189,14 +155,9 @@ class RRFFusion:
 
         bm25_norm = normalize(bm25_results)
         vector_norm = normalize(vector_results)
-        bm25_score_map = {r.doc_id: r.score for r in bm25_results}
-        vector_score_map = {r.doc_id: r.score for r in vector_results}
-        content_map: dict[int, str] = {}
-        metadata_map: dict[int, dict[str, Any]] = {}
-        for result in list(bm25_results) + list(vector_results):
-            if result.doc_id not in content_map:
-                content_map[result.doc_id] = result.content
-                metadata_map[result.doc_id] = result.metadata
+        sources = {}
+        for result in chain(bm25_results, vector_results):
+            sources.setdefault(result.doc_id, result)
 
         fused_scores: dict[int, float] = {}
         best_rank: dict[int, int] = {}
@@ -204,7 +165,7 @@ class RRFFusion:
         route_weight_total = (weight if bm25_norm else 0.0) + (
             (1.0 - weight) if vector_norm else 0.0
         )
-        for doc_id in set(bm25_norm) | set(vector_norm):
+        for doc_id in sources:
             weighted_sum = 0.0
             if doc_id in bm25_norm:
                 weighted_sum += weight * bm25_norm[doc_id]
@@ -229,16 +190,20 @@ class RRFFusion:
             FusedResult(
                 doc_id=doc_id,
                 rrf_score=fused_scores[doc_id],
-                bm25_score=bm25_score_map.get(doc_id),
-                vector_score=vector_score_map.get(doc_id),
-                content=content_map[doc_id],
-                metadata=metadata_map[doc_id],
+                bm25_score=bm25_results[bm25_rank[doc_id]].score
+                if doc_id in bm25_rank
+                else None,
+                vector_score=vector_results[vector_rank[doc_id]].score
+                if doc_id in vector_rank
+                else None,
+                content=sources[doc_id].content,
+                metadata=sources[doc_id].metadata,
             )
             for doc_id in ordered
         ]
 
     def _convert_bm25_only(
-        self, bm25_results: list[BM25Result], top_k: int
+        self, bm25_results: list[BM25Result] | list[GraphKeywordResult], top_k: int
     ) -> list[FusedResult]:
         """仅有BM25结果时的转换"""
         return [
@@ -254,7 +219,7 @@ class RRFFusion:
         ]
 
     def _convert_vector_only(
-        self, vector_results: list[VectorResult], top_k: int
+        self, vector_results: list[VectorResult] | list[GraphVectorResult], top_k: int
     ) -> list[FusedResult]:
         """仅有向量结果时的转换"""
         return [

@@ -10,6 +10,7 @@ from typing import Any
 from astrbot.api import logger
 
 from ..memory_scope import normalize_memory_scopes
+from ..utils.json_utils import safe_json_dict
 from .vector_retriever import VectorRetriever, delete_faiss_documents_by_ids
 from .vector_search import retrieve_vectors
 
@@ -32,17 +33,6 @@ class GraphVectorRetriever:
     def __init__(self, faiss_db, config: dict[str, Any] | None = None):
         self.faiss_db = faiss_db
         self.config = config or {}
-
-    def _coerce_metadata(self, raw_metadata: Any) -> dict[str, Any]:
-        if isinstance(raw_metadata, dict):
-            return raw_metadata
-        if isinstance(raw_metadata, str):
-            try:
-                parsed = json.loads(raw_metadata)
-            except json.JSONDecodeError:
-                return {}
-            return parsed if isinstance(parsed, dict) else {}
-        return {}
 
     async def add_entry(self, content: str, metadata: dict[str, Any]) -> int:
         """Insert one graph entry into the vector database."""
@@ -166,7 +156,7 @@ class GraphVectorRetriever:
         results: list[GraphVectorResult] = []
         for result in raw_results:
             data = result.data
-            metadata = self._coerce_metadata(data.get("metadata"))
+            metadata = safe_json_dict(data.get("metadata"))
             source_memory_id = metadata.get("source_memory_id")
             if source_memory_id is None:
                 continue
@@ -328,7 +318,7 @@ class GraphVectorRetriever:
             return False
 
         current_doc = docs[0]
-        merged_metadata = dict(self._coerce_metadata(current_doc.get("metadata")))
+        merged_metadata = dict(safe_json_dict(current_doc.get("metadata")))
         merged_metadata.update(metadata)
         async with (
             self.faiss_db.document_storage.get_session() as session,
