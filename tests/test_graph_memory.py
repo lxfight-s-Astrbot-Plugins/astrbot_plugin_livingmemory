@@ -1079,6 +1079,22 @@ async def test_indexed_node_archive_filter_avoids_document_scans(
 
 
 @pytest.mark.asyncio
+async def test_graph_recall_node_ids_follow_display_order_across_token_batches(tmp_path):
+    store = GraphStore(str(tmp_path / "node_ids.db"))
+    await store.initialize()
+    store._NODE_TOKEN_QUERY_BATCH_SIZE = 2
+    await store.upsert_nodes([
+        GraphNode("topic", text, text) for text in ("杭州书店", "书店", "苏州书店", "杭州")
+    ])
+    tokens = ["杭州", "苏州", "书店"]
+    nodes = await store.search_nodes_by_tokens(tokens, limit=3)
+    ids = await store.search_node_ids_by_tokens(tokens, limit=3)
+    assert len(set(ids)) == 3
+    assert ids == [node["id"] for node in nodes]
+    await store.close()
+
+
+@pytest.mark.asyncio
 async def test_graph_node_search_matches_short_cjk_tokens(tmp_path):
     """2 字/单字中文 token 走 bigram 索引，且按相邻二字组匹配。"""
     store = GraphStore(str(tmp_path / "graph_bigram.db"))
