@@ -36,10 +36,11 @@ class InitializerProvidersMixin:
 
     async def _wait_for_providers_non_blocking(self, max_wait: float = 5.0) -> bool:
         """非阻塞地检查 Provider 是否可用"""
-        start_time = time.time()
+        deadline = time.monotonic() + max_wait
         check_interval = 1.0
 
-        while time.time() - start_time < max_wait:
+        while True:
+            # 宿主可能在最后一次休眠期间注册 Provider，醒来后先检查再判断超时。
             await self._initialize_providers(silent=True)
 
             if self.embedding_provider and self.llm_provider:
@@ -49,7 +50,10 @@ class InitializerProvidersMixin:
                 self._providers_ready = True
                 return True
 
-            await asyncio.sleep(check_interval)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(check_interval, remaining))
             self._provider_check_attempts += 1
 
         logger.debug(
