@@ -18,6 +18,7 @@ from .astrbot_compat import EmbeddingProvider, Provider
 from .base.config_manager import ConfigManager
 from .base.exceptions import InitializationError, ProviderNotReadyError
 from .faiss_async_persist import install_async_persist
+from .faiss_precision import convert_index, is_int8
 from .managers.consolidation_manager import MemoryConsolidationManager
 from .managers.conversation_manager import ConversationManager
 from .managers.memory_engine import MemoryEngine
@@ -293,6 +294,7 @@ class PluginInitializer(
         # 实例级替换 save_index：变更锁 + 线程内直写 + 防抖合并，
         # 避免大索引整文件同步写阻塞事件循环（详见 core/faiss_async_persist.py）
         self._index_persisters = []
+        int8 = self.config_manager.get("index_rebuild_settings.int8_enabled", False)
         for vec_db in databases:
             # LivingMemory owns keyword search. The unused host FTS would also
             # load the Jieba dictionary in builtin mode on the first write.
@@ -301,6 +303,13 @@ class PluginInitializer(
             persister = install_async_persist(storage)
             if persister is not None:
                 self._index_persisters.append(persister)
+                if is_int8(storage.index) != int8:
+                    storage.index = await asyncio.to_thread(
+                        convert_index, storage.index, int8
+                    )
+                    if storage.index.ntotal:
+                        await persister.save_index()
+                        await persister.flush_now()
 
         stopwords_dir = data_dir_path / "stopwords"
         stopwords_dir.mkdir(parents=True, exist_ok=True)

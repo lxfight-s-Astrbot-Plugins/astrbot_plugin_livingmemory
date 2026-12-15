@@ -11,6 +11,7 @@ from typing import Any
 from astrbot.api import logger
 
 from ..faiss_async_persist import get_async_persister
+from ..faiss_precision import calibrate, is_int8, new_index
 from ..utils.faiss_path_bridge import read_index_safe, write_index_safe
 
 
@@ -190,7 +191,6 @@ class IndexVectorRebuildMixin:
         options: dict[str, Any],
         progress_callback=None,
     ) -> dict[str, Any]:
-        import faiss
         import numpy as np
 
         faiss_db = getattr(memory_engine, "faiss_db", None)
@@ -211,6 +211,7 @@ class IndexVectorRebuildMixin:
         provider_fingerprint = self.get_provider_fingerprint() + prefix
         remaining_ids = await self._get_document_ids()
 
+        int8 = is_int8(embedding_storage.index)
         temp_index = None
         if temp_path and metadata_path and os.path.exists(temp_path):
             try:
@@ -222,7 +223,7 @@ class IndexVectorRebuildMixin:
                     and int(checkpoint_metadata.get("dimension", 0)) == dimension
                 ):
                     candidate = await asyncio.to_thread(read_index_safe, temp_path)
-                    if int(getattr(candidate, "d", 0)) == dimension:
+                    if candidate.d == dimension and is_int8(candidate) == int8:
                         temp_index = candidate
                         logger.info(f"恢复向量重建检查点: vectors={candidate.ntotal}")
             except Exception as e:
@@ -234,16 +235,9 @@ class IndexVectorRebuildMixin:
             remaining_ids.difference_update(self._get_ids_from_index(temp_index) or ())
             processed = active_count - len(remaining_ids)
         else:
-
-            def allocate_shadow():
-                # FAISS exposes resize, but not reserve, for the flat code buffer.
-                # Shrink only the empty shadow so growth never copies a live index.
-                flat = faiss.IndexFlatL2(dimension)
-                flat.codes.resize(len(remaining_ids) * flat.code_size)
-                flat.codes.resize(0)
-                return faiss.IndexIDMap(flat)
-
-            temp_index = await asyncio.to_thread(allocate_shadow)
+            temp_index = await asyncio.to_thread(
+                new_index, dimension, int8, len(remaining_ids)
+            )
             for stale_path in (temp_path, metadata_path):
                 if stale_path and os.path.exists(stale_path):
                     try:
@@ -299,6 +293,8 @@ class IndexVectorRebuildMixin:
                         raise ValueError(
                             f"Embedding 维度不匹配: 期望 {dimension}，实际 {vectors_array.shape[1]}"
                         )
+                    if not temp_index.is_trained:
+                        calibrate(temp_index, vectors_array)
                     temp_index.add_with_ids(
                         vectors_array, np.asarray(ids, dtype=np.int64)
                     )

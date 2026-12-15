@@ -19,7 +19,7 @@
 3. 每个索引只保留一个延迟落盘任务，连续写入时更新截止时间。
 
 读路径（search）只持有读锁：写盘只读索引，与查询并发安全（本插件只使用
-IndexIDMap(IndexFlatL2)，其查询不在索引上留下可变状态）；读锁的作用仅是
+IndexIDMap(IndexFlatL2 / SQ8)，其查询不在索引上留下可变状态）；读锁的作用仅是
 阻止增删在查询/写盘进行中改动索引（含查询被取消后工作线程仍在跑的场景）。
 
 代价：防抖窗口内进程崩溃会丢失最近几秒未落盘的向量变更。
@@ -39,6 +39,7 @@ from typing import Any
 
 from astrbot.api import logger
 
+from .faiss_precision import calibrate
 from .utils.faiss_path_bridge import needs_bridge, write_index_safe
 
 _PERSISTER_ATTR = "_async_index_persister"
@@ -172,8 +173,12 @@ class AsyncIndexPersister:
                 continue
 
             @functools.wraps(original)
-            async def wrapper(*args, _original=original, **kwargs):
+            async def wrapper(*args, _original=original, _name=name, **kwargs):
                 async with self._index_lock.write():
+                    index = self._storage.index
+                    if _name != "delete" and not getattr(index, "is_trained", True):
+                        key = "vector" if _name == "insert" else "vectors"
+                        calibrate(index, args[0] if args else kwargs[key])
                     return await _original(*args, **kwargs)
 
             setattr(self._storage, name, wrapper)

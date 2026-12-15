@@ -492,6 +492,10 @@
         "index_rebuild_settings": {
             "description": "Index Rebuild",
             "hint": "Control batch size, Embedding request rate, and failure tolerance for the /lmem rebuild-index command. Low-spec cloud servers should keep concurrency small.",
+            "int8_enabled": {
+                "description": "INT8 vector storage (experimental)",
+                "hint": "For normalized dense vectors. Saves memory and disk but may slow searches. Back up first. Reload to convert document and enabled graph indexes. Restore a backup or re-embed to recover original precision."
+            },
             "batch_size": {
                 "description": "Read Batch Size",
                 "hint": "Number of memories read from the documents table per batch. Larger values increase memory peak and affect more entries on failure. Recommended: 25-100. Allowed range: 1-500."

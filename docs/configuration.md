@@ -270,6 +270,7 @@ SQLite 备份会读取已提交的数据。数据库达到 2 GiB 且空闲页少
 
 | 配置项 | 默认 | 说明 |
 | --- | --- | --- |
+| `index_rebuild_settings.int8_enabled` | `false` | 重载时将文档和图谱向量转换为 SQ8 存储 |
 | `index_rebuild_settings.batch_size` | `50` | 每批读取的记忆条数 |
 | `index_rebuild_settings.embedding_batch_size` | `8` | 单次 Embedding 请求包含的文本数量 |
 | `index_rebuild_settings.tasks_limit` | `1` | Embedding 并发上限 |
@@ -278,6 +279,14 @@ SQLite 备份会读取已提交的数据。数据库达到 2 GiB 且空闲页少
 | `index_rebuild_settings.max_failure_ratio` | `0.02` | 允许失败比例 |
 
 如果遇到 API 限流，优先增大 `request_delay`，再降低 `embedding_batch_size`。不要盲目提高并发，索引重建更看重稳定完成。
+
+### INT8 向量存储（实验性）
+
+先备份插件数据，再进入「设置 → 高级设置 → 索引重建」，开启「INT8 向量存储」，保存并重载插件。默认关闭。重载时逐个替换文档索引和已启用的图谱索引。转换直接读取本地向量，不调用嵌入模型。转换期间需预留新旧索引同时存在的空间。
+
+FAISS SQ8 每维存储 1 字节，每个维度独立缩放，查询和距离计算仍使用浮点数。使用首批最多 2,048 条向量校准，适合归一化的稠密向量。后续超出范围的分量可能被截断，排序和阈值判断可能变化，CPU 检索也可能变慢。稀疏或未归一化的向量建议保留 FP32。
+
+关闭后重载会将已有量化值展开为 FP32，无法还原丢失的精度。若要恢复原始精度，关闭并重载后恢复配套备份，或执行 `/lmem rebuild-index full`，启用图谱时再执行 `/lmem rebuild-graph`。重新嵌入可能产生模型费用。
 
 ## 召回追踪
 

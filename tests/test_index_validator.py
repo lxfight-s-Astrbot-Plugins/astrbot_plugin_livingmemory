@@ -236,9 +236,10 @@ async def test_retry_uses_exponential_backoff_without_error_classification(
     assert vectors == [[7.0, 1.0]]
 
 
+@pytest.mark.parametrize("int8", [False, True])
 @pytest.mark.asyncio
 async def test_rebuild_indexes_preserves_documents_and_batches_embeddings(
-    tmp_path: Path,
+    tmp_path: Path, int8: bool,
 ):
     db_path = tmp_path / "memory.db"
     index_path = tmp_path / "memory.index"
@@ -246,6 +247,10 @@ async def test_rebuild_indexes_preserves_documents_and_batches_embeddings(
 
     provider = _DummyEmbeddingProvider()
     memory_engine = _DummyMemoryEngine(db_path, index_path, provider, batch_size=2)
+    if int8:
+        from astrbot_plugin_livingmemory.core.faiss_precision import new_index
+
+        memory_engine.faiss_db.embedding_storage.index = new_index(2, True)
     validator = IndexValidator(str(db_path), faiss_db=memory_engine.faiss_db)
 
     result = await validator.rebuild_indexes(memory_engine=memory_engine)
@@ -261,6 +266,7 @@ async def test_rebuild_indexes_preserves_documents_and_batches_embeddings(
     assert _document_doc_ids(db_path) == [f"legacy-{index}" for index in range(5)]
     assert memory_engine.faiss_db.embedding_storage.index.ntotal == 5
     reopened = faiss.read_index(str(index_path))
+    assert faiss.downcast_index(reopened.index).code_size == (2 if int8 else 8)
     _, ids = reopened.search(np.array([[5.0, 1.0]], dtype=np.float32), 5)
     assert sorted(ids[0]) == [1, 2, 3, 4, 5]
 

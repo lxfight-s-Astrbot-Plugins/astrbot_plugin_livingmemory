@@ -988,6 +988,12 @@
         "hint": "控制 /lmem rebuild-index 的分批大小、Embedding 请求速率和失败容忍度。低配云服务器建议保持较小并发。",
         "type": "object",
         "items": {
+            "int8_enabled": {
+                "description": "INT8 向量存储（实验性）",
+                "hint": "适合归一化稠密向量，节省内存和磁盘，检索可能变慢。先备份数据，重载插件后转换文档和已启用的图谱索引。关闭后需重新嵌入或恢复备份才能恢复原始精度。",
+                "type": "bool",
+                "default": false
+            },
             "batch_size": {
                 "description": "读取批量",
                 "hint": "每批从 documents 表读取的记忆条数。越大内存峰值越高、失败时影响的条数越多，建议 25-100。（允许范围：1–500）",

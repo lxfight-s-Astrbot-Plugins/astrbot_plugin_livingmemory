@@ -170,6 +170,7 @@ class BackupSettings(BaseModel):
 class IndexRebuildSettings(BaseModel):
     """索引重建设置"""
 
+    int8_enabled: bool = False
     batch_size: int = Field(default=50, ge=1, le=500)
     embedding_batch_size: int = Field(default=8, ge=1, le=256)
     tasks_limit: int = Field(default=1, ge=1, le=8)

@@ -419,3 +419,24 @@ async def test_search_uses_bounded_executor_with_single_openmp_thread(tmp_path):
         await persister.aclose()
 
     assert persister._search_executor._shutdown is True
+
+
+@pytest.mark.asyncio
+async def test_int8_batch_preserves_signed_vectors_and_nonsequential_ids(tmp_path):
+    from astrbot_plugin_livingmemory.core.faiss_precision import convert_index, new_index
+
+    storage = _make_storage(tmp_path)
+    storage.index = new_index(storage.dimension, True)
+    persister = install_async_persist(storage, debounce_seconds=600)
+    vectors = np.eye(storage.dimension, dtype=np.float32)[:2]
+    vectors[1] *= -1
+    try:
+        await storage.insert_batch(vectors, [41, 7])
+        await persister.flush_now()
+        loaded = faiss.read_index(storage.path)
+        restored = convert_index(loaded, False)
+        distances, ids = restored.search(vectors, 1)
+        assert list(ids[:, 0]) == [41, 7]
+        assert max(distances[:, 0]) < 0.001
+    finally:
+        await persister.aclose()

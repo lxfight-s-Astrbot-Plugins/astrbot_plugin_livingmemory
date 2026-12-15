@@ -273,6 +273,7 @@ Use that path to check that the database parent directory is available and writa
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `index_rebuild_settings.int8_enabled` | `false` | Store document and graph vectors as SQ8 on reload |
 | `index_rebuild_settings.batch_size` | `50` | Memories read per batch |
 | `index_rebuild_settings.embedding_batch_size` | `8` | Texts per embedding request |
 | `index_rebuild_settings.tasks_limit` | `1` | Embedding concurrency limit |
@@ -281,6 +282,14 @@ Use that path to check that the database parent directory is available and writa
 | `index_rebuild_settings.max_failure_ratio` | `0.02` | Allowed failure ratio |
 
 If you hit API rate limits, increase `request_delay` first, then lower `embedding_batch_size`. Avoid raising concurrency blindly; index rebuilds are more about finishing reliably than finishing aggressively.
+
+### INT8 vector storage (experimental)
+
+Enable **INT8 vector storage** under **Settings → Advanced settings → Index Rebuild**, save, then reload LivingMemory. The setting defaults to off. Back up the plugin data first. Reload converts the document index and the graph index if enabled, replacing each file separately. Conversion reads local vectors without calling an embedding provider. Allow temporary space for both indexes during conversion.
+
+FAISS SQ8 stores one byte per component with a separate scale per dimension. Queries and distances still use floating point. Calibration uses the first batch of up to 2,048 vectors. This mode suits normalized dense embeddings. Later outliers can be clipped, rankings and threshold decisions can change, and CPU searches may be slower. Keep FP32 for sparse or unnormalized embeddings.
+
+Turning the setting off and reloading expands the stored codes to FP32. Lost precision cannot be recovered by this conversion. To recover it, restore a matching backup or run `/lmem rebuild-index full` and, if graph memory is enabled, `/lmem rebuild-graph` after disabling INT8 and reloading. Re-embedding may incur charges.
 
 ## Recall tracing
 

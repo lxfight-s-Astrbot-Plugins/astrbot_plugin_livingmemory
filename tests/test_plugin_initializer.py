@@ -481,3 +481,80 @@ async def test_builtin_tokenizer_keeps_keyword_search_without_host_fts(tmp_path,
         assert not await engine.bm25_retriever.search("咖啡", session_id="s")
     finally:
         await _shutdown_initializer(init)
+
+
+@pytest.mark.asyncio
+async def test_int8_converts_both_indexes_and_preserves_scoped_hits(tmp_path):
+    emb = _RealDimEmbeddingProvider("emb", dim=32)
+    llm = _RealChatProvider("llm")
+    host = _HostContext(embeddings=[emb], llms=[llm], using_llm=llm)
+    for stage, enabled in enumerate((False, True, True, False)):
+        cfg = ConfigManager(
+            {
+                "migration_settings": {"auto_migrate": False},
+                "graph_memory": {"enabled": True},
+                "index_rebuild_settings": {"int8_enabled": enabled},
+            }
+        )
+        init = PluginInitializer(host, cfg, str(tmp_path))
+        try:
+            assert await init.initialize()
+            engine = init.memory_engine
+            if stage == 0:
+                first = await engine.add_memory(
+                    "star bookshop", session_id="a", metadata={"topics": ["books"]}
+                )
+                await engine.add_memory("star bookshop", session_id="b")
+            for db in (init.db, init.graph_db):
+                inner = faiss.downcast_index(db.embedding_storage.index.index)
+                assert inner.code_size == (32 if enabled else 128)
+                assert inner.ntotal > 0
+            hits = await engine.vector_retriever.search(
+                "star bookshop", 5, session_id="a"
+            )
+            assert [hit.doc_id for hit in hits] == [first]
+            assert hits[0].score == pytest.approx(1, abs=0.002)
+            if stage == 1:
+                extra = await engine.add_memory("other", session_id="a")
+                assert await engine.delete_memory(extra)
+            if stage == 2:
+                stored = faiss.read_index(str(tmp_path / "livingmemory.index"))
+                assert faiss.downcast_index(stored.index).code_size == 32
+                assert first in faiss.vector_to_array(stored.id_map)
+        finally:
+            await _shutdown_initializer(init)
+
+
+@pytest.mark.asyncio
+async def test_int8_empty_store_trains_on_first_batch(tmp_path):
+    from astrbot_plugin_livingmemory.core.faiss_precision import is_int8
+
+    emb = _RealDimEmbeddingProvider("emb", dim=64)
+    llm = _RealChatProvider("llm")
+    host = _HostContext(embeddings=[emb], llms=[llm], using_llm=llm)
+    cfg = ConfigManager(
+        {
+            "migration_settings": {"auto_migrate": False},
+            "graph_memory": {"enabled": True},
+            "index_rebuild_settings": {"int8_enabled": True},
+        }
+    )
+    init = PluginInitializer(host, cfg, str(tmp_path))
+    try:
+        assert await init.initialize()
+        doc_id = await init.memory_engine.add_memory(
+            "Coffee at Star Books",
+            session_id="s1",
+            metadata={"topics": ["Coffee", "Star Books"]},
+        )
+        for db in (init.db, init.graph_db):
+            index = db.embedding_storage.index
+            assert is_int8(index)
+            assert index.is_trained and index.ntotal
+        hits = await init.memory_engine.vector_retriever.search(
+            "Coffee at Star Books", k=1
+        )
+        assert hits[0].doc_id == doc_id
+        assert hits[0].score == pytest.approx(1, abs=0.002)
+    finally:
+        await _shutdown_initializer(init)
