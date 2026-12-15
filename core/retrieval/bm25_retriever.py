@@ -21,6 +21,12 @@ from ..processors.text_processor import TextProcessor
 _CJK_RUN = re.compile(r"[一-鿿]+")
 
 
+def is_single_han(query: str) -> bool:
+    """Identify a literal single-character Chinese lookup."""
+    term = query.strip()
+    return len(term) == 1 and _CJK_RUN.fullmatch(term) is not None
+
+
 def with_cjk_bigrams(tokens: list[str], text: str) -> list[str]:
     """在分词结果后追加中文连续段的字符二元组。
 
@@ -202,16 +208,21 @@ class BM25Retriever:
         if not tokens:
             return []
 
-        # 构建FTS5查询: 使用OR连接多个token,提高召回率
-        # 转义特殊字符
-        escaped_tokens = []
-        for token in tokens:
-            # 转义FTS5特殊字符
-            escaped = token.replace('"', '""')
-            escaped_tokens.append(f'"{escaped}"')
-
-        # 使用OR连接所有token
-        fts_query = " OR ".join(escaped_tokens)
+        # The built-in tokenizer emits every character. Keep standalone Han
+        # terms, but avoid OR-ing each character of a longer phrase.
+        if self.text_processor.tokenizer == "builtin":
+            singles = {w for w in _CJK_RUN.findall(query) if len(w) == 1}
+            tokens = [
+                t
+                for t in tokens
+                if len(t) > 1 or t in singles or not _CJK_RUN.fullmatch(t)
+            ]
+        fts_query = " OR ".join(
+            '"' + token.replace('"', '""') + '"' for token in tokens
+        )
+        if is_single_han(query):
+            # Existing CJK bigrams also index the beginning of compound words.
+            fts_query += "*"
 
         # Apply scope and status before LIMIT so other sessions cannot crowd out hits.
         metadata_sql = "CASE WHEN json_valid(d.metadata) THEN d.metadata ELSE '{}' END"

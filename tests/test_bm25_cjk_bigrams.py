@@ -58,3 +58,44 @@ def test_preprocess_for_bm25_includes_cjk_bigrams():
     processor = TextProcessor()
     processed = processor.preprocess_for_bm25("我喜欢在耶加雪菲产区喝咖啡")
     assert "雪菲" in processed.split()
+
+
+@pytest.mark.asyncio
+async def test_single_han_query_finds_existing_compound_without_reindex(tmp_path):
+    from scripts.eval_recall import _build_engine, _close_engine, _insert_memories
+
+    memories = [
+        {"id": "tea", "content": "喝茶喜欢龙井"},
+        {"id": "car", "content": "汽车需要保养"},
+    ]
+    engine, db, persister = await _build_engine(
+        tmp_path, [m["content"] for m in memories]
+    )
+    try:
+        ids = await _insert_memories(engine, memories)
+        results = await engine.search_memories("茶", 5, "s1", None)
+        assert [r.doc_id for r in results] == [ids["tea"]]
+    finally:
+        await _close_engine(engine, db, persister)
+
+
+@pytest.mark.asyncio
+async def test_builtin_phrase_avoids_unrelated_single_character_matches(tmp_path):
+    retriever = BM25Retriever(
+        str(tmp_path / "words.db"), TextProcessor(tokenizer="builtin")
+    )
+    await retriever.initialize()
+    async with retriever._connect() as db:
+        await db.execute(
+            "CREATE TABLE documents(id INTEGER PRIMARY KEY, text TEXT, metadata TEXT)"
+        )
+        await db.executemany(
+            "INSERT INTO documents VALUES (?, ?, '{}')",
+            [(1, "杭州书店"), (2, "苏州园林")],
+        )
+        await db.commit()
+    for i, text in enumerate(("杭州书店", "苏州园林"), 1):
+        await retriever.add_document(i, text)
+    results = await retriever.search("杭州")
+    assert [r.doc_id for r in results] == [1]
+    await retriever.close()

@@ -23,6 +23,8 @@ When AstrBot supplies a caption for an image in the current message, recall can 
 
 <MemoryDiagram mode="recall" />
 
+For a single Chinese character, document search first matches tokens and the start of indexed character pairs. It tries vector search if the keyword lookup finds nothing. For longer Chinese phrases, the built-in tokenizer uses adjacent pairs instead of matching every character independently.
+
 Ranking combines:
 
 | Factor | What it does |
