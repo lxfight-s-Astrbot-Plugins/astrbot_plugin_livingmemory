@@ -239,7 +239,7 @@ class BM25Retriever:
         params.append(max(0, limit))
 
         async with self._reader.connect() as db:
-            cursor = await db.execute(
+            rows = await db.execute_fetchall(
                 f"""
                 SELECT d.id, d.text, {metadata_sql}, bm25({self.fts_table}) AS score
                 FROM {self.fts_table}
@@ -251,7 +251,7 @@ class BM25Retriever:
                 params,
             )
             results = []
-            for doc_id, content, metadata_json, score in await cursor.fetchall():
+            for doc_id, content, metadata_json, score in rows:
                 metadata = json.loads(metadata_json)
                 results.append(
                     BM25Result(

@@ -156,7 +156,7 @@ class GraphStoreReadMixin:
         if len(unique_ids) <= 1:
             return dict.fromkeys(unique_ids, 1.0)
         placeholders = ",".join("?" * len(unique_ids))
-        cursor = await db.execute(
+        rows = await db.execute_fetchall(
             f"""
             SELECT node_id, COUNT(*) AS degree
             FROM (
@@ -170,7 +170,7 @@ class GraphStoreReadMixin:
             """,
             (*unique_ids, *unique_ids),
         )
-        degrees = {int(row[0]): int(row[1]) for row in await cursor.fetchall()}
+        degrees = {int(row[0]): int(row[1]) for row in rows}
         raw = {
             node_id: self._hub_penalty(degrees.get(node_id, 0))
             for node_id in unique_ids
@@ -278,7 +278,7 @@ class GraphStoreReadMixin:
                 filters.append(archived_exclusion)
             where_clause = f"AND {' AND '.join(filters)}" if filters else ""
             try:
-                cursor = await db.execute(
+                rows = await db.execute_fetchall(
                     f"""
                     SELECT ge.id, ge.source_memory_id, ge.content, ge.metadata,
                            ge.entry_type, ge.relation_type, ge.session_id, ge.persona_id,
@@ -291,7 +291,6 @@ class GraphStoreReadMixin:
                     """,
                     (*params, limit),
                 )
-                rows = await cursor.fetchall()
             except Exception as e:
                 logger.warning(f"[GraphStore] FTS 检索失败，已跳过图关键词路: {e}")
                 rows = []
@@ -414,7 +413,7 @@ class GraphStoreReadMixin:
                             for token in short_tokens
                         )
                     )
-                cursor = await db.execute(
+                rows = await db.execute_fetchall(
                     f"""
                     SELECT {columns} FROM graph_nodes
                     WHERE ({" OR ".join(clauses)}) {ownership_filter} {archived_filter}
@@ -423,7 +422,6 @@ class GraphStoreReadMixin:
                     """,
                     (*params, *ownership_params, limit),
                 )
-                rows = await cursor.fetchall()
                 if single_batch:
                     return rows
                 for row in rows:
@@ -469,7 +467,7 @@ class GraphStoreReadMixin:
                 filters.append(archived_exclusion)
             where_clause = f"AND {' AND '.join(filters)}" if filters else ""
             factors = await self._node_hub_factors(db, node_ids)
-            cursor = await db.execute(
+            rows = await db.execute_fetchall(
                 f"""
                 SELECT ge.id, ge.source_memory_id, ge.content, ge.metadata,
                        ge.entry_type, ge.relation_type,
@@ -484,7 +482,6 @@ class GraphStoreReadMixin:
                 """,
                 (*params, max(1, limit) * _EXPANSION_OVERFETCH),
             )
-            rows = await cursor.fetchall()
 
         hits: list[dict[str, Any]] = []
         for row in rows:
@@ -544,7 +541,7 @@ class GraphStoreReadMixin:
             else ""
         )
         async with self._reader.connect() as db:
-            cursor = await db.execute(
+            rows = await db.execute_fetchall(
                 f"""
                 SELECT agg.neighbor_id, agg.total_weight, COALESCE(gn.node_key, '') AS node_key
                 FROM (
@@ -576,7 +573,6 @@ class GraphStoreReadMixin:
                     max(1, limit) * _EXPANSION_OVERFETCH,
                 ),
             )
-            rows = await cursor.fetchall()
             factors = await self._node_hub_factors(db, [int(row[0]) for row in rows])
 
         # Rank by edge weight * hub penalty, tie-breaking on stable node_key
