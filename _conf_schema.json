@@ -345,6 +345,7 @@
                 }
             },
             "injection_method": {
+                "invisible": true,
                 "description": "记忆注入位置",
                 "hint": "记忆以 mark_as_temp 临时片段追加到当前用户消息末尾，由 AstrBot 保存历史时自动过滤，不影响前缀缓存、不写入对话历史。",
                 "type": "string",

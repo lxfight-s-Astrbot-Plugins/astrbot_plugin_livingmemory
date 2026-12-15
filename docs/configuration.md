@@ -114,7 +114,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | `recall_engine.fusion_bm25_weight` | `0.5` | `score` 融合时 BM25 路权重（0–1），向量路为 `1 - 该值` |
 | `recall_engine.recall_candidate_multiplier` | `3` | 融合前每路召回的候选数相对 `k` 的倍数（1–10） |
 | `recall_engine.fusion_agreement_bonus` | `0.25` | 两路都召回且名次接近时的共识奖励强度（0 关闭）；中文集网格显示 0.4–0.6 略优，但英文集 0.25 更稳，故保持默认 |
-| `recall_engine.injection_method` | `extra_user_content` | 记忆注入方式（唯一支持 add-only 临时片段注入） |
+| `recall_engine.injection_method` | `extra_user_content` | 旧配置兼容字段，管理页不再显示。记忆仅作为临时片段注入 |
 | `recall_engine.inject_with_recent_context` | `false` | 结合最近对话检索。简短追问时，若结果未满，可补入同一发言者上一轮的首条有效记忆。 |
 | `recall_engine.search_cache_enabled` | `true` | 是否启用短期检索缓存 |
 | `recall_engine.private_memory_notice_enabled` | `true` | 为 `visibility=private` 且 `disclosed=false` 的记忆追加“用户并不知道”的注入提示；关闭后不追加 |

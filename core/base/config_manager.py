@@ -3,7 +3,6 @@
 集中管理插件配置的加载、验证与访问
 """
 
-import copy
 from typing import Any
 
 from astrbot.api import logger
@@ -25,18 +24,15 @@ class ConfigManager:
         # Keep the host config object even when it is empty: it carries the
         # save_config hook used by the dashboard settings page.
         self._raw_config = user_config if user_config is not None else {}
-        self._config: dict[str, Any] = {}
         self._legacy_injection_warned = False
-        self._load_config()
-
-    def _load_config(self) -> None:
-        """按 Pydantic 模型校验配置；非法配置直接抛出 ConfigurationError。"""
         try:
             config = validate_config(self._raw_config)
         except Exception as exc:
             raise ConfigurationError(f"插件配置无效: {exc}") from exc
-        self._config = config.model_dump()
+        self._set_runtime_config(config.model_dump())
 
+    def _set_runtime_config(self, validated: dict[str, Any]) -> None:
+        self._config = validated
         # 旧注入方式仅为配置兼容保留：运行时统一按 extra_user_content 处理，
         # 只在首次载入时提示一次，避免每次请求刷日志。
         injection_method = self._config["recall_engine"]["injection_method"]
@@ -52,10 +48,8 @@ class ConfigManager:
     def apply_updates(self, updates: dict[str, Any]) -> dict[str, Any]:
         """Validate and persist flat dotted-path config updates.
 
-        The candidate config is validated against the Pydantic model before
-        anything is written, so an invalid value is rejected instead of being
-        clamped or silently discarded. Values are then deep-set into the host
-        plugin config, saved with its ``save_config`` hook and reloaded.
+        Only the affected branches are copied. The validated result supplies
+        both the persisted values and the runtime configuration.
 
         Args:
             updates: Mapping of dotted path (e.g. ``recall_engine.top_k``) to value.
@@ -73,40 +67,36 @@ class ConfigManager:
         if not isinstance(raw_config, dict):
             raise RuntimeError("插件配置对象不可写")
 
-        candidate = copy.deepcopy(dict(raw_config))
-        for path, value in updates.items():
-            parts = str(path).split(".")
-            target = candidate
-            for part in parts[:-1]:
-                child = target.get(part)
-                if not isinstance(child, dict):
-                    child = {}
-                    target[part] = child
-                target = child
-            target[parts[-1]] = value
-
-        # 非法值在这里抛出 ValidationError（ValueError 子类），不写入宿主配置
-        validated = validate_config(candidate).model_dump()
-
-        for path in updates:
-            parts = str(path).split(".")
-            value: Any = validated
-            for part in parts:
-                value = value.get(part) if isinstance(value, dict) else None
-            target = raw_config
-            for part in parts[:-1]:
-                child = target.get(part)
-                if not isinstance(child, dict):
-                    child = {}
-                    target[part] = child
-                target = child
-            target[parts[-1]] = value
-
         save_config = getattr(raw_config, "save_config", None)
         if not callable(save_config):
             raise RuntimeError("当前宿主配置对象不支持保存")
+
+        candidate = dict(raw_config)
+        paths = []
+        for path, value in updates.items():
+            parts = path.split(".")
+            paths.append(parts)
+            target = candidate
+            source = raw_config
+            for part in parts[:-1]:
+                original = source.get(part)
+                if target.get(part) is original:
+                    target[part] = dict(original) if isinstance(original, dict) else {}
+                target = target[part]
+                source = original or {}
+            target[parts[-1]] = value
+
+        validated = validate_config(candidate).model_dump()
+        for parts in paths:
+            branch, normalized = candidate, validated
+            for part in parts[:-1]:
+                branch, normalized = branch[part], normalized[part]
+            key = parts[-1]
+            branch[key] = normalized[key]
+
+        raw_config.update({parts[0]: candidate[parts[0]] for parts in paths})
         save_config()
-        self._load_config()
+        self._set_runtime_config(validated)
         return self.get_all()
 
     def get(self, key: str, default: Any = None) -> Any:
@@ -120,16 +110,11 @@ class ConfigManager:
         Returns:
             配置值
         """
-        keys = key.split(".")
         value = self._config
-
-        for k in keys:
-            if isinstance(value, dict):
-                value = value.get(k)
-                if value is None:
-                    return default
-            else:
+        for k in key.split("."):
+            if not isinstance(value, dict):
                 return default
+            value = value.get(k)
 
         return value if value is not None else default
 
