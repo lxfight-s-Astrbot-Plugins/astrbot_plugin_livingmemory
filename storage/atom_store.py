@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
@@ -113,8 +114,8 @@ class AtomStore:
             return payload
         return json.dumps(payload if payload is not None else {}, ensure_ascii=False)
 
-    async def initialize(self) -> None:
-        """Create tables for memory atoms."""
+    async def initialize(self, *, sync_fts: bool = True) -> None:
+        """Keep tables available for maintenance even when atom search is off."""
         async with self._connect() as db:
             await db.execute("PRAGMA foreign_keys = ON")
             await db.execute(
@@ -185,7 +186,8 @@ class AtomStore:
             )
             # FTS 表是后加能力：旧库存量原子没有对应 FTS 行，且历史格式是
             # 源文本原样写入。这里按当前分词格式与「非 forgotten」原子对账。
-            await self._sync_fts_index(db)
+            if sync_fts:
+                await self._sync_fts_index(db)
             await db.commit()
 
     async def _sync_fts_index(self, db: aiosqlite.Connection) -> None:
@@ -200,17 +202,15 @@ class AtomStore:
         )
         row = await cursor.fetchone()
         stored_format = row[0] if row else None
-        # forgotten 原子会被 forget_expired_atoms 有意移出 FTS，不能计入期望行数，
-        # 否则每次启动都会误判不一致并全量重建（并把 forgotten 原子写回索引）。
-        cursor = await db.execute(
-            "SELECT COUNT(*) FROM memory_atoms WHERE status != ?",
-            (AtomStatus.FORGOTTEN.value,),
-        )
-        expected_count = int((await cursor.fetchone())[0])
-
         if stored_format == expected_format:
-            cursor = await db.execute("SELECT COUNT(*) FROM memory_atoms_fts")
-            fts_count = int((await cursor.fetchone())[0])
+            # Forgotten atoms intentionally have no FTS row. Read both counts
+            # in one snapshot only when a format migration is not already due.
+            counts = await db.execute_fetchall(
+                "SELECT (SELECT COUNT(*) FROM memory_atoms WHERE status != ?), "
+                "(SELECT COUNT(*) FROM memory_atoms_fts)",
+                (AtomStatus.FORGOTTEN.value,),
+            )
+            expected_count, fts_count = counts[0]
             if fts_count == expected_count:
                 return
             logger.info(
@@ -231,20 +231,21 @@ class AtomStore:
             "SELECT id, content FROM memory_atoms WHERE status != ? ORDER BY id",
             (AtomStatus.FORGOTTEN.value,),
         )
-        rows = await cursor.fetchall()
-        batch: list[tuple[int, str]] = []
-        for atom_id, content in rows:
-            batch.append((int(atom_id), await self._fts_content(str(content))))
-            if len(batch) >= self._SQLITE_BATCH_SIZE:
+        async with cursor:
+            while rows := await cursor.fetchmany(self._SQLITE_BATCH_SIZE):
+                batch = rows
+                if self._text_processor is not None:
+                    # Rebuild in bounded batches without filling the query token cache.
+                    tokens = await asyncio.to_thread(
+                        self._text_processor.tokenize_batch, [text for _, text in rows]
+                    )
+                    batch = [
+                        (row[0], " ".join(words)) for row, words in zip(rows, tokens)
+                    ]
                 await db.executemany(
                     "INSERT INTO memory_atoms_fts(atom_id, content) VALUES (?, ?)",
                     batch,
                 )
-                batch.clear()
-        if batch:
-            await db.executemany(
-                "INSERT INTO memory_atoms_fts(atom_id, content) VALUES (?, ?)", batch
-            )
 
     async def insert(self, atom: MemoryAtom) -> int:
         """Insert a new atom and return its id. Updates atom.atom_id in place."""

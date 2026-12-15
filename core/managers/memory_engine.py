@@ -325,7 +325,7 @@ class MemoryEngine:
             cache_reads=True,
             text_processor=self.text_processor,
         )
-        await self.atom_store.initialize()
+        await self.atom_store.initialize(sync_fts=self.atom_enabled)
 
         if self.atom_enabled:
             self.atom_lifecycle_manager = AtomLifecycleManager(

@@ -196,3 +196,23 @@ async def test_search_fts_prefers_and_matches_and_backfills_or_without_duplicate
         assert 101 in parent_ids
     finally:
         await store.close()
+
+
+@pytest.mark.asyncio
+async def test_disabled_atoms_defer_backfill_and_still_allow_parent_deletion(tmp_path):
+    store = AtomStore(str(tmp_path / "paused.db"))
+    await store.initialize()
+    await _insert_atom(store, "remove", parent_memory_id=1)
+    await _insert_atom(store, "keep", parent_memory_id=2)
+    async with store._connect() as db:
+        await db.execute("DELETE FROM memory_atoms_fts")
+        await db.commit()
+
+    await store.initialize(sync_fts=False)
+    assert await store.delete_by_parent(1) == 1
+    async with store._connect() as db:
+        assert not await db.execute_fetchall("SELECT atom_id FROM memory_atoms_fts")
+
+    await store.initialize()
+    assert [atom.content for atom in await store.search_fts("keep")] == ["keep"]
+    await store.close()
