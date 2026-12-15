@@ -82,14 +82,14 @@ class GraphKeywordRetriever:
             session_id=session_id,
             persona_id=persona_id,
         )
-        matched_nodes = await self.graph_store.search_nodes_by_tokens(
+        matched_node_ids = await self.graph_store.search_node_ids_by_tokens(
             tokens=tokens,
             limit=max(limit * 3, 12),
         )
-        matched_node_ids = [item["id"] for item in matched_nodes]
+        expansion_limit = max(self.expansion_limit, limit * 3)
         expansion_hits = await self.graph_store.get_entries_for_node_ids(
             node_ids=matched_node_ids,
-            limit=max(self.expansion_limit, limit * 3),
+            limit=expansion_limit,
             session_id=session_id,
             persona_id=persona_id,
         )
@@ -98,17 +98,11 @@ class GraphKeywordRetriever:
         if matched_node_ids:
             first_hop_node_ids = await self.graph_store.get_neighbor_node_ids(
                 node_ids=matched_node_ids,
-                limit=max(self.expansion_limit, limit * 3),
+                limit=expansion_limit,
             )
-            matched_node_set = set(matched_node_ids)
-            first_hop_node_ids = [
-                node_id
-                for node_id in first_hop_node_ids
-                if node_id not in matched_node_set
-            ]
             edge_neighbor_hits = await self.graph_store.get_entries_for_node_ids(
                 node_ids=first_hop_node_ids,
-                limit=max(self.expansion_limit, limit * 3),
+                limit=expansion_limit,
                 session_id=session_id,
                 persona_id=persona_id,
             )
@@ -116,9 +110,9 @@ class GraphKeywordRetriever:
             if self.expansion_hops >= 2 and first_hop_node_ids:
                 second_hop_node_ids = await self.graph_store.get_neighbor_node_ids(
                     node_ids=first_hop_node_ids,
-                    limit=max(self.expansion_limit, limit * 3),
+                    limit=expansion_limit,
                 )
-                excluded_node_ids = matched_node_set | set(first_hop_node_ids)
+                excluded_node_ids = set(matched_node_ids)
                 second_hop_node_ids = [
                     node_id
                     for node_id in second_hop_node_ids
@@ -126,7 +120,7 @@ class GraphKeywordRetriever:
                 ]
                 second_hop_hits = await self.graph_store.get_entries_for_node_ids(
                     node_ids=second_hop_node_ids,
-                    limit=max(self.expansion_limit, limit * 3),
+                    limit=expansion_limit,
                     session_id=session_id,
                     persona_id=persona_id,
                 )
@@ -136,12 +130,12 @@ class GraphKeywordRetriever:
         def merge_hit(hit: dict[str, Any], weight: float, match_source: str) -> None:
             doc_id = int(hit["source_memory_id"])
             weighted_score = max(0.0, min(1.0, float(hit["score"]) * weight))
-            hit_metadata = dict(hit.get("metadata") or {})
-            hit_metadata["graph_match_source"] = match_source
-            hit_metadata["graph_entry_type"] = hit.get("entry_type")
-            hit_metadata["graph_relation_type"] = hit.get("relation_type")
             current = aggregated.get(doc_id)
             if current is None or weighted_score > current.score:
+                hit_metadata = dict(hit.get("metadata") or {})
+                hit_metadata["graph_match_source"] = match_source
+                hit_metadata["graph_entry_type"] = hit.get("entry_type")
+                hit_metadata["graph_relation_type"] = hit.get("relation_type")
                 aggregated[doc_id] = GraphKeywordResult(
                     doc_id=doc_id,
                     score=weighted_score,

@@ -152,8 +152,9 @@ class GraphStoreReadMixin:
             Mapping ``node_id -> factor`` in ``(0, 1]``; missing nodes mean degree 0.
         """
         unique_ids = sorted({int(node_id) for node_id in node_ids})
-        if not unique_ids:
-            return {}
+        # A single factor always normalizes to one.
+        if len(unique_ids) <= 1:
+            return dict.fromkeys(unique_ids, 1.0)
         placeholders = ",".join("?" * len(unique_ids))
         cursor = await db.execute(
             f"""
@@ -174,7 +175,7 @@ class GraphStoreReadMixin:
             node_id: self._hub_penalty(degrees.get(node_id, 0))
             for node_id in unique_ids
         }
-        peak = max(raw.values(), default=1.0) or 1.0
+        peak = max(raw.values())
         return {node_id: value / peak for node_id, value in raw.items()}
 
     async def list_vector_doc_ids(self) -> list[int]:
@@ -323,16 +324,36 @@ class GraphStoreReadMixin:
             )
         return hits
 
+    async def search_node_ids_by_tokens(
+        self, tokens: list[str], limit: int
+    ) -> list[int]:
+        """Retrieve ordered node IDs for expansion without loading display metadata."""
+        rows = await self._matching_nodes(tokens, limit, ids_only=True)
+        return [row["id"] for row in rows]
+
     async def search_nodes_by_tokens(
         self, tokens: list[str], limit: int = 20
     ) -> list[dict[str, Any]]:
-        """Find graph nodes whose canonical values overlap query tokens.
+        """Return the full node records used by graph views."""
+        rows = await self._matching_nodes(tokens, limit, ids_only=False)
+        return [
+            {
+                "id": int(row["id"]),
+                "node_key": row["node_key"],
+                "node_type": row["node_type"],
+                "node_value": row["node_value"],
+                "canonical_value": row["canonical_value"],
+                "metadata": safe_json_dict(row["metadata"]),
+            }
+            for row in rows
+        ]
 
-        归档过滤用相关 NOT EXISTS：只对命中的节点探测其入口，避免每次召回
-        都扫一遍全部 ``graph_entry_nodes``；库里没有归档记忆时跳过图关联检查。
-        """
-        normalized_tokens = list(dict.fromkeys(str(token).strip() for token in tokens))
-        normalized_tokens = [token for token in normalized_tokens if token]
+    async def _matching_nodes(
+        self, tokens: list[str], limit: int, *, ids_only: bool
+    ) -> list[aiosqlite.Row]:
+        normalized_tokens = list(
+            dict.fromkeys(t for token in tokens if (t := token.strip()))
+        )
         if not normalized_tokens:
             return []
 
@@ -344,6 +365,10 @@ class GraphStoreReadMixin:
             if ownership_params
             else ""
         )
+        single_batch = len(normalized_tokens) <= self._NODE_TOKEN_QUERY_BATCH_SIZE
+        columns = "id, node_key, node_type, node_value, canonical_value, metadata"
+        if ids_only:
+            columns = "id" if single_batch else "id, node_key, canonical_value"
         rows_by_id: dict[int, aiosqlite.Row] = {}
         async with self._reader.connect() as db:
             db.row_factory = aiosqlite.Row
@@ -391,32 +416,23 @@ class GraphStoreReadMixin:
                     )
                 cursor = await db.execute(
                     f"""
-                    SELECT id, node_key, node_type, node_value, canonical_value, metadata
-                    FROM graph_nodes
+                    SELECT {columns} FROM graph_nodes
                     WHERE ({" OR ".join(clauses)}) {ownership_filter} {archived_filter}
                     ORDER BY LENGTH(canonical_value) ASC, node_key ASC
                     LIMIT ?
                     """,
                     (*params, *ownership_params, limit),
                 )
-                for row in await cursor.fetchall():
-                    rows_by_id.setdefault(int(row["id"]), row)
+                rows = await cursor.fetchall()
+                if single_batch:
+                    return rows
+                for row in rows:
+                    rows_by_id.setdefault(row["id"], row)
 
-        rows = sorted(
+        return sorted(
             rows_by_id.values(),
             key=lambda row: (len(str(row["canonical_value"])), str(row["node_key"])),
         )[:limit]
-        return [
-            {
-                "id": int(row["id"]),
-                "node_key": row["node_key"],
-                "node_type": row["node_type"],
-                "node_value": row["node_value"],
-                "canonical_value": row["canonical_value"],
-                "metadata": safe_json_dict(row["metadata"]),
-            }
-            for row in rows
-        ]
 
     async def get_entries_for_node_ids(
         self,
@@ -472,7 +488,6 @@ class GraphStoreReadMixin:
 
         hits: list[dict[str, Any]] = []
         for row in rows:
-            metadata = safe_json_dict(row["metadata"])
             linked_node_ids = [
                 int(value)
                 for value in str(row["linked_node_ids"] or "").split(",")
@@ -490,7 +505,7 @@ class GraphStoreReadMixin:
                     "entry_id": int(row["id"]),
                     "source_memory_id": int(row["source_memory_id"]),
                     "content": row["content"],
-                    "metadata": metadata,
+                    "metadata": row["metadata"],
                     "entry_type": row["entry_type"],
                     "relation_type": row["relation_type"],
                     "score": min(1.0, base_score * penalty),
@@ -504,7 +519,10 @@ class GraphStoreReadMixin:
             key=lambda hit: (hit["score"], hit["source_memory_id"], hit["content"]),
             reverse=True,
         )
-        return hits[: max(1, limit)]
+        del hits[max(1, limit) :]
+        for hit in hits:
+            hit["metadata"] = safe_json_dict(hit["metadata"])
+        return hits
 
     async def get_neighbor_node_ids(
         self,
