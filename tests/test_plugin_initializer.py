@@ -13,6 +13,7 @@ import faiss
 import numpy as np
 import pytest
 import astrbot_plugin_livingmemory.core.plugin_initializer_faiss as faiss_mod
+import astrbot_plugin_livingmemory.core.plugin_initializer_providers as providers_mod
 from astrbot.core.provider.entities import LLMResponse, ProviderMeta
 from astrbot.core.provider.provider import EmbeddingProvider, Provider
 from astrbot_plugin_livingmemory.core.base.config_manager import ConfigManager
@@ -335,6 +336,35 @@ async def test_initialize_rebuilds_stale_faiss_index_on_dimension_mismatch(
         assert any(hit.doc_id == doc_id for hit in hits)
     finally:
         await _shutdown_initializer(init)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ready", [True, False])
+async def test_provider_check_after_last_sleep(monkeypatch, tmp_path, ready):
+    """The host may register providers while the final poll is suspended."""
+    host = _HostContext()
+    cfg = ConfigManager({"provider_settings": {"embedding_provider_id": "emb"}})
+    init = PluginInitializer(host, cfg, str(tmp_path))
+    emb, llm = _RealDimEmbeddingProvider(), _RealChatProvider()
+    now = 0.0
+
+    async def delayed_wakeup(delay):
+        nonlocal now
+        assert now == 0.0
+        now = delay + 5.0
+        host.provider_manager.inst_map["emb"] = emb
+        if ready:
+            host._llms.append(llm)
+            host._using_llm = llm
+
+    monkeypatch.setattr(providers_mod, "asyncio", SimpleNamespace(sleep=delayed_wakeup))
+    clock = SimpleNamespace(time=lambda: now, monotonic=lambda: now)
+    monkeypatch.setattr(providers_mod, "time", clock)
+
+    assert await init._wait_for_providers_non_blocking() is ready
+    assert init._providers_ready is ready
+    assert init.embedding_provider is emb
+    assert init.llm_provider is (llm if ready else None)
 
 
 @pytest.mark.asyncio
