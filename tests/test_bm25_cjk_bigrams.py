@@ -62,21 +62,24 @@ def test_preprocess_for_bm25_includes_cjk_bigrams():
 
 @pytest.mark.asyncio
 async def test_single_han_query_finds_existing_compound_without_reindex(tmp_path):
-    from scripts.eval_recall import _build_engine, _close_engine, _insert_memories
+    from scripts.eval_recall import LocalEmbedding, _insert_memories
+    from tests.real_engine_support import close_engine, make_engine
 
     memories = [
         {"id": "tea", "content": "喝茶喜欢龙井"},
         {"id": "car", "content": "汽车需要保养"},
     ]
-    engine, db, persister = await _build_engine(
-        tmp_path, [m["content"] for m in memories]
+    engine, db = await make_engine(
+        tmp_path,
+        config={"min_similarity_for_retrieval": 0.45},
+        embedding_provider=LocalEmbedding([m["content"] for m in memories]),
     )
     try:
         ids = await _insert_memories(engine, memories)
         results = await engine.search_memories("茶", 5, "s1", None)
         assert [r.doc_id for r in results] == [ids["tea"]]
     finally:
-        await _close_engine(engine, db, persister)
+        await close_engine(engine, db)
 
 
 @pytest.mark.asyncio
