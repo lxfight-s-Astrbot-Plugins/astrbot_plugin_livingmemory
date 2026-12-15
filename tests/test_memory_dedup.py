@@ -444,3 +444,77 @@ async def test_precomputed_embedding_insert_is_searchable(tmp_path) -> None:
     finally:
         await engine.close()
         await faiss_db.close()
+
+
+@pytest.mark.asyncio
+async def test_opposite_preference_is_not_a_duplicate_even_at_identical_similarity(tmp_path):
+    old, new = "饮品。 | 用户喜欢喝茶", "近况。 | 用户现在不喜欢喝茶了"
+    provider = _CountingEmbeddingProvider({old: _unit_vec(0), new: _unit_vec(0)})
+    engine, db = await _make_real_engine(tmp_path, provider)
+    try:
+        await engine.add_memory(old, session_id="s")
+        assert await engine.find_similar_memory(new, session_id="s") is None
+    finally:
+        await engine.close()
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_superseded_record_cannot_win_dedup_or_recent_filler(tmp_path):
+    provider = _CountingEmbeddingProvider({"周五": _unit_vec(0), "周六": _unit_vec(1.4)})
+    engine, db = await _make_real_engine(tmp_path, provider)
+    try:
+        old = await engine.add_memory("周五", session_id="s")
+        await engine.add_memory("周六", session_id="s", metadata={"superseded_memory_ids": [old]})
+        assert await engine.find_similar_memory("周五", session_id="s") is None
+        recent = await engine._get_recent_memory_results(5, "s", None)
+        assert old not in [m.doc_id for m in recent]
+    finally:
+        await engine.close()
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_correction_cannot_hide_another_scope_or_persona(tmp_path):
+    engine, db = await _make_real_engine(tmp_path, _CountingEmbeddingProvider({}))
+    try:
+        other = await engine.add_memory("周五", "other", "p")
+        persona = await engine.add_memory("周五", "s", "other")
+        await engine.add_memory("周六", "s", "p", metadata={"superseded_memory_ids": [other, persona]})
+        for target in (other, persona):
+            assert "superseded_by" not in safe_json_dict((await engine.get_memory(target))["metadata"])
+    finally:
+        await engine.close()
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_explicit_summary_correction_survives_near_duplicate_matching(tmp_path):
+    from tests.real_engine_support import make_handler_bundle
+
+    old, new = "用户约定周五下午在书店见面。", "用户改为周六下午在书店见面。"
+    provider = _CountingEmbeddingProvider({old: _unit_vec(0), new: _unit_vec(0)})
+    engine, db = await _make_real_engine(tmp_path / "engine", provider)
+
+    class Summaries:
+        async def text_chat(self, *args, **kwargs):
+            data = {"summary": new, "topics": ["约定"], "importance": 0.8,
+                    "key_facts": ["周六下午见面"], "superseded_memory_ids": [old_id]}
+            return LLMResponse(role="assistant", completion_text=json.dumps(data, ensure_ascii=False))
+
+    sid = "test:FriendMessage:u1"
+    old_id = await engine.add_memory(old, sid, None, metadata={"adapter_id": "test-inst"})
+    handler, manager, store = await make_handler_bundle(
+        tmp_path, memory_engine=engine, host=HostContext(persona_id=None), llm_provider=Summaries()
+    )
+    try:
+        await _run_reflection_round(handler, sid, "见面改到周六下午", "好，周六见")
+        previous = await engine.get_memory(old_id)
+        replacement_id = safe_json_dict(previous["metadata"])["superseded_by"]
+        replacement = await engine.get_memory(replacement_id)
+        assert previous["text"] == old
+        assert new in replacement["text"]
+        assert old not in replacement["text"]
+        assert safe_json_dict(replacement["metadata"])["superseded_memory_ids"] == [old_id]
+    finally:
+        await close_handler(handler, manager, store, engine, db)

@@ -658,7 +658,8 @@ class MemoryRecallService(EngineService):
             conditions = [clause]
         else:
             conditions = [
-                "COALESCE(json_extract(metadata, '$.status'), 'active') = 'active'"
+                "COALESCE(json_extract(metadata, '$.status'), 'active') = 'active'",
+                "json_extract(metadata, '$.superseded_by') IS NULL",
             ]
             params = []
         scope_clause, scope_params = memory_scope_sql(

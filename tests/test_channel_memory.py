@@ -239,7 +239,7 @@ async def _make_channel_handler(tmp_path: Path):
         store=store, max_cache_size=10, context_window_size=20, session_ttl=3600
     )
     engine = Mock()
-    engine.find_similar_memory = AsyncMock(return_value=None)
+    engine.find_similar_memory = AsyncMock(return_value=(None, None))
     engine.add_memory = AsyncMock(return_value=1)
     config_manager = ConfigManager(_config())
     handler = EventHandler(

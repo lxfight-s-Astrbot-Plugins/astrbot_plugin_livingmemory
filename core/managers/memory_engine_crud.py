@@ -143,6 +143,7 @@ class MemoryCrudService(EngineService):
                 self.config.get("adapter_instances"),
             )
         )
+        superseded_ids = full_metadata.pop("superseded_memory_ids", None)
         doc_id = await self.index_writer.add_memory(
             content, full_metadata, embedding=embedding
         )
@@ -151,7 +152,6 @@ class MemoryCrudService(EngineService):
         )
         await self._index_memory_graph(doc_id, content, full_metadata, atoms)
         await self._persist_memory_source(doc_id, source_messages)
-        superseded_ids = full_metadata.get("superseded_memory_ids")
         if superseded_ids:
             await self.mark_memories_superseded(superseded_ids, doc_id)
         self._invalidate_search_cache()
@@ -380,9 +380,6 @@ class MemoryCrudService(EngineService):
             metadata_updates.update(updates["metadata"])
 
         if metadata_updates:
-            # 确保 current_metadata 是字典（再次检查）
-            current_metadata = safe_json_dict(current_metadata)
-
             # 合并元数据
             current_metadata.update(metadata_updates)
             current_metadata["updated_at"] = time.time()
@@ -592,38 +589,39 @@ class MemoryCrudService(EngineService):
         Returns:
             int: 实际标记成功的记忆条数。
         """
-        if self.db_connection is None:
+        replacement = await self.get_memory(by_memory_id)
+        if not replacement:
             return 0
-        marked = 0
+        owner = safe_json_dict(replacement["metadata"])
+        marked = []
         now = time.time()
-        for memory_id in memory_ids:
+        for memory_id in dict.fromkeys(memory_ids):
             if memory_id == by_memory_id:
                 continue
             try:
-                updated = await self.update_memory(
-                    int(memory_id),
-                    {
-                        "metadata": {
-                            "superseded_by": int(by_memory_id),
-                            "superseded_at": now,
-                        }
-                    },
-                )
-            except asyncio.CancelledError:
-                raise
+                previous = await self.get_memory(memory_id)
+                if not previous:
+                    continue
+                meta = safe_json_dict(previous["metadata"])
+                if meta.get("superseded_by") is not None or any(
+                    meta.get(key) != owner.get(key)
+                    for key in ("session_id", "persona_id", "adapter_id")
+                ):
+                    continue
+                if await self.index_writer.update_metadata(
+                    memory_id, {"superseded_by": by_memory_id, "superseded_at": now}
+                ):
+                    marked.append(memory_id)
             except Exception:
                 logger.warning(
-                    f"[MemoryEngine] 标记被取代记忆失败 (memory_id={memory_id})",
-                    exc_info=True,
+                    "Could not supersede memory %s", memory_id, exc_info=True
                 )
-                continue
-            if updated:
-                marked += 1
         if marked:
-            logger.info(
-                f"[MemoryEngine] 已标记 {marked} 条被取代记忆 (superseded_by={by_memory_id})"
+            self._invalidate_search_cache()
+            await self.index_writer.update_metadata(
+                by_memory_id, {"superseded_memory_ids": marked}
             )
-        return marked
+        return len(marked)
 
     async def merge_duplicate_memory(
         self,
@@ -740,7 +738,12 @@ class MemoryCrudService(EngineService):
             combined: list[dict[str, Any]] = []
             seen: set[str] = set()
             for item in [*existing_sources, *source_messages]:
-                key = json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)
+                key = json.dumps(
+                    item.strip() if isinstance(item, str) else item,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    default=str,
+                )
                 if key in seen:
                     continue
                 seen.add(key)
@@ -842,7 +845,12 @@ class MemoryCrudService(EngineService):
         merged: list[Any] = []
         seen: set[str] = set()
         for item in [*(existing or []), *(incoming or [])]:
-            key = json.dumps(item, ensure_ascii=False, sort_keys=True, default=str)
+            key = json.dumps(
+                item.strip() if isinstance(item, str) else item,
+                ensure_ascii=False,
+                sort_keys=True,
+                default=str,
+            )
             if key in seen:
                 continue
             seen.add(key)

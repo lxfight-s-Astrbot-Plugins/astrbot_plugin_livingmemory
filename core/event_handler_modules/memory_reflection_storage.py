@@ -56,61 +56,40 @@ class MemoryReflectionStorageMixin:
             if engine is None:
                 return None, False, None
 
-            enabled = True
-            threshold = 0.92
-            limit = 5
-            try:
-                enabled = bool(self.config_manager.get("memory_dedup.enabled", True))
-                threshold = float(
-                    self.config_manager.get("memory_dedup.similarity_threshold", 0.92)
-                    or 0.92
-                )
-                limit = int(
-                    self.config_manager.get("memory_dedup.max_candidates", 5) or 5
-                )
-            except (TypeError, ValueError):
-                enabled, threshold, limit = True, 0.92, 5
+            dedup = self.config_manager.get_section("memory_dedup")
+            corrections = metadata.get("superseded_memory_ids")
+            if corrections:
+                # The old memory must stay visible until this window commits.
+                metadata = dict(metadata)
+                del metadata["superseded_memory_ids"]
 
             # 去重检测算过的查询向量直接复用给写入路径，避免同一文本二次 embedding
             embedding: list[float] | None = None
-            if enabled:
-                try:
-                    similar = await engine.find_similar_memory(
-                        content,
-                        session_id=memory_scope,
-                        persona_id=persona_id,
-                        threshold=threshold,
-                        limit=limit,
-                        return_embedding=True,
+            if not corrections and dedup["enabled"]:
+                duplicate, embedding = await engine.find_similar_memory(
+                    content,
+                    session_id=memory_scope,
+                    persona_id=persona_id,
+                    threshold=dedup["similarity_threshold"],
+                    limit=dedup["max_candidates"],
+                    return_embedding=True,
+                )
+                if duplicate is not None:
+                    merged_id = await engine.merge_duplicate_memory(
+                        int(duplicate["id"]),
+                        content=content,
+                        importance=importance,
+                        metadata=metadata,
+                        atoms=atoms,
+                        source_messages=source_messages,
                     )
-                    # 兼容不支持 return_embedding 的旧引擎/测试替身
-                    duplicate, embedding = (
-                        similar if isinstance(similar, tuple) else (similar, None)
-                    )
-                    if duplicate is not None:
-                        merged_id = await engine.merge_duplicate_memory(
-                            int(duplicate["id"]),
-                            content=content,
-                            importance=importance,
-                            metadata=metadata,
-                            atoms=atoms,
-                            source_messages=source_messages,
+                    if merged_id is not None:
+                        return (
+                            int(merged_id),
+                            False,
+                            float(duplicate.get("similarity") or 0.0),
                         )
-                        if merged_id is not None:
-                            return (
-                                int(merged_id),
-                                False,
-                                float(duplicate.get("similarity") or 0.0),
-                            )
-                        logger.warning(
-                            f"[{session_id}] 近重复记忆合并失败，改为新增记忆"
-                        )
-                except asyncio.CancelledError:
-                    raise
-                except Exception:
-                    logger.warning(
-                        f"[{session_id}] 近重复检测不可用，按新记忆写入", exc_info=True
-                    )
+                    logger.warning(f"[{session_id}] 近重复记忆合并失败，改为新增记忆")
 
             memory_id = await engine.add_memory(
                 content=content,
@@ -207,6 +186,7 @@ class MemoryReflectionStorageMixin:
         # 记忆 id 在 try 外初始化：取消可能发生在赋值之前，异常分支需要它
         memory_id: int | None = None
         memory_created = False
+        cancelled_after_commit = False
         # 档案增量更新：先与 documents metadata 分离，提交成功后再生效
         profile_updates: list[dict[str, Any]] = []
         async with OperationContext("记忆存储", session_id):
@@ -384,7 +364,8 @@ class MemoryReflectionStorageMixin:
                     session_id, history_messages[-1], expected_revision
                 )
             except SummaryCommittedCancelled:
-                raise
+                committed = True
+                cancelled_after_commit = True
             except asyncio.CancelledError:
                 if memory_id is not None and memory_created:
                     await asyncio.shield(
@@ -405,6 +386,14 @@ class MemoryReflectionStorageMixin:
                 if memory_id is not None and memory_created:
                     await self._compensate_rolled_back_memory(session_id, memory_id)
                 return False
+
+            if memory_id is not None and metadata.get("superseded_memory_ids"):
+                await self.memory_engine.mark_memories_superseded(
+                    metadata["superseded_memory_ids"], memory_id
+                )
+
+            if cancelled_after_commit:
+                raise SummaryCommittedCancelled()
 
             # Profile work cannot undo a durable summary or reschedule its window.
             if memory_id is not None and profile_updates:
