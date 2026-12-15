@@ -14,6 +14,7 @@ import aiosqlite
 from astrbot.api import logger
 
 from ..core.models.conversation_models import Message, Session, serialize_to_json
+from ..core.utils.json_utils import safe_json_dict
 from .conversation_store_maintenance import ConversationStoreMaintenanceMixin
 from .sqlite_connection import open_connection
 
@@ -210,6 +211,17 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
                 "metadata": row["metadata"],
             }
         )
+
+    async def get_summary_state(self, session_id: str) -> tuple[int, dict]:
+        """Read the current count and progress together, without loading participants."""
+        rows = await self.connection.execute_fetchall(
+            "SELECT message_count, metadata FROM sessions WHERE session_id = ?",
+            (session_id,),
+        )
+        if not rows:
+            return 0, {}
+        count, metadata = rows[0]
+        return count, safe_json_dict(metadata)
 
     async def update_session_activity(self, session_id: str) -> None:
         """

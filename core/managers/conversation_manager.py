@@ -761,14 +761,11 @@ class ConversationManager:
         """Capture the revision, bounds and requested history before yielding to the user."""
         async with self._session_lock(session_id):
             revision = self._session_revisions.get(session_id, 0)
-            session = await self.store.get_session(session_id)
-            if session is None:
-                return revision, 0, 0, []
-            total = session.message_count
+            total, metadata = await self.store.get_summary_state(session_id)
             start = (
                 max(0, total - count)
                 if count is not None
-                else int(session.metadata.get("last_summarized_index") or 0)
+                else int(metadata.get("last_summarized_index") or 0)
             )
             if total - start < 2:
                 return revision, start, total, []
@@ -782,8 +779,7 @@ class ConversationManager:
     ) -> tuple[int, list[Message], int]:
         """Read a cursor and its bounded snapshot without an intervening head trim."""
         async with self._session_lock(session_id):
-            session = await self.store.get_session(session_id)
-            metadata = session.metadata
+            _, metadata = await self.store.get_summary_state(session_id)
             start = int(metadata.get("last_summarized_index", 0) or 0)
             pending = metadata.get("pending_summary")
             retry_count = 0
@@ -1133,11 +1129,8 @@ class ConversationManager:
         Returns:
             元数据值，不存在则返回default
         """
-        session = await self.store.get_session(session_id)
-        if not session:
-            return default
-
-        return session.metadata.get(key, default)
+        _, metadata = await self.store.get_summary_state(session_id)
+        return metadata.get(key, default)
 
     async def _reset_session_metadata_locked(self, session_id: str) -> None:
         """清空会话元数据（调用方必须已持有该会话的 ``_session_lock``）。"""

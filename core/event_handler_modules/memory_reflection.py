@@ -416,11 +416,10 @@ class MemoryReflection(MemoryReflectionStorageMixin):
 
         # Capture the revision before reading the post-trim cursor and count together.
         expected_revision = await self._read_session_revision(session_id)
-        session = await self.conversation_manager.store.get_session(session_id)
-        if session is None:
-            return None
-        total_messages = session.message_count
-        metadata = session.metadata
+        (
+            total_messages,
+            metadata,
+        ) = await self.conversation_manager.store.get_summary_state(session_id)
         trigger_rounds = self.config_manager.get(
             "reflection_engine.summary_trigger_rounds", 10
         )
@@ -660,8 +659,8 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             if not access.allowed:
                 return
             with adapter_access(self.config_manager, origin.adapter_id, write=True):
-                session = await manager.store.get_session(session_id)
-                pending = session.metadata.get("pending_summary")
+                _, metadata = await manager.store.get_summary_state(session_id)
+                pending = metadata.get("pending_summary")
                 if pending and pending.get("failed_at", 0) > idle_retry_before():
                     return
                 plan = await self._build_reflection_plan_for_cursor(
