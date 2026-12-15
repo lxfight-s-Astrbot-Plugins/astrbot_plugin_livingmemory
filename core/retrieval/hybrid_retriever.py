@@ -15,10 +15,10 @@ from astrbot.api import logger
 
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float, safe_float
-from .bm25_retriever import BM25Retriever
+from .bm25_retriever import BM25Retriever, is_single_han
 from .recall_diagnostics import record_route
 from .route_execution import search_route
-from .rrf_fusion import BM25Result, FusedResult, RRFFusion, VectorResult
+from .rrf_fusion import FusedResult, RRFFusion
 from .vector_retriever import VectorRetriever
 
 
@@ -162,25 +162,37 @@ class HybridRetriever:
         if allow_rerank and self.rerank_enabled:
             candidate_k = max(candidate_k, self.rerank_candidates)
         options = {"origin": origin} if origin else {}
-        (
-            (bm25_results, bm25_error),
-            (vector_results, vector_error),
-        ) = await asyncio.gather(
-            self._search_route(
-                "BM25",
-                self.bm25_retriever.search(
-                    query, candidate_k, session_id, persona_id, **options
-                ),
+        keyword_search = self._search_route(
+            "BM25",
+            self.bm25_retriever.search(
+                query, candidate_k, session_id, persona_id, **options
             ),
-            self._search_route(
+        )
+
+        def vector_search():
+            return self._search_route(
                 "向量",
                 self.vector_retriever.search(
                     query, candidate_k, session_id, persona_id, **options
                 ),
-            ),
-        )
+            )
+
+        # A single Han character can be an explicit lexical lookup. Avoid
+        # diluting a literal hit with an unrelated one-character embedding.
+        if is_single_han(query):
+            bm25_results, bm25_error = await keyword_search
+            vector_results, vector_error = (
+                ([], None) if bm25_results else await vector_search()
+            )
+            if not bm25_results:
+                record_route(diagnostics, "vector", vector_error)
+        else:
+            (
+                (bm25_results, bm25_error),
+                (vector_results, vector_error),
+            ) = await asyncio.gather(keyword_search, vector_search())
+            record_route(diagnostics, "vector", vector_error)
         record_route(diagnostics, "bm25", bm25_error)
-        record_route(diagnostics, "vector", vector_error)
         if diagnostics is not None:
             diagnostics["candidate_limited"] = (
                 len(bm25_results) >= candidate_k or len(vector_results) >= candidate_k
@@ -208,22 +220,6 @@ class HybridRetriever:
                 return self._fallback_bm25_only(bm25_results, k)
             return []
 
-        # 3. RRF融合
-        # 转换结果类型以匹配RRF融合器期望的类型
-        rrf_bm25_results = [
-            BM25Result(
-                doc_id=r.doc_id, score=r.score, content=r.content, metadata=r.metadata
-            )
-            for r in bm25_results
-        ]
-
-        rrf_vector_results = [
-            VectorResult(
-                doc_id=r.doc_id, score=r.score, content=r.content, metadata=r.metadata
-            )
-            for r in vector_results
-        ]
-
         # 启用重排序时多保留候选，让 Rerank 模型在更大候选池里挑出真正相关的 top_k
         rerank_active = (
             allow_rerank
@@ -240,12 +236,12 @@ class HybridRetriever:
 
         if self.fusion_mode == "rrf":
             fused_results = self.rrf_fusion.fuse(
-                rrf_bm25_results, rrf_vector_results, top_k=fuse_top_k
+                bm25_results, vector_results, top_k=fuse_top_k
             )
         else:
             fused_results = self.rrf_fusion.fuse_scores(
-                rrf_bm25_results,
-                rrf_vector_results,
+                bm25_results,
+                vector_results,
                 top_k=fuse_top_k,
                 bm25_weight=self.fusion_bm25_weight,
                 agreement_bonus=self.fusion_agreement_bonus,
