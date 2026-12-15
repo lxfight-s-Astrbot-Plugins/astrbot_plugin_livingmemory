@@ -257,28 +257,15 @@ class VectorRetriever:
             origin=origin,
         )
 
-        # 转换为VectorResult格式
-        results = []
-        for result in faiss_results:
-            # FaissVecDB返回的Result对象包含similarity和data
-            # data是包含id, text, metadata的字典
-            doc_data = result.data
-            metadata = doc_data.get("metadata")
-            if (
-                isinstance(metadata, dict)
-                and str(metadata.get("status") or "active") != "active"
-            ):
-                continue
-            results.append(
-                VectorResult(
-                    doc_id=doc_data["id"],
-                    score=result.similarity,  # FaissVecDB已经归一化到[0,1]
-                    content=doc_data["text"],
-                    metadata=doc_data["metadata"],
-                )
+        return [
+            VectorResult(
+                doc_id=result.data["id"],
+                score=result.similarity,
+                content=result.data["text"],
+                metadata=result.data["metadata"],
             )
-
-        return results[:k]
+            for result in faiss_results
+        ]
 
     async def _get_uuid_from_id(self, doc_id: int) -> str | None:
         """

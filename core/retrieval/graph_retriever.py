@@ -15,7 +15,7 @@ from .graph_keyword_retriever import GraphKeywordRetriever
 from .graph_vector_retriever import GraphVectorRetriever
 from .recall_diagnostics import record_route
 from .route_execution import search_route
-from .rrf_fusion import BM25Result, RRFFusion, VectorResult
+from .rrf_fusion import RRFFusion
 
 
 @dataclass(slots=True)
@@ -98,32 +98,9 @@ class GraphRetriever:
         if not keyword_results and not vector_results:
             return []
 
-        fused = self.rrf_fusion.fuse(
-            [
-                BM25Result(
-                    doc_id=item.doc_id,
-                    score=item.score,
-                    content=item.content,
-                    metadata=item.metadata,
-                )
-                for item in keyword_results
-            ],
-            [
-                VectorResult(
-                    doc_id=item.doc_id,
-                    score=item.score,
-                    content=item.content,
-                    metadata=item.metadata,
-                )
-                for item in vector_results
-            ],
-            top_k=k,
-        )
+        fused = self.rrf_fusion.fuse(keyword_results, vector_results, top_k=k)
         if not fused:
             return []
-
-        keyword_score_map = {item.doc_id: item.score for item in keyword_results}
-        vector_score_map = {item.doc_id: item.score for item in vector_results}
 
         max_rrf = max(item.rrf_score for item in fused) or 1.0
         current_time = time.time()
@@ -173,8 +150,8 @@ class GraphRetriever:
                     doc_id=item.doc_id,
                     final_score=final_score,
                     rrf_score=item.rrf_score,
-                    keyword_score=keyword_score_map.get(item.doc_id),
-                    vector_score=vector_score_map.get(item.doc_id),
+                    keyword_score=item.bm25_score,
+                    vector_score=item.vector_score,
                     content=item.content,
                     metadata=metadata,
                     score_breakdown={

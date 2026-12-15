@@ -42,6 +42,40 @@ from astrbot_plugin_livingmemory.core.utils.stopwords_manager import StopwordsMa
 
 
 @pytest.mark.asyncio
+async def test_expanding_vector_window_loads_each_candidate_only_once():
+    # The first two FAISS hits have a missing and an archived document.
+    docs = SimpleNamespace(
+        get_documents=AsyncMock(
+            side_effect=[
+                [{"id": 2, "metadata": {"status": "archived"}}],
+                [{"id": 3, "metadata": {}, "text": "active"}],
+            ]
+        )
+    )
+    storage = SimpleNamespace(
+        dimension=1,
+        index=SimpleNamespace(ntotal=4),
+        search=AsyncMock(
+            side_effect=[
+                ([[0.0, 0.1]], [[1, 2]]),
+                ([[0.0, 0.1, 0.2, 0.3]], [[1, 2, 3, 4]]),
+            ]
+        ),
+    )
+    db = SimpleNamespace(
+        document_storage=docs,
+        embedding_storage=storage,
+        embedding_provider=SimpleNamespace(get_embedding=AsyncMock(return_value=[1.0])),
+    )
+    results = await VectorRetriever(db).search("active", k=1)
+    assert [r.doc_id for r in results] == [3]
+    assert [c.kwargs["ids"] for c in docs.get_documents.await_args_list] == [
+        [1, 2],
+        [3, 4],
+    ]
+
+
+@pytest.mark.asyncio
 async def test_vector_retriever_bulk_delete_saves_index_once() -> None:
     document_storage = SimpleNamespace(
         get_documents=AsyncMock(
