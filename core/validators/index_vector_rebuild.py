@@ -209,7 +209,7 @@ class IndexVectorRebuildMixin:
         # Resuming a batch encoded with another document prefix mixes vector spaces.
         prefix = memory_engine.config.get("embedding_doc_prefix", "")
         provider_fingerprint = self.get_provider_fingerprint() + prefix
-        active_document_ids = await self._get_document_ids()
+        remaining_ids = await self._get_document_ids()
 
         temp_index = None
         if temp_path and metadata_path and os.path.exists(temp_path):
@@ -228,8 +228,22 @@ class IndexVectorRebuildMixin:
             except Exception as e:
                 logger.warning(f"忽略无法恢复的向量重建检查点: {e}")
 
-        if temp_index is None:
-            temp_index = faiss.IndexIDMap(faiss.IndexFlatL2(dimension))
+        processed = 0
+        if temp_index is not None:
+            active_count = len(remaining_ids)
+            remaining_ids.difference_update(self._get_ids_from_index(temp_index) or ())
+            processed = active_count - len(remaining_ids)
+        else:
+
+            def allocate_shadow():
+                # FAISS exposes resize, but not reserve, for the flat code buffer.
+                # Shrink only the empty shadow so growth never copies a live index.
+                flat = faiss.IndexFlatL2(dimension)
+                flat.codes.resize(len(remaining_ids) * flat.code_size)
+                flat.codes.resize(0)
+                return faiss.IndexIDMap(flat)
+
+            temp_index = await asyncio.to_thread(allocate_shadow)
             for stale_path in (temp_path, metadata_path):
                 if stale_path and os.path.exists(stale_path):
                     try:
@@ -237,10 +251,6 @@ class IndexVectorRebuildMixin:
                     except OSError:
                         pass
 
-        checkpoint_ids = self._get_ids_from_index(temp_index) or set()
-        checkpoint_ids &= active_document_ids
-        remaining_ids = active_document_ids - checkpoint_ids
-        processed = len(checkpoint_ids)
         failed_ids: set[int] = set()
         batch_delay = float(options["batch_delay"])
         max_failure_ratio = float(options["max_failure_ratio"])
@@ -277,10 +287,10 @@ class IndexVectorRebuildMixin:
                     f"failed={len(failed_ids)}"
                 )
                 try:
-                    vectors = await self._embed_batch_with_retry(
-                        provider, contents, options
+                    vectors_array = np.asarray(
+                        await self._embed_batch_with_retry(provider, contents, options),
+                        dtype=np.float32,
                     )
-                    vectors_array = np.asarray(vectors, dtype=np.float32)
                     if vectors_array.ndim != 2 or len(vectors_array) != len(ids):
                         raise ValueError(
                             f"Embedding 返回数量不匹配: 期望 {len(ids)}，实际 {len(vectors_array)}"
@@ -312,7 +322,7 @@ class IndexVectorRebuildMixin:
                     f"failure_ratio={self._failure_ratio(len(failed_ids), total):.2%}"
                 )
 
-                if batch_index % 10 == 0:
+                if batch_index % 10 == 0 and processed + len(failed_ids) < total:
                     await persist_checkpoint()
 
                 if self._failure_ratio(len(failed_ids), total) > max_failure_ratio:

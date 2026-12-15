@@ -260,6 +260,9 @@ async def test_rebuild_indexes_preserves_documents_and_batches_embeddings(
     assert _count_rows(db_path, "livingmemory_memories_fts") == 5
     assert _document_doc_ids(db_path) == [f"legacy-{index}" for index in range(5)]
     assert memory_engine.faiss_db.embedding_storage.index.ntotal == 5
+    reopened = faiss.read_index(str(index_path))
+    _, ids = reopened.search(np.array([[5.0, 1.0]], dtype=np.float32), 5)
+    assert sorted(ids[0]) == [1, 2, 3, 4, 5]
 
 
 @pytest.mark.asyncio
