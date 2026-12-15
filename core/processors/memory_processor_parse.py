@@ -7,7 +7,6 @@ MemoryProcessor 的解析、校验与格式化辅助函数
 import json
 import re
 from collections.abc import Iterable
-from datetime import datetime
 from string import hexdigits
 from typing import Any
 
@@ -16,6 +15,7 @@ from astrbot.api import logger
 from ..base.exceptions import MemoryParseError
 from ..managers.profile_manager import normalize_profile_updates
 from ..models.conversation_models import Message
+from ..session_time import session_datetime
 
 _ALWAYS_GENERIC_NOUNS = ("某群成员", "某用户")
 _CONTEXTUAL_GENERIC_NOUNS = ("群成员", "某人", "某个人", "有人")
@@ -501,7 +501,7 @@ def extract_participant_identities(
 
 
 def format_sender_info(msg: Message) -> str:
-    time_str = datetime.fromtimestamp(msg.timestamp).strftime("%Y-%m-%d %H:%M:%S")
+    time_str = session_datetime(msg.timestamp).strftime("%Y-%m-%d %H:%M:%S")
     display_name = msg.sender_name if msg.sender_name else msg.sender_id or "未知"
     is_bot = msg.metadata.get("is_bot_message", False) or msg.role == "assistant"
     if is_bot:
@@ -524,10 +524,10 @@ def apply_source_time_tags(
         return content
 
     timestamps = sorted(float(message.timestamp) for message in messages)
-    start = datetime.fromtimestamp(timestamps[0]).astimezone()
-    end = datetime.fromtimestamp(timestamps[-1]).astimezone()
+    start = session_datetime(timestamps[0], aware=True)
+    end = session_datetime(timestamps[-1], aware=True)
     dates = sorted(
-        {datetime.fromtimestamp(value).strftime("%Y-%m-%d") for value in timestamps}
+        {session_datetime(value).strftime("%Y-%m-%d") for value in timestamps}
     )
     label = dates[0] if len(dates) == 1 else f"{dates[0]} - {dates[-1]}"
 

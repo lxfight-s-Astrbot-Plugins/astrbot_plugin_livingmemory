@@ -7,7 +7,6 @@ import asyncio
 import math
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
@@ -21,6 +20,7 @@ from ..memory_scope import (
     is_suspicious_session_id,
     resolve_event_memory_access,
 )
+from ..session_time import session_datetime, timezone_scope
 from .idle_summary import (
     IDLE_SUMMARY_ORIGIN_KEY,
     capture_idle_summary_origin,
@@ -234,8 +234,7 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             if previous is None or current is None or current < previous:
                 continue
             if split_by_day and (
-                datetime.fromtimestamp(previous).date()
-                != datetime.fromtimestamp(current).date()
+                session_datetime(previous).date() != session_datetime(current).date()
             ):
                 return index, "day"
             if gap_seconds and current - previous > gap_seconds:
@@ -658,7 +657,10 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             )
             if not access.allowed:
                 return
-            with adapter_access(self.config_manager, origin.adapter_id, write=True):
+            with (
+                adapter_access(self.config_manager, origin.adapter_id, write=True),
+                timezone_scope(self.context, origin),
+            ):
                 _, metadata = await manager.store.get_summary_state(session_id)
                 pending = metadata.get("pending_summary")
                 if pending and pending.get("failed_at", 0) > idle_retry_before():

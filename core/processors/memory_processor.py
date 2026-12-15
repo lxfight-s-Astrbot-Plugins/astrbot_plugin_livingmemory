@@ -16,6 +16,7 @@ from ..base.exceptions import LowQualityMemoryError
 from ..base.usage_metrics import record_llm_usage
 from ..models.conversation_models import Message
 from ..models.memory_atom import MemoryAtom
+from ..session_time import current_timezone
 from .atom_classifier import classify_atoms
 from .memory_processor_parse import (
     apply_source_time_tags,
@@ -412,7 +413,7 @@ class MemoryProcessor:
         Returns:
             str: 包含人格提示的 system_prompt
         """
-        current_date = datetime.now().strftime("%Y-%m-%d %H:%M")
+        current_date = datetime.now(current_timezone.get()).strftime("%Y-%m-%d %H:%M")
 
         # 尝试从 PromptManager 获取基础 system prompt
         try:
@@ -749,7 +750,7 @@ class MemoryProcessor:
 
         # 2. 选择合适的提示词模板（每次从 PromptManager 读取，确保 WebUI 保存后立即生效）
         # 使用 replace 而非 format，避免对话内容中的大括号导致解析错误
-        current_date = datetime.now().strftime("%Y-%m-%d %H:%M")
+        current_date = datetime.now(current_timezone.get()).strftime("%Y-%m-%d %H:%M")
         prompt = (
             self._get_chat_prompt(is_group_chat)
             .replace("{conversation}", conversation_text)

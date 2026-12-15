@@ -6,7 +6,6 @@
 import asyncio
 import os
 from collections.abc import AsyncGenerator
-from datetime import datetime
 from typing import Any
 
 from astrbot.api import logger
@@ -30,6 +29,7 @@ from .memory_scope import (
 from .memory_source import serialize_source_messages
 from .models.conversation_models import SummaryCommittedCancelled
 from .retrieval.recall_trace import trace_request_context
+from .session_time import session_datetime
 from .validators.index_maintenance import IndexValidator
 
 
@@ -102,7 +102,7 @@ class CommandHandler(
             # 格式化时间
             last_update = t("common.never")
             if stats.get("newest_memory"):
-                last_update = datetime.fromtimestamp(stats["newest_memory"]).strftime(
+                last_update = session_datetime(stats["newest_memory"]).strftime(
                     "%Y-%m-%d %H:%M:%S"
                 )
 

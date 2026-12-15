@@ -22,6 +22,7 @@ from .managers.conversation_manager import ConversationManager
 from .managers.memory_engine import MemoryEngine
 from .memory_scope import adapter_access
 from .processors.memory_processor import MemoryProcessor
+from .session_time import timezone_scope
 
 
 class EventHandler:
@@ -113,14 +114,20 @@ class EventHandler:
 
     async def handle_memory_recall(self, event: AstrMessageEvent, req: ProviderRequest):
         """Query and inject long-term memory before LLM request"""
-        with adapter_access(self.config_manager, event):
+        with (
+            adapter_access(self.config_manager, event),
+            timezone_scope(self.context, event),
+        ):
             await self._memory_recall.handle_memory_recall(event, req)
 
     async def handle_memory_reflection(
         self, event: AstrMessageEvent, resp: LLMResponse
     ):
         """Check if reflection and memory storage is needed after LLM response"""
-        with adapter_access(self.config_manager, event, write=True):
+        with (
+            adapter_access(self.config_manager, event, write=True),
+            timezone_scope(self.context, event),
+        ):
             await self._memory_reflection.handle_memory_reflection(event, resp)
 
     async def handle_session_reset(self, event: AstrMessageEvent) -> None:

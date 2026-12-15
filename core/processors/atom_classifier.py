@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timedelta
 
 from ..models.memory_atom import AtomType, DecayType, MemoryAtom, compute_ttl
+from ..session_time import current_timezone, session_datetime
 
 # ---------- classification patterns (Chinese-focused, extensible) ----------
 
@@ -75,7 +76,7 @@ def _parse_weekday_time(text: str, now: float) -> float | None:
 
     prefix = match.group(1) or ""
     target_weekday = _WEEKDAY_INDEX[match.group(2)]
-    now_dt = datetime.fromtimestamp(now)
+    now_dt = session_datetime(now)
 
     if prefix == "上周":
         days_delta = target_weekday - now_dt.weekday() - 7
@@ -135,7 +136,7 @@ def _parse_event_time(text: str) -> float | None:
         month = int(full_date_match.group(2))
         day = int(full_date_match.group(3))
         try:
-            return datetime(year, month, day).timestamp()
+            return datetime(year, month, day, tzinfo=current_timezone.get()).timestamp()
         except ValueError:
             return None
         except OSError:
@@ -146,7 +147,7 @@ def _parse_event_time(text: str) -> float | None:
     m = re.search(r"(\d{1,2})月(\d{1,2})[日号]", text)
     if m:
         month, day = int(m.group(1)), int(m.group(2))
-        now_dt = datetime.fromtimestamp(now)
+        now_dt = session_datetime(now)
         try:
             target = now_dt.replace(
                 month=month, day=day, hour=0, minute=0, second=0, microsecond=0
@@ -226,9 +227,9 @@ def _classify_single(text: str) -> tuple[AtomType, float, float | None]:
     has_past_state = bool(_PAST_STATE_PATTERNS.search(text))
 
     event_time = _parse_event_time(text) if has_time else None
-    now_date = datetime.fromtimestamp(time.time()).date()
+    now_date = session_datetime(time.time()).date()
     is_past_event = has_past_state or (
-        event_time is not None and datetime.fromtimestamp(event_time).date() < now_date
+        event_time is not None and session_datetime(event_time).date() < now_date
     )
 
     # PLANNED: time indicator + action verb → future event.

@@ -160,6 +160,31 @@ async def test_completed_turn_is_summarized_at_idle_threshold(
 
 
 @pytest.mark.asyncio
+async def test_idle_summary_uses_saved_sessions_timezone(idle_bundle, monkeypatch):
+    handler, manager, _, engine, clock, _ = idle_bundle
+    event = _Event(clock[0])
+    await _complete_turn(handler, manager, event)
+    monkeypatch.setattr(
+        handler.context,
+        "get_config",
+        lambda umo=None: (
+            {"timezone": "Asia/Kathmandu"}
+            if umo == event.unified_msg_origin
+            else {"timezone": "UTC"}
+        ),
+    )
+
+    clock[0] += 60
+    await handler._idle_summary.poll()
+    await _wait_for_summary(handler)
+
+    (memory,) = (await engine.list_memories_page(page_size=10))["items"]
+    metadata = json.loads(memory["metadata"])
+    assert metadata["source_time_start"].endswith("+05:45")
+    assert metadata["source_time_end"].endswith("+05:45")
+
+
+@pytest.mark.asyncio
 async def test_idle_session_with_no_pending_messages_is_skipped(idle_bundle):
     handler, manager, _, engine, clock, provider = idle_bundle
     event = _Event(clock[0])

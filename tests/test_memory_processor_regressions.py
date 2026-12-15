@@ -117,8 +117,8 @@ async def test_summary_keeps_fixed_prefix_across_dates(
 
         class FrozenDateTime(datetime):
             @classmethod
-            def now(cls):
-                return cls(2026, 10, day, 12, 0)
+            def now(cls, tz=None):
+                return cls(2026, 10, day, 12, 0, tzinfo=tz)
 
         monkeypatch.setattr(processor_module, "datetime", FrozenDateTime)
         await processor.process_conversation(

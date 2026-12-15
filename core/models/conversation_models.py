@@ -7,10 +7,11 @@ import asyncio
 import json
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any
 
 from astrbot.api import logger
+
+from ..session_time import session_datetime
 
 
 class SummaryCommittedCancelled(asyncio.CancelledError):
@@ -161,9 +162,7 @@ class Message:
             )
 
             # 格式化时间
-            time_str = datetime.fromtimestamp(self.timestamp).strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
+            time_str = session_datetime(self.timestamp).strftime("%Y-%m-%d %H:%M:%S")
 
             # 确定显示的发送者名称：优先使用昵称，否则使用ID
             display_name = (
