@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any
 
 import aiosqlite
@@ -16,6 +17,26 @@ from ..retrieval.vector_search import query_embeddings, retrieve_documents
 from ..utils.json_utils import safe_json_dict
 from ..utils.number_utils import clamp_float
 from .engine_context import EngineService
+
+_NEGATED_PREFERENCE = re.compile(
+    r"(?:现在|已经)?(?:不再|不|没再)(?=喜欢|爱吃|爱喝|偏好|想要|吃|喝|需要|接受)"
+)
+
+
+def _opposite_preference(left: str, right: str) -> bool:
+    """Compare individual statements in the summary and its appended key facts."""
+    if left == right or not (
+        _NEGATED_PREFERENCE.search(left) or _NEGATED_PREFERENCE.search(right)
+    ):
+        return False
+    a = {part.strip() for part in re.split(r"[|。！？!?；;\n]", left)}
+    b = {part.strip() for part in re.split(r"[|。！？!?；;\n]", right)}
+    for statements, others in ((a, b), (b, a)):
+        for statement in statements - others:
+            positive = _NEGATED_PREFERENCE.sub("", statement, count=1)
+            if positive != statement and positive.removesuffix("了") in others:
+                return True
+    return False
 
 
 class MemoryQueryService(EngineService):
@@ -390,15 +411,17 @@ class MemoryQueryService(EngineService):
                     await asyncio.gather(*cache.values(), return_exceptions=True)
 
         best: dict[str, Any] | None = None
-        for result in results or []:
-            score = float(getattr(result, "score", 0.0) or 0.0)
-            if score < threshold:
+        for result in results:
+            if result.score < threshold or (
+                best and result.score <= best["similarity"]
+            ):
                 continue
-            doc_id = int(getattr(result, "doc_id", 0) or 0)
-            if not doc_id:
+            metadata = safe_json_dict(result.metadata)
+            if metadata.get("superseded_by") is not None:
                 continue
-            if best is None or score > best["similarity"]:
-                best = {"id": doc_id, "similarity": score}
+            if _opposite_preference(content, result.content):
+                continue
+            best = {"id": result.doc_id, "similarity": result.score}
         if return_embedding:
             return best, embedding
         return best

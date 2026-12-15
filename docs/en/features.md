@@ -13,6 +13,8 @@ LivingMemory turns conversations into searchable memories. Manage them in the [d
 Summarization produces a persona-styled `summary` used for both memory injection and dashboard display (`persona_summary`), while retrieval content is assembled by code from `summary` and `key_facts` so a single compressed summary cannot drain information density. Custom prompts may still emit a factual `canonical_summary` for consumers such as graph extraction. Memories above the source-retention threshold also store their source messages separately in SQLite. Those messages are not indexed for normal recall, but remain available for Dashboard review, re-summarization, and deep source retrieval by the Agent recall tool.
 After a long idle gap, the next conversation turn triggers one catch-up summary immediately instead of waiting for the configured trigger rounds, so a sparse conversation cannot be silently left unsummarized forever.
 
+Near-duplicate summaries merge, but directly opposing Chinese preference statements are saved separately. Similarity alone never deletes a memory. When an automatic summary explicitly provides `superseded_memory_ids`, it marks matching records only after commit and only within the same scope, persona and adapter. Replaced memories remain available for inspection and are excluded from normal recall, recent fillers and duplicate matching.
+
 <div id="recall"></div>
 
 ## How recall works
