@@ -28,8 +28,11 @@ _SHORT_CJK_TOKEN = re.compile(r"^[一-鿿]{1,2}$")
 
 
 # NULL metadata and missing status are treated as active by the index expression.
+# Split the inequality so SQLite can seek both sides of idx_doc_status.
+# Without the index the OR still takes a single pass over documents.
 _NON_ACTIVE_DOCUMENTS_SQL = (
-    f"SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} <> 'active'"
+    f"SELECT id FROM documents WHERE {DOCUMENT_STATUS_EXPRESSION} < 'active' "
+    f"OR {DOCUMENT_STATUS_EXPRESSION} > 'active'"
 )
 
 # COALESCE makes these disjoint ranges equivalent to <>. Put them in
@@ -121,21 +124,7 @@ class GraphStoreReadMixin:
     async def _archived_memory_exclusion(
         self, db: aiosqlite.Connection, column: str
     ) -> str | None:
-        """Predicate excluding entries whose source memory is archived/deleted.
-
-        Uses an exclusion (not an inclusion) predicate on purpose: graph entries
-        whose source document is missing from ``documents`` (rebuild shadow rows,
-        fake/partial stores, half-written migrations) stay retrievable instead of
-        being silently dropped.
-
-        Args:
-            db: Open read connection used to probe the schema.
-            column: Column holding the source memory id (e.g. ``ge.source_memory_id``).
-
-        Returns:
-            ``"<column> NOT IN (SELECT ... non-active documents)"`` or ``None``
-            when the database has no host ``documents`` table.
-        """
+        """Exclude inactive sources while retaining entries without a source row."""
         if not await self._documents_table_exists(db):
             return None
         return f"{column} NOT IN ({_NON_ACTIVE_DOCUMENTS_SQL})"
