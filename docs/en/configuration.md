@@ -116,7 +116,7 @@ History above `max_messages_per_session` first discards summarized messages. If 
 | `recall_engine.fusion_bm25_weight` | `0.5` | BM25 route weight for `score` fusion (0-1); the vector route gets `1 - value` |
 | `recall_engine.recall_candidate_multiplier` | `3` | Per-route candidate count as a multiple of `k` before fusion (1-10) |
 | `recall_engine.fusion_agreement_bonus` | `0.25` | Bonus when both routes return a document at similar ranks (0 disables); the Chinese grid preferred 0.4-0.6 but English data is steadier at 0.25 |
-| `recall_engine.injection_method` | `extra_user_content` | Memory injection mode (the only supported add-only temporary-part injection) |
+| `recall_engine.injection_method` | `extra_user_content` | Legacy setting hidden in the dashboard. Memories are added as temporary content only. |
 | `recall_engine.inject_with_recent_context` | `false` | Expand with recent conversation. Short follow-ups may fill one remaining slot from the same speaker’s previous turn. |
 | `recall_engine.search_cache_enabled` | `true` | Enables short-term retrieval caching |
 | `recall_engine.private_memory_notice_enabled` | `true` | Appends a "the user has not been told" notice to memories with `visibility=private` and `disclosed=false`; disable to omit it |

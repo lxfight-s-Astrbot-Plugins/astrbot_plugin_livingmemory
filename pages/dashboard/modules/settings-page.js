@@ -330,7 +330,6 @@ export class SettingsPage {
         const shown = section.fields.filter(f => {
           if (query || modified) return this.matches(f, query);
           if (f.path !== toggle && fields.has(toggle) && !value(toggle)) return false;
-          if (f.path === "recall_engine.injection_method") return false;
           if (f.path === "recall_engine.recent_memory_max_age_hours") return Number(value("recall_engine.recent_memory_count")) > 0;
           if (f.path === "filtering_settings.use_session_filtering") return value(SCOPE) === "legacy";
           if (["filtering_settings.user_scope_ignore_platform", "filtering_settings.scope_platform_aliases"].includes(f.path)) return value(SCOPE) === "user";

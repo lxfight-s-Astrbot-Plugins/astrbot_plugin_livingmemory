@@ -117,6 +117,14 @@ def test_apply_updates_persists_valid_values() -> None:
     assert manager.get("memory_dedup.enabled") is False
 
 
+def test_update_normalizes_only_changed_fields_and_preserves_host_settings():
+    raw = _WritableConfig({"recall_engine": {"top_k": 5, "custom": "keep"}})
+    manager = ConfigManager(raw)
+    manager.apply_updates({"recall_engine.top_k": "8", "recall_engine.recent_memory_count": 1})
+    assert raw["recall_engine"] == {"top_k": 8, "recent_memory_count": 1, "custom": "keep"}
+    assert manager.get("recall_engine.top_k") == 8
+
+
 def test_apply_updates_rejects_out_of_range_value_without_saving() -> None:
     raw = _WritableConfig({"recall_engine": {"top_k": 5}})
     manager = ConfigManager(raw)
@@ -150,6 +158,7 @@ def test_settings_allowed_paths_exclude_host_config_and_include_new_options() ->
     assert "memory_dedup.enabled" in allowed
     assert "memory_dedup.similarity_threshold" in allowed
     assert "recall_engine.top_k" in allowed
+    assert "recall_engine.injection_method" not in allowed
     assert "provider_settings.embedding_provider_id" not in allowed
     assert "bot_language" not in allowed
 
