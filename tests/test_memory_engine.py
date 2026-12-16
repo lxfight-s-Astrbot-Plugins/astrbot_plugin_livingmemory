@@ -117,6 +117,68 @@ def test_memory_engine_atom_enabled_honors_explicit_false(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("constraint", ["", "NOT NULL"])
+async def test_document_repairs_track_later_writes(tmp_path: Path, constraint: str):
+    engine = MemoryEngine(str(tmp_path / "repair.db"), faiss_db=_FakeFaissDB())
+    try:
+        await engine._open_database()
+        db = engine.db_connection
+        await db.execute(f"""
+            CREATE TABLE documents (
+                id INTEGER PRIMARY KEY, text TEXT NOT NULL, metadata TEXT DEFAULT '{{}}',
+                doc_id TEXT {constraint}, created_at TEXT {constraint}, updated_at TEXT {constraint}
+            )
+        """)
+        await db.execute("""
+            INSERT INTO documents(id, text, doc_id, created_at, updated_at)
+            VALUES (1, 'first', 'original', 'A', 'B')
+        """)
+        await db.commit()
+        await engine._create_tables()
+
+        # A clean restart should only probe the partial index.
+        trace = []
+        await db.set_trace_callback(trace.append)
+        await engine._create_tables()
+        await db.set_trace_callback(None)
+        assert not any("UPDATE documents" in sql for sql in trace)
+        probe = next(sql for sql in trace if "SELECT 1 FROM documents" in sql)
+        plan = await db.execute_fetchall("EXPLAIN QUERY PLAN " + probe)
+        assert any("idx_documents_pending_repair" in row[3] for row in plan)
+
+        # An older writer can introduce new rows even after a clean startup.
+        missing = "" if constraint else None
+        await db.executemany(
+            "INSERT INTO documents(id, text, doc_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            [(2, "second", missing, "  ", missing), (3, "third", "  ", "C", " ")],
+        )
+        await db.execute("""
+            CREATE TRIGGER fail_repair BEFORE UPDATE OF updated_at ON documents
+            BEGIN SELECT RAISE(ABORT, 'repair blocked'); END
+        """)
+        await db.commit()
+        with pytest.raises(sqlite3.IntegrityError, match="repair blocked"):
+            await engine._create_tables()
+        assert not db.in_transaction
+        rows = await db.execute_fetchall(
+            "SELECT doc_id, created_at FROM documents WHERE id=2"
+        )
+        assert tuple(rows[0]) == (missing, "  ")
+        await db.execute("DROP TRIGGER fail_repair")
+        await db.commit()
+        await engine._create_tables()
+        rows = await db.execute_fetchall(
+            "SELECT doc_id, created_at, updated_at FROM documents ORDER BY id"
+        )
+        assert tuple(rows[0]) == ("original", "A", "B")
+        assert rows[1][0] == "legacy-2" and rows[1][1] and rows[1][1] == rows[1][2]
+        assert tuple(rows[2]) == ("legacy-3", "C", "C")
+        assert not await db.execute_fetchall(probe)
+    finally:
+        await engine.close()
+
+
+@pytest.mark.asyncio
 async def test_initialize_drops_legacy_documents_fts_triggers(tmp_path: Path):
     db_path = tmp_path / "legacy_trigger.db"
     async with aiosqlite.connect(db_path) as db:
