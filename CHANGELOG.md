@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+## [2.18.1] - 2026-12-17
+
+**LivingMemory 2.18.1 修复了图谱节点扩展慢查询，支持在召回追踪中定位超时阶段，并改进中文检索和偏好纠正。**
+
 ### 图谱召回
 
 - 修复同一人格或会话下图谱条目较多时，节点扩展反复匹配无关条目导致的慢查询（[#583](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/583)）。沿用现有节点索引，无需重建图谱。
