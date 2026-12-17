@@ -22,7 +22,7 @@ LivingMemory помогает AstrBot запоминать ваши предпо
 
 ## Первая настройка
 
-1. Найдите `astrbot_plugin_livingmemory` в каталоге плагинов AstrBot и установите его. Для ручной установки скачайте [стабильную версию 2.18.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.18.0).
+1. Найдите `astrbot_plugin_livingmemory` в каталоге плагинов AstrBot и установите его. Для ручной установки скачайте [стабильную версию 2.18.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.18.1).
 2. Добавьте и проверьте в AstrBot **провайдера эмбеддингов**. Подойдёт, например, `BAAI/bge-m3` (1024 измерения). [Инструкция на английском](https://lxfight-s-astrbot-plugins.github.io/astrbot_plugin_livingmemory/en/guide/embedding-model)
 3. В настройках LivingMemory выберите модель эмбеддингов в поле `provider_settings.embedding_provider_id` (AstrBot 4.30.4 и новее). В предыдущих версиях введите **ID провайдера**. Оставьте поле модели для сводок пустым, чтобы использовать основную модель чата. Сохраните настройки и перезагрузите плагин.
 
@@ -44,7 +44,7 @@ LivingMemory помогает AstrBot запоминать ваши предпо
 
 ![LivingMemory с выбранным режимом «Баланс»](docs/public/images/pink-settings-ru.png)
 
-«Розовый кот» — тема по умолчанию в версии 2.18.0. При обновлении сохраняется тема, выбранная в браузере.
+«Розовый кот» — тема по умолчанию в версии 2.18.1. При обновлении сохраняется тема, выбранная в браузере.
 
 | Задача | Где настроить |
 | --- | --- |
