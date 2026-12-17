@@ -36,7 +36,7 @@ def merge_route(
         return
     if error is not None or not child.get("routes"):
         record_route(diagnostics, name, error)
-    for key in ("routes", "route_errors"):
+    for key in ("routes", "route_errors", "route_details"):
         for route, value in child.get(key, {}).items():
             diagnostics.setdefault(key, {})[f"{name}.{route}"] = value
     if child.get("candidate_limited"):

@@ -14,7 +14,7 @@ from ..utils.number_utils import clamp_float, safe_float
 from .graph_keyword_retriever import GraphKeywordRetriever
 from .graph_vector_retriever import GraphVectorRetriever
 from .recall_diagnostics import record_route
-from .route_execution import search_route
+from .route_execution import timed_route
 from .rrf_fusion import RRFFusion
 
 
@@ -67,24 +67,39 @@ class GraphRetriever:
             return []
 
         timeout = self.config.get("retrieval_timeout_seconds", 10.0)
+        keyword_options = {"stages": {}} if diagnostics is not None else {}
         (
-            (keyword_results, keyword_error),
-            (vector_results, vector_error),
+            (keyword_results, keyword_error, keyword_ms),
+            (vector_results, vector_error, vector_ms),
         ) = await asyncio.gather(
-            search_route(
+            timed_route(
                 "graph keyword",
-                self.keyword_retriever.search(query, k, session_id, persona_id),
+                self.keyword_retriever.search(
+                    query, k, session_id, persona_id, **keyword_options
+                ),
                 timeout,
             ),
-            search_route(
+            timed_route(
                 "graph vector",
                 self.vector_retriever.search(query, k, session_id, persona_id),
                 timeout,
             ),
         )
-        record_route(diagnostics, "keyword", keyword_error)
-        record_route(diagnostics, "vector", vector_error)
         if diagnostics is not None:
+            details = diagnostics.setdefault("route_details", {})
+            for name, results, error, ms in (
+                ("keyword", keyword_results, keyword_error, keyword_ms),
+                ("vector", vector_results, vector_error, vector_ms),
+            ):
+                record_route(diagnostics, name, error)
+                details[name] = {
+                    "candidates": len(results),
+                    "ms": ms,
+                    "timeout_s": timeout,
+                }
+                if error is not None:
+                    details[name]["error_type"] = type(error).__name__
+            details["keyword"].update(keyword_options)
             diagnostics["candidate_limited"] = (
                 len(keyword_results) >= k
                 or len(vector_results) >= k

@@ -12,8 +12,6 @@ from typing import Any
 
 import aiosqlite
 
-from astrbot.api import logger
-
 from ..core.memory_scope import adapter_sql, memory_scope_sql
 from ..core.utils.json_utils import safe_json_dict
 from ..core.utils.number_utils import safe_float
@@ -277,23 +275,19 @@ class GraphStoreReadMixin:
             if archived_exclusion is not None:
                 filters.append(archived_exclusion)
             where_clause = f"AND {' AND '.join(filters)}" if filters else ""
-            try:
-                rows = await db.execute_fetchall(
-                    f"""
-                    SELECT ge.id, ge.source_memory_id, ge.content, ge.metadata,
-                           ge.entry_type, ge.relation_type, ge.session_id, ge.persona_id,
-                           bm25(livingmemory_graph_entries_fts) AS score
-                    FROM livingmemory_graph_entries_fts
-                    JOIN graph_entries ge ON ge.id = livingmemory_graph_entries_fts.entry_id
-                    WHERE livingmemory_graph_entries_fts MATCH ? {where_clause}
-                    ORDER BY score ASC, ge.source_memory_id DESC, ge.content DESC
-                    LIMIT ?
-                    """,
-                    (*params, limit),
-                )
-            except Exception as e:
-                logger.warning(f"[GraphStore] FTS 检索失败，已跳过图关键词路: {e}")
-                rows = []
+            rows = await db.execute_fetchall(
+                f"""
+                SELECT ge.id, ge.source_memory_id, ge.content, ge.metadata,
+                       ge.entry_type, ge.relation_type, ge.session_id, ge.persona_id,
+                       bm25(livingmemory_graph_entries_fts) AS score
+                FROM livingmemory_graph_entries_fts
+                JOIN graph_entries ge ON ge.id = livingmemory_graph_entries_fts.entry_id
+                WHERE livingmemory_graph_entries_fts MATCH ? {where_clause}
+                ORDER BY score ASC, ge.source_memory_id DESC, ge.content DESC
+                LIMIT ?
+                """,
+                (*params, limit),
+            )
 
         if not rows:
             return []
@@ -467,6 +461,7 @@ class GraphStoreReadMixin:
                 filters.append(archived_exclusion)
             where_clause = f"AND {' AND '.join(filters)}" if filters else ""
             factors = await self._node_hub_factors(db, node_ids)
+            # Keep the node index first even when many entries share a persona (#583).
             rows = await db.execute_fetchall(
                 f"""
                 SELECT ge.id, ge.source_memory_id, ge.content, ge.metadata,
@@ -474,7 +469,7 @@ class GraphStoreReadMixin:
                        COUNT(DISTINCT gen.node_id) AS hit_count,
                        GROUP_CONCAT(DISTINCT gen.node_id) AS linked_node_ids
                 FROM graph_entry_nodes gen
-                JOIN graph_entries ge ON ge.id = gen.entry_id
+                CROSS JOIN graph_entries ge ON ge.id = gen.entry_id
                 WHERE gen.node_id IN ({placeholders}) {where_clause}
                 GROUP BY ge.id
                 ORDER BY hit_count DESC, ge.source_memory_id DESC, ge.content DESC

@@ -398,16 +398,24 @@ class MemoryRecallService(EngineService):
         errors = payload.get("route_errors") or {}
         details = payload.get("route_details") or {}
         for name in ("document", "graph"):
-            detail = details.get(name)
-            detail = detail if isinstance(detail, dict) else {}
+            if name in routes:
+                ok = routes[name]
+            else:
+                ok = any(
+                    value for key, value in routes.items() if key.startswith(f"{name}.")
+                )
             recorder.route(
-                trace,
-                name,
-                candidates=int(detail.get("candidates") or 0),
-                ok=bool(routes.get(name, True)),
-                error=errors.get(name),
-                ms=float(detail.get("ms") or 0.0),
+                trace, name, ok=ok, error=errors.get(name), **details.get(name, {})
             )
+        for name in ("graph.keyword", "graph.vector"):
+            if name in details:
+                recorder.route(
+                    trace,
+                    name,
+                    ok=routes[name],
+                    error=errors.get(name),
+                    **details[name],
+                )
         if payload.get("candidate_limited"):
             trace.notes.append("candidate_limited")
 
