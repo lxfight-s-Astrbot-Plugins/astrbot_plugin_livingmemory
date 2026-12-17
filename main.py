@@ -34,6 +34,7 @@ from .core.passive_group_capture import (
     set_active_plugin,
 )
 from .core.plugin_initializer import PluginInitializer
+from .core.session_time import timezone_scope
 from .core.tools import (
     AgenticMemorySearchTool,
     MemoryForgetTool,
@@ -489,14 +490,20 @@ class LivingMemoryPlugin(Star):
             messages = handler(event, *args, **kwargs)
             try:
                 while True:
-                    with adapter_access(self.config_manager, event, write=write):
+                    with (
+                        adapter_access(self.config_manager, event, write=write),
+                        timezone_scope(self.context, event),
+                    ):
                         try:
                             item = await anext(messages)
                         except StopAsyncIteration:
                             return
                     yield item
             finally:
-                with adapter_access(self.config_manager, event, write=write):
+                with (
+                    adapter_access(self.config_manager, event, write=write),
+                    timezone_scope(self.context, event),
+                ):
                     await messages.aclose()
 
     # ==================== 事件钩子 ====================

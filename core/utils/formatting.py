@@ -7,12 +7,12 @@ import json
 import math
 import re
 import time
-from datetime import datetime
 from typing import Any
 
 from astrbot.api import logger
 
 from ..prompts.prompt_manager import PromptManager, get_prompt_manager
+from ..session_time import session_datetime
 from .memory_visibility import is_undisclosed_private
 from .number_utils import clamp_float, safe_float
 
@@ -242,9 +242,7 @@ def format_memories_for_injection(
                             break
                     if _MIN_PLAUSIBLE_TIMESTAMP <= ts <= _MAX_PLAUSIBLE_TIMESTAMP:
                         try:
-                            time_str = datetime.fromtimestamp(ts).strftime(
-                                "%Y-%m-%d %H:%M"
-                            )
+                            time_str = session_datetime(ts).strftime("%Y-%m-%d %H:%M")
                         except Exception:
                             pass
 

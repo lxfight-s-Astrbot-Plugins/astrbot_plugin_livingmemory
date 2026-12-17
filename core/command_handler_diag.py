@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from datetime import datetime
 from typing import Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
 
 from .i18n_backend import t, t_list
+from .session_time import session_datetime
 
 
 class DiagnosticsCommandMixin:
@@ -27,7 +27,7 @@ class DiagnosticsCommandMixin:
         """把 epoch 秒格式化为本地时间；缺失/非法值显示 unknown。"""
         if not isinstance(value, (int, float)) or value <= 0:
             return t("common.unknown")
-        return datetime.fromtimestamp(value).strftime("%Y-%m-%d %H:%M:%S")
+        return session_datetime(value).strftime("%Y-%m-%d %H:%M:%S")
 
     def _format_diag_report(self, diagnostics: dict) -> str:
         """把诊断字典渲染成多行文本（缺失字段显示 unknown）。"""
@@ -202,7 +202,7 @@ class DiagnosticsCommandMixin:
     def _format_trace_time(timestamp: Any) -> str:
         """把 unix 时间戳格式化成命令展示用的本地时间。"""
         try:
-            return datetime.fromtimestamp(float(timestamp)).strftime("%m-%d %H:%M:%S")
+            return session_datetime(float(timestamp)).strftime("%m-%d %H:%M:%S")
         except (TypeError, ValueError, OSError):
             return "-"
 
