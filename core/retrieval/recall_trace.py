@@ -52,7 +52,15 @@ _MAX_BREAKDOWN_KEYS = 12
 # tick plus a small margin is enough to persist the complete trace.
 _PERSIST_DELAY_SECONDS = 0.2
 
-_ROUTE_NAMES = ("document", "graph", "atoms", "hybrid", "cache")
+_ROUTE_NAMES = (
+    "document",
+    "graph",
+    "graph.keyword",
+    "graph.vector",
+    "atoms",
+    "hybrid",
+    "cache",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -161,14 +169,24 @@ class RouteTrace:
     ok: bool = True
     error: str | None = None
     ms: float = 0.0
+    timeout_s: float | None = None
+    error_type: str | None = None
+    stages: dict[str, dict[str, Any]] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result: dict[str, Any] = {
             "candidates": int(self.candidates),
             "ok": bool(self.ok),
             "error": self.error,
             "ms": round(float(self.ms), 2),
         }
+        if self.timeout_s is not None:
+            result["timeout_s"] = self.timeout_s
+        if self.error_type:
+            result["error_type"] = self.error_type
+        if self.stages:
+            result["stages"] = self.stages
+        return result
 
 
 @dataclass(slots=True)
@@ -513,6 +531,9 @@ class RecallTraceRecorder:
         ok: bool = True,
         error: str | None = None,
         ms: float = 0.0,
+        timeout_s: float | None = None,
+        error_type: str | None = None,
+        stages: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         """Record or merge one route contribution on a draft trace."""
         if trace is None:
@@ -522,6 +543,9 @@ class RecallTraceRecorder:
             ok=bool(ok),
             error=error,
             ms=max(0.0, float(ms)),
+            timeout_s=timeout_s,
+            error_type=error_type,
+            stages=stages,
         )
 
     # -- queries ------------------------------------------------------------

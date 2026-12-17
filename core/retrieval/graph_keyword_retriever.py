@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import re
+import sqlite3
+import time
 from dataclasses import dataclass
 from typing import Any
+
+from astrbot.api import logger
 
 from ...storage.graph_store import GraphStore
 from ..processors.text_processor import TextProcessor
@@ -49,12 +53,29 @@ class GraphKeywordRetriever:
         limit: int = 10,
         session_id: str | None = None,
         persona_id: str | None = None,
+        *,
+        stages: dict[str, dict[str, Any]] | None = None,
     ) -> list[GraphKeywordResult]:
         """Search the graph route with keyword matching."""
         if not query or not query.strip():
             return []
 
-        tokens = await self.text_processor.tokenize_async(query, remove_stopwords=True)
+        async def measure(name, operation):
+            if stages is None:
+                return await operation
+            started = time.perf_counter()
+            detail = stages[name] = {}
+            try:
+                rows = await operation
+                detail["count"] = len(rows)
+                return rows
+            finally:
+                # Cancellation leaves the interrupted stage without a result count.
+                detail["ms"] = round((time.perf_counter() - started) * 1000, 2)
+
+        tokens = await measure(
+            "tokenize", self.text_processor.tokenize_async(query, remove_stopwords=True)
+        )
         if not tokens:
             return []
 
@@ -76,41 +97,66 @@ class GraphKeywordRetriever:
         escaped_tokens = ['"' + token.replace('"', '""') + '"' for token in fts_terms]
         fts_query = " OR ".join(escaped_tokens)
 
-        direct_hits = await self.graph_store.search_entries_by_bm25(
-            fts_query=fts_query,
-            limit=max(limit * 3, 12),
-            session_id=session_id,
-            persona_id=persona_id,
-        )
-        matched_node_ids = await self.graph_store.search_node_ids_by_tokens(
-            tokens=tokens,
-            limit=max(limit * 3, 12),
+        try:
+            direct_hits = await measure(
+                "fts",
+                self.graph_store.search_entries_by_bm25(
+                    fts_query=fts_query,
+                    limit=max(limit * 3, 12),
+                    session_id=session_id,
+                    persona_id=persona_id,
+                ),
+            )
+        except sqlite3.OperationalError as exc:
+            # Node expansion remains usable if the FTS index is unavailable.
+            logger.warning("Graph FTS failed (%s): %s", type(exc).__name__, exc)
+            if stages is not None:
+                stages["fts"]["error_type"] = type(exc).__name__
+            direct_hits = []
+        matched_node_ids = await measure(
+            "nodes",
+            self.graph_store.search_node_ids_by_tokens(
+                tokens=tokens,
+                limit=max(limit * 3, 12),
+            ),
         )
         expansion_limit = max(self.expansion_limit, limit * 3)
-        expansion_hits = await self.graph_store.get_entries_for_node_ids(
-            node_ids=matched_node_ids,
-            limit=expansion_limit,
-            session_id=session_id,
-            persona_id=persona_id,
+        expansion_hits = await measure(
+            "entries",
+            self.graph_store.get_entries_for_node_ids(
+                node_ids=matched_node_ids,
+                limit=expansion_limit,
+                session_id=session_id,
+                persona_id=persona_id,
+            ),
         )
         edge_neighbor_hits: list[dict[str, Any]] = []
         second_hop_hits: list[dict[str, Any]] = []
         if matched_node_ids:
-            first_hop_node_ids = await self.graph_store.get_neighbor_node_ids(
-                node_ids=matched_node_ids,
-                limit=expansion_limit,
+            first_hop_node_ids = await measure(
+                "neighbors",
+                self.graph_store.get_neighbor_node_ids(
+                    node_ids=matched_node_ids,
+                    limit=expansion_limit,
+                ),
             )
-            edge_neighbor_hits = await self.graph_store.get_entries_for_node_ids(
-                node_ids=first_hop_node_ids,
-                limit=expansion_limit,
-                session_id=session_id,
-                persona_id=persona_id,
+            edge_neighbor_hits = await measure(
+                "neighbor_entries",
+                self.graph_store.get_entries_for_node_ids(
+                    node_ids=first_hop_node_ids,
+                    limit=expansion_limit,
+                    session_id=session_id,
+                    persona_id=persona_id,
+                ),
             )
 
             if self.expansion_hops >= 2 and first_hop_node_ids:
-                second_hop_node_ids = await self.graph_store.get_neighbor_node_ids(
-                    node_ids=first_hop_node_ids,
-                    limit=expansion_limit,
+                second_hop_node_ids = await measure(
+                    "second_hop",
+                    self.graph_store.get_neighbor_node_ids(
+                        node_ids=first_hop_node_ids,
+                        limit=expansion_limit,
+                    ),
                 )
                 excluded_node_ids = set(matched_node_ids)
                 second_hop_node_ids = [
@@ -118,11 +164,14 @@ class GraphKeywordRetriever:
                     for node_id in second_hop_node_ids
                     if node_id not in excluded_node_ids
                 ]
-                second_hop_hits = await self.graph_store.get_entries_for_node_ids(
-                    node_ids=second_hop_node_ids,
-                    limit=expansion_limit,
-                    session_id=session_id,
-                    persona_id=persona_id,
+                second_hop_hits = await measure(
+                    "second_hop_entries",
+                    self.graph_store.get_entries_for_node_ids(
+                        node_ids=second_hop_node_ids,
+                        limit=expansion_limit,
+                        session_id=session_id,
+                        persona_id=persona_id,
+                    ),
                 )
 
         aggregated: dict[int, GraphKeywordResult] = {}
