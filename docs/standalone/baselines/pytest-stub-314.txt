@@ -1,0 +1,945 @@
+﻿FEEEEEEEFFFFFFEEEEEEE...............F................................... [  4%]
+........................................................................ [  8%]
+.....................................FFFFFFF............................ [ 13%]
+................F........F.............................................. [ 17%]
+...................................................................F.... [ 21%]
+.............FFF........FFFFF............EE..............FFFFFFFFFFFFFFF [ 26%]
+FEEEEEEEEEEEEEEFEFFEFFEEEFEEEEEEEFFEEEEEEEEEFFEEFFF.....F............... [ 30%]
+................................................................EEEEEEEE [ 34%]
+E....................................................................... [ 39%]
+....................................................................EEEE [ 43%]
+EE...................................................................... [ 48%]
+...................................................FFFFFFFFF............ [ 52%]
+..........................................FFFFF...FFFFFFFFFFF..FFF...... [ 56%]
+....................................................................EEEE [ 61%]
+EEEEEEEEEEEEEEE.................FFF..................................... [ 65%]
+.........................................E......EEE...EE........E....... [ 69%]
+................EEEEE.E.E.....F...............F......................... [ 74%]
+........EEFFFF..............................FFF......................... [ 78%]
+..............F........E...E..EEEEEE............FFFFFF.....F.........FFE [ 82%]
+FFFFFFFFFFFFE........................................................... [ 87%]
+....................................FFFF............F................... [ 91%]
+.F.................F.................................................... [ 96%]
+........................................................F.FF......       [100%]
+=================================== ERRORS ====================================
+____________ ERROR collecting tests/test_consolidation_manager.py _____________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_consolidation_manager.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_consolidation_manager.py:11: in <module>
+    import faiss
+E   ModuleNotFoundError: No module named 'faiss'
+____________ ERROR collecting tests/test_external_api_lifecycle.py ____________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_external_api_lifecycle.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_external_api_lifecycle.py:9: in <module>
+    from tests.test_plugin_blackbox import CONFIG, _boot_plugin
+tests\test_plugin_blackbox.py:20: in <module>
+    from astrbot.core.provider.entities import LLMResponse, ProviderMeta
+E   ModuleNotFoundError: No module named 'astrbot.core.provider.entities'
+_____________ ERROR collecting tests/test_faiss_async_persist.py ______________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_faiss_async_persist.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_faiss_async_persist.py:11: in <module>
+    import faiss
+E   ModuleNotFoundError: No module named 'faiss'
+______________ ERROR collecting tests/test_faiss_path_bridge.py _______________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_faiss_path_bridge.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_faiss_path_bridge.py:7: in <module>
+    import faiss
+E   ModuleNotFoundError: No module named 'faiss'
+_________________ ERROR collecting tests/test_idle_summary.py _________________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_idle_summary.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_idle_summary.py:11: in <module>
+    from astrbot.api.message_components import Plain
+E   ModuleNotFoundError: No module named 'astrbot.api.message_components'
+_______________ ERROR collecting tests/test_index_validator.py ________________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_index_validator.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_index_validator.py:11: in <module>
+    import faiss
+E   ModuleNotFoundError: No module named 'faiss'
+_______________ ERROR collecting tests/test_plugin_blackbox.py ________________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_plugin_blackbox.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_plugin_blackbox.py:20: in <module>
+    from astrbot.core.provider.entities import LLMResponse, ProviderMeta
+E   ModuleNotFoundError: No module named 'astrbot.core.provider.entities'
+______________ ERROR collecting tests/test_plugin_initializer.py ______________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_plugin_initializer.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_plugin_initializer.py:12: in <module>
+    import faiss
+E   ModuleNotFoundError: No module named 'faiss'
+________________ ERROR collecting tests/test_plugin_recall.py _________________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_plugin_recall.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_plugin_recall.py:9: in <module>
+    from astrbot.api.star import ServiceUnavailableError
+E   ImportError: cannot import name 'ServiceUnavailableError' from 'astrbot.api.star' (unknown location)
+_______________ ERROR collecting tests/test_release_workflow.py _______________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_release_workflow.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_release_workflow.py:10: in <module>
+    import yaml
+E   ModuleNotFoundError: No module named 'yaml'
+______________ ERROR collecting tests/test_visual_graph_seed.py _______________
+ImportError while importing test module 'D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_visual_graph_seed.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py:88: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\test_visual_graph_seed.py:9: in <module>
+    from astrbot.core.db.vec_db.faiss_impl.document_storage import DocumentStorage
+E   ModuleNotFoundError: No module named 'astrbot.core.db.vec_db.faiss_impl.document_storage'
+_ ERROR at setup of test_graph_atoms_recent_and_agent_evidence_share_adapter_boundary _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_sharing_does_not_remove_session_isolation_and_writes_keep_their_owner _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_adapter_predicate_precedes_keyword_limit_and_concurrent_caches _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_consolidation_candidates_and_statistics_follow_the_adapter_filter _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_vector_adapter_candidates_are_selected_before_the_global_expansion_cap _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_search_tool_crosses_adapters_when_legacy_session_filtering_is_disabled _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_empty_shared_adapter_list_behaves_like_unset _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_________ ERROR at setup of test_command_handlers_with_real_database __________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_normal_message_pipeline_with_real_database ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_________ ERROR at setup of test_recall_injection_with_real_database __________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_command_validation_messages_with_real_database ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_command_status_error_includes_suggestions _______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____________ ERROR at setup of test_cleanup_preview_and_exec_paths ____________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_webui_edit_regenerate_sync_with_real_database _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_near_duplicate_merge_rebuilds_body_and_indexes ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_below_threshold_summary_is_stored_as_new_memory ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_legacy_fake_tool_call_pairs_are_removed_from_history _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_legacy_injected_system_prompt_block_is_cleaned ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_only_livingmemory_temporary_parts_are_removed _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_______ ERROR at setup of test_history_content_parts_are_left_untouched _______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_top_k_zero_disables_injection_but_keeps_capture ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_top_k_zero_does_not_capture_group_messages ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_top_k_zero_still_cleans_previous_injections ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_________ ERROR at setup of test_injected_text_keeps_cleanup_markers __________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______________ ERROR at setup of test_message_dedup_cache_works _______________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_recall_appends_memories_as_temporary_parts ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_private_message_is_captured_for_later_summaries ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reflection_turns_a_conversation_into_a_stored_memory _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_group_messages_are_captured_without_summarising ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_group_capture_ignores_the_bot_own_messages ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_recall_is_skipped_without_any_user_content ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_______ ERROR at setup of test_stored_memory_records_its_source_window ________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__ ERROR at setup of test_already_summarised_ranges_are_not_summarised_again __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_recall_uses_the_event_message_text_as_query ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_caption_alone_recalls_without_storing_synthetic_user_text _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_______ ERROR at setup of test_qq_sticker_caption_does_not_start_recall _______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_recall_runs_when_only_extra_content_parts_carry_text _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reflection_skips_unusable_responses[error-response] __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reflection_skips_unusable_responses[empty-response] __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__ ERROR at setup of test_failed_summaries_are_abandoned_after_three_retries __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+________ ERROR at setup of test_shutdown_marks_the_handler_as_stopped _________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_recall_with_recent_context_preserves_oldest_message_and_order _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+________ ERROR at setup of test_edit_and_resend_replaces_the_old_turn _________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__________ ERROR at setup of test_regenerate_drops_the_reverted_tail __________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____________ ERROR at setup of test_group_events_never_reconcile _____________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_requests_without_checkpoints_keep_the_history _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_image_turn_is_preserved_while_a_later_rollback_is_applied _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_late_reply_from_a_replaced_turn_is_dropped ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_dropped_reply_is_reported_with_both_checkpoints ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_________ ERROR at setup of test_matching_checkpoint_reply_is_stored __________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______________ ERROR at setup of test_image_turn_reply_is_stored ______________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__ ERROR at setup of test_summary_cursor_commit_is_rejected_after_a_rollback __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_checked_metadata_write_rejects_a_stale_revision ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__________ ERROR at setup of test_summarize_no_unsummarized_messages __________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_summarize_rejects_explicit_count_below_two ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_manual_summary_window_and_progress[4-None-4] _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_manual_summary_window_and_progress[10-4-6] ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_______ ERROR at setup of test_manual_summary_rejects_a_replaced_window _______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_manual_overlap_preserves_newer_pending_summary[None] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__ ERROR at setup of test_manual_overlap_preserves_newer_pending_summary[4] ___
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_summarize_retries_once_on_low_quality_error ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_summarize_help_text_includes_summarize_command ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_long_same_day_backlog_is_consumed_in_bounded_chunks __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_message_cap_converges_and_drops_the_oldest_messages __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_partial_summary_commits_its_message_anchor_after_head_trim[4-4-False-2] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_partial_summary_commits_its_message_anchor_after_head_trim[0-6-True-0] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_stale_retry_range_does_not_skip_the_unsummarized_prefix _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_cursor_moved_by_trimming_is_refreshed_before_summarising _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_session_scope_only_returns_memories_from_that_session _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__ ERROR at setup of test_disabling_session_filtering_reaches_other_sessions __
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_______ ERROR at setup of test_user_scope_shares_memory_across_sessions _______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____________ ERROR at setup of test_global_scope_crosses_sessions _____________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reported_session_filtering_matches_effective_scope[settings0-True] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reported_session_filtering_matches_effective_scope[settings1-False] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reported_session_filtering_matches_effective_scope[settings2-True] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reported_session_filtering_matches_effective_scope[settings3-False] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reported_session_filtering_matches_effective_scope[settings4-False] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_reported_session_filtering_matches_effective_scope[settings5-True] _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_persona_filtering_limits_results_to_the_current_persona _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+__________ ERROR at setup of test_denies_user_outside_the_whitelist ___________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_______ ERROR at setup of test_results_carry_the_fields_the_model_needs _______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_include_source_returns_the_original_messages _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+________ ERROR at setup of test_k_is_limited_by_the_configured_maximum ________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____________ ERROR at setup of test_k_is_clamped_to_at_least_one _____________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_invalid_k_falls_back_to_the_configured_default ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_explicit_recall_records_access_but_passive_recall_does_not _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+________ ERROR at setup of test_empty_query_returns_a_structured_error ________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of TestListMemories.test_filters_select_the_matching_memories _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of TestUpdateMemory.test_importance_is_normalized_from_display_scale _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of TestUpdateMemory.test_display_scale_one_point_zero_means_ten_percent _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of TestUpdateMemory.test_normalized_scale_keeps_legacy_value _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of TestUpdateMemory.test_content_update_keeps_the_existing_importance _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of TestUpdateMemory.test_structured_update_replaces_topics_and_key_facts _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of TestTestRecall.test_recall_returns_scored_results _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+________ ERROR at setup of test_memory_detail_includes_retained_source ________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_resummarize_memory_rebuilds_from_retained_source ___
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_export_memories_returns_native_json_content ______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+___ ERROR at setup of test_export_all_limits_entries_and_reports_truncation ___
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_______ ERROR at setup of test_export_by_id_reports_the_selected_count ________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_____ ERROR at setup of test_import_remaps_retired_platform_in_session_id _____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_import_source_only_conversation_uses_processor_and_retains_source _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+____ ERROR at setup of test_profile_and_memories_share_one_temporary_block ____
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+______ ERROR at setup of test_profile_only_injection_is_still_cleanable _______
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_long_memory_roundtrips_full_text_and_rolls_back_failed_vector _
+E   TypeError: FaissVecDB() takes no arguments
+_ ERROR at setup of test_graph_timeout_preserves_vector_and_interrupted_stage _
+E   TypeError: FaissVecDB() takes no arguments
+_ ERROR at setup of test_vectors_expand_past_other_sessions_with_one_embedding _
+E   TypeError: FaissVecDB() takes no arguments
+___ ERROR at setup of test_dual_routes_share_embedding_and_batch_hydration ____
+E   TypeError: FaissVecDB() takes no arguments
+_ ERROR at setup of test_atom_expiry_is_enforced_on_cached_recall_and_access_is_updated _
+E   TypeError: FaissVecDB() takes no arguments
+_ ERROR at setup of test_failed_delta_replay_restores_drained_updates_and_marks_pending _
+E   TypeError: FaissVecDB() takes no arguments
+___ ERROR at setup of test_node_trigram_index_follows_snapshot_replacement ____
+E   TypeError: FaissVecDB() takes no arguments
+_ ERROR at setup of test_atom_route_recovers_a_live_fact_when_document_routes_miss _
+E   TypeError: FaissVecDB() takes no arguments
+_________ ERROR at setup of test_day_segments_are_consumed_in_one_run _________
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+_ ERROR at setup of test_cursor_commit_only_consumes_idle_marker_at_current_tail _
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+================================== FAILURES ===================================
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   ModuleNotFoundError: No module named 'yaml'
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_backup_manager.py:322: ModuleNotFoundError: No module named 'yaml'
+E   TypeError: FaissVecDB() takes no arguments
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\real_engine_support.py:107: TypeError: FaissVecDB() takes no arguments
+E   AssertionError: node:internal/modules/package_json_reader:316
+        throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+              ^
+      
+      Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'esbuild' imported from D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\scripts\build_dashboard.mjs
+          at Object.getPackageJSONURL (node:internal/modules/package_json_reader:316:9)
+          at packageResolve (node:internal/modules/esm/resolve:768:81)
+          at moduleResolve (node:internal/modules/esm/resolve:858:18)
+          at defaultResolve (node:internal/modules/esm/resolve:990:11)
+          at #cachedDefaultResolve (node:internal/modules/esm/loader:718:20)
+          at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:735:38)
+          at ModuleLoader.resolveSync (node:internal/modules/esm/loader:764:52)
+          at #resolve (node:internal/modules/esm/loader:700:17)
+          at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:620:35)
+          at ModuleJob.syncLink (node:internal/modules/esm/module_job:143:33) {
+        code: 'ERR_MODULE_NOT_FOUND'
+      }
+      
+      Node.js v24.13.0
+      
+    assert 1 == 0
+     +  where 1 = CompletedProcess(args=['D:\\App\\Node\\node.EXE', 'scripts/build_dashboard.mjs', '--check'], returncode=1, stdout='', ...Job.syncLink (node:internal/modules/esm/module_job:143:33) {\n  code: 'ERR_MODULE_NOT_FOUND'\n}\n\nNode.js v24.13.0\n").returncode
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_dashboard_assets.py:73: AssertionError: node:internal/modules/package_json_reader:316
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   ModuleNotFoundError: No module named 'astrbot.api.message_components'
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\core\event_handler_modules\message_utils.py:41: ModuleNotFoundError: No module named 'astrbot.api.message_components'
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_memory_dedup.py:46: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   ModuleNotFoundError: No module named 'astrbot.core.provider.entities'
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_plugin_blackbox.py:20: ModuleNotFoundError: No module named 'astrbot.core.provider.entities'
+E   ModuleNotFoundError: No module named 'faiss'
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\test_plugin_initializer.py:12: ModuleNotFoundError: No module named 'faiss'
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+E   TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\tests\integration\test_real_db_end_to_end.py:42: TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+============================== warnings summary ===============================
+tests/smoke/test_graph_memory_smoke.py: 8 warnings
+tests/test_access_count_pollution.py: 15 warnings
+tests/test_agentic_engine_retrieval.py: 50 warnings
+tests/test_agentic_evidence_output.py: 38 warnings
+tests/test_agentic_retrieval_regressions.py: 42 warnings
+tests/test_agentic_tools.py: 56 warnings
+tests/test_channel_memory.py: 8 warnings
+tests/test_data_diagnostics.py: 3 warnings
+tests/test_external_api_integration.py: 3 warnings
+tests/test_external_api_store.py: 3 warnings
+tests/test_graph_memory.py: 8 warnings
+tests/test_memory_engine.py: 51 warnings
+tests/test_memory_profile_tool.py: 5 warnings
+tests/test_profile_manager.py: 13 warnings
+tests/test_profile_page_api.py: 9 warnings
+tests/test_profile_reflection.py: 3 warnings
+tests/test_query_index_usage.py: 12 warnings
+tests/test_rebuild_embedding_batch.py: 3 warnings
+tests/test_sqlite_freelist_reclaim.py: 1 warning
+  D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\core\managers\memory_engine.py:398: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if close is not None and asyncio.iscoroutinefunction(close):
+
+tests/test_retrieval_components.py::test_add_custom_words_jieba_unavailable
+  D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\core\processors\text_processor.py:83: UserWarning: jieba 库未安装,中文分词将受限。建议安装: pip install jieba
+    warnings.warn(
+
+tests/test_retrieval_components.py::test_add_custom_words_jieba_add_word_fails
+  D:\SQM\desktop\gowork\LM-MCP\reference\astrbot_plugin_livingmemory\core\processors\text_processor.py:306: UserWarning: jieba 添加自定义词失败，已跳过词语 'bad': bad word
+    warnings.warn(
+
+tests/test_version_consistency.py::test_bump_version_script_updates_every_hardcoded_file
+  D:\SQM\desktop\gowork\LM-MCP\.venvs\lm-standalone\Lib\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-3651 (_readerthread)
+  
+  Traceback (most recent call last):
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\threading.py", line 1082, in _bootstrap_inner
+      self._context.run(self.run)
+      ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\threading.py", line 1024, in run
+      self._target(*self._args, **self._kwargs)
+      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\subprocess.py", line 1613, in _readerthread
+      buffer.append(fh.read())
+                    ~~~~~~~^^
+  UnicodeDecodeError: 'gbk' codec can't decode byte 0xb0 in position 14: illegal multibyte sequence
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/integration/test_adapter_memory_sharing.py::test_adapter_filter_intersects_persona_and_prevents_cache_and_id_leaks
+FAILED tests/integration/test_import_session_remap.py::test_old_platform_import_is_recallable_after_remap
+FAILED tests/integration/test_real_db_end_to_end.py::test_graph_memory_batches_real_faiss_index_writes
+FAILED tests/integration/test_real_db_end_to_end.py::test_graph_memory_full_rebuild_saves_real_faiss_once
+FAILED tests/integration/test_real_db_end_to_end.py::test_memory_batch_delete_saves_real_faiss_index_once
+FAILED tests/integration/test_real_db_end_to_end.py::test_memory_archive_retains_document_and_restore_rebuilds_real_indexes
+FAILED tests/integration/test_real_db_end_to_end.py::test_forget_tool_archives_with_audit_and_restore_round_trip
+FAILED tests/test_access_count_pollution.py::test_auto_injection_does_not_touch_access_stats
+FAILED tests/test_astrbot_430_compat.py::test_webchat_uses_raw_view_id_and_short_history_for_append[webchat]
+FAILED tests/test_astrbot_430_compat.py::test_webchat_uses_raw_view_id_and_short_history_for_append[webchat_thread]
+FAILED tests/test_astrbot_430_compat.py::test_webchat_rollback_keeps_anchor_before_short_window
+FAILED tests/test_astrbot_430_compat.py::test_430_turn_id_reconcile_and_superseded_response
+FAILED tests/test_astrbot_430_compat.py::test_430_turn_id_reconcile_skips_conservatively_when_current_turn_missing
+FAILED tests/test_astrbot_430_compat.py::test_430_turn_id_reconcile_supports_webchat_thread_bucket_and_first_turn_retry
+FAILED tests/test_astrbot_430_compat.py::test_agent_wakeup_event_short_circuits_reflection_precheck
+FAILED tests/test_backup_manager.py::test_pluigin_version_constant_matches_metadata
+FAILED tests/test_bm25_cjk_bigrams.py::test_single_han_query_finds_existing_compound_without_reindex
+FAILED tests/test_dashboard_assets.py::test_dashboard_build_outputs_are_current
+FAILED tests/test_decay_scheduler.py::test_decay_scheduler_state_falls_back_without_aiofiles
+FAILED tests/test_decay_scheduler.py::test_decay_failure_does_not_persist_today_marker
+FAILED tests/test_decay_scheduler.py::test_cleanup_old_backups_prunes_expired_backup_files
+FAILED tests/test_decay_scheduler_extended.py::TestDecaySchedulerExecution::test_decay_reduces_importance
+FAILED tests/test_decay_scheduler_extended.py::TestDecaySchedulerExecution::test_zero_rate_leaves_importance_untouched
+FAILED tests/test_decay_scheduler_extended.py::TestDecaySchedulerExecution::test_missed_days_are_compensated
+FAILED tests/test_decay_scheduler_extended.py::TestDecaySchedulerExecution::test_decay_records_the_run_date
+FAILED tests/test_decay_scheduler_extended.py::TestDecaySchedulerExecution::test_cleanup_runs_only_when_enabled
+FAILED tests/test_embedding_provider_refresh.py::test_model_prefixes_separate_search_and_document_vectors
+FAILED tests/test_embedding_provider_refresh.py::test_graph_embedding_prefixes_leave_source_text_intact
+FAILED tests/test_event_handler_context.py::test_recent_context_expands_the_query
+FAILED tests/test_event_handler_context.py::test_stale_history_is_not_used_for_expansion
+FAILED tests/test_event_handler_context.py::test_expansion_is_skipped_when_there_is_no_history
+FAILED tests/test_event_handler_context.py::test_disabled_expansion_keeps_the_current_query
+FAILED tests/test_event_handler_context.py::test_system_prompt_injection_mode_falls_back_to_temporary_parts
+FAILED tests/test_event_handler_context.py::test_short_follow_up_uses_one_live_previous_hit[follow]
+FAILED tests/test_event_handler_context.py::test_short_follow_up_uses_one_live_previous_hit[archive]
+FAILED tests/test_event_handler_context.py::test_short_follow_up_uses_one_live_previous_hit[reset]
+FAILED tests/test_event_handler_context.py::test_short_follow_up_uses_one_live_previous_hit[switch_user]
+FAILED tests/test_event_handler_context.py::test_short_follow_up_uses_one_live_previous_hit[new_topic]
+FAILED tests/test_event_handler_injection.py::test_deprecated_injection_modes_revert_to_temporary_parts[fake_tool_call]
+FAILED tests/test_event_handler_injection.py::test_deprecated_injection_modes_revert_to_temporary_parts[fake_tool_call_deepseek_v4]
+FAILED tests/test_event_handler_injection.py::test_deprecated_injection_modes_revert_to_temporary_parts[user_message_before]
+FAILED tests/test_event_handler_injection.py::test_deprecated_injection_modes_revert_to_temporary_parts[user_message_after]
+FAILED tests/test_event_handler_recall.py::test_message_limit_keeps_at_most_the_configured_window
+FAILED tests/test_event_handler_recall.py::test_deprecated_injection_modes_fall_back_to_extra_parts[user_message_before]
+FAILED tests/test_event_handler_recall.py::test_deprecated_injection_modes_fall_back_to_extra_parts[user_message_after]
+FAILED tests/test_event_handler_recall.py::test_source_messages_are_kept_only_above_the_importance_threshold[above-threshold-keeps-source]
+FAILED tests/test_event_handler_recall.py::test_source_messages_are_kept_only_above_the_importance_threshold[below-threshold-drops-source]
+FAILED tests/test_event_handler_recall.py::test_mixed_qq_images_exclude_only_the_sticker_when_captions_align
+FAILED tests/test_event_handler_recall.py::test_global_group_summary_keeps_each_speakers_profile_separate[global]
+FAILED tests/test_event_handler_recall.py::test_global_group_summary_keeps_each_speakers_profile_separate[channel]
+FAILED tests/test_event_handler_reconcile.py::test_rollback_during_a_slow_summary_discards_the_summary
+FAILED tests/test_event_handler_reconcile.py::test_failed_summary_after_rollback_records_no_pending_retry
+FAILED tests/test_event_handler_reliability.py::test_handle_memory_recall_awaits_async_get_message_str_and_injects
+FAILED tests/test_event_handler_reliability.py::test_recall_skips_unknown_message_components_when_recording_history
+FAILED tests/test_event_handler_reliability.py::test_cancelled_recall_task_propagates_cancellation
+FAILED tests/test_event_handler_tool_round.py::test_plain_assistant_round_is_stored_and_summarized
+FAILED tests/test_memory_dedup.py::test_find_similar_memory_respects_threshold_and_survives_embedding_failure
+FAILED tests/test_memory_dedup.py::test_merge_duplicate_memory_updates_metadata_body_and_sources
+FAILED tests/test_memory_dedup.py::test_merge_duplicate_memory_marks_rebuild_when_embedding_fails
+FAILED tests/test_memory_dedup.py::test_reflection_merges_near_duplicate_and_reuses_embedding
+FAILED tests/test_memory_dedup.py::test_precomputed_embedding_insert_is_searchable
+FAILED tests/test_memory_dedup.py::test_opposite_preference_is_not_a_duplicate_even_at_identical_similarity
+FAILED tests/test_memory_dedup.py::test_superseded_record_cannot_win_dedup_or_recent_filler
+FAILED tests/test_memory_dedup.py::test_correction_cannot_hide_another_scope_or_persona
+FAILED tests/test_memory_dedup.py::test_explicit_summary_correction_survives_near_duplicate_matching
+FAILED tests/test_memory_engine.py::TestMemoryEngineDocumentQueries::test_list_memories_page_type_filter_and_sort
+FAILED tests/test_memory_engine.py::TestMemoryEngineDocumentQueries::test_list_memories_page_filters_and_pagination
+FAILED tests/test_memory_engine.py::TestMemoryEngineDocumentQueries::test_get_memory_record
+FAILED tests/test_memory_engine.py::TestMemoryEngineDocumentQueries::test_get_consolidation_candidates
+FAILED tests/test_memory_engine.py::TestMemoryEngineDocumentQueries::test_get_consolidation_stats
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_gates_whitelist_and_admin_permission
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_rejects_invalid_memory_ids[empty]
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_rejects_invalid_memory_ids[string]
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_rejects_invalid_memory_ids[mixed]
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_rejects_invalid_memory_ids[bool]
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_rejects_invalid_memory_ids[zero]
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_rejects_invalid_memory_ids[negative]
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_rejects_invalid_memory_ids[float]
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_enforces_max_ids_and_all_or_nothing_scope_checks
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_archives_with_audit_and_enforces_cooldown
+FAILED tests/test_memory_forget_tool.py::test_forget_tool_hides_internal_storage_error_details
+FAILED tests/test_memory_memorize_tool.py::test_memorize_tool_persists_structured_memory_with_metadata
+FAILED tests/test_memory_memorize_tool.py::test_memorize_tool_resolves_user_scope_group_chat_and_sentiment
+FAILED tests/test_memory_memorize_tool.py::test_memorize_tool_validation_not_initialized_and_error_masking
+FAILED tests/test_message_count_hints.py::test_message_routes_avoid_redundant_count_queries[private]
+FAILED tests/test_message_count_hints.py::test_message_routes_avoid_redundant_count_queries[tool]
+FAILED tests/test_message_count_hints.py::test_message_routes_avoid_redundant_count_queries[reply]
+FAILED tests/test_page_api.py::TestConsolidationHandler::test_get_status_returns_counts
+FAILED tests/test_persona_page_filter.py::test_list_memories_page_and_handler_filter_by_persona_id
+FAILED tests/test_profile_injection.py::test_disabled_profile_settings_skip_the_profile
+FAILED tests/test_profile_injection.py::test_legacy_unfiltered_mode_still_injects_session_profile
+FAILED tests/test_profile_injection.py::test_profile_text_is_capped_by_the_configured_budget
+FAILED tests/test_profile_injection.py::test_recall_without_profile_still_injects_memories
+FAILED tests/test_profile_reflection.py::test_cancel_during_profile_keeps_committed_memory[profile]
+FAILED tests/test_profile_reflection.py::test_cancel_during_profile_keeps_committed_memory[commit]
+FAILED tests/test_profile_reflection.py::test_cancel_during_profile_keeps_committed_memory[double_cancel]
+FAILED tests/test_query_index_usage.py::test_vector_selector_limits_after_scope_and_keeps_int64
+FAILED tests/test_recall_trace.py::test_recall_records_scope_candidates_and_session
+FAILED tests/test_recall_trace.py::test_recall_records_filter_rejections - Ty...
+FAILED tests/test_recall_trace.py::test_recall_cache_hit_is_recorded - TypeEr...
+FAILED tests/test_recall_trace.py::test_recall_agentic_flag_is_recorded - Typ...
+FAILED tests/test_recall_trace.py::test_recall_disabled_recorder_records_nothing
+FAILED tests/test_recall_trace.py::test_injection_is_recorded_in_the_trace - ...
+FAILED tests/test_recall_trace.py::test_local_atom_query_runs_during_embedding
+FAILED tests/test_recall_trace_command.py::test_trace_command_reports_disabled_state
+FAILED tests/test_recall_trace_command.py::test_trace_command_lists_and_inspects_real_recall_traces
+FAILED tests/test_reflection_backlog.py::test_segment_budget_limits_one_run
+FAILED tests/test_reflection_backlog.py::test_failed_summary_is_retried_instead_of_stored[parse-failure]
+FAILED tests/test_reflection_backlog.py::test_failed_summary_is_retried_instead_of_stored[low-quality]
+FAILED tests/test_reflection_backlog.py::test_failed_summary_is_retried_instead_of_stored[provider-failure]
+FAILED tests/test_reflection_backlog.py::test_failed_summary_retries_and_skips_only_the_original_window
+FAILED tests/test_reflection_backlog.py::test_failed_summary_records_retained_window_after_head_trim
+FAILED tests/test_reflection_backlog.py::test_long_idle_gap_triggers_a_catchup_summary
+FAILED tests/test_reflection_backlog.py::test_short_gap_keeps_the_normal_threshold
+FAILED tests/test_reflection_backlog.py::test_idle_summary_minutes_zero_disables_catchup_and_clears_stale_flag
+FAILED tests/test_reflection_backlog.py::test_idle_summary_minutes_custom_threshold_is_respected
+FAILED tests/test_reflection_backlog.py::test_reflection_concurrency_is_capped
+FAILED tests/test_reflection_backlog.py::test_failed_task_releases_its_concurrency_slot
+FAILED tests/test_scope_platform_aliases.py::test_cron_write_is_recalled_from_target_platform_private_chat
+FAILED tests/test_scope_platform_aliases.py::test_cron_write_stays_isolated_without_alias
+FAILED tests/test_scope_platform_aliases.py::test_alias_to_another_platform_does_not_recall_cron_memory
+FAILED tests/test_scope_platform_aliases.py::test_other_user_stays_isolated_under_platform_alias
+FAILED tests/test_scope_platform_aliases.py::test_handler_recall_reads_cron_scope_through_alias
+FAILED tests/test_settings_config.py::test_rerank_selection_updates_without_reloading_plugin
+FAILED tests/test_startup_parallel.py::test_graph_startup_failure_closes_both_vector_stores
+FAILED tests/test_v2151_regressions.py::test_recall_injects_memory_with_dirty_importance_and_placeholder_time
+FAILED tests/test_v2151_regressions.py::test_zero_hit_recall_under_active_filters_logs_debug_context
+FAILED tests/test_v2151_regressions.py::test_hybrid_retriever_rerank_timeout_logs_elapsed_and_falls_back
+ERROR tests/test_consolidation_manager.py
+ERROR tests/test_external_api_lifecycle.py
+ERROR tests/test_faiss_async_persist.py
+ERROR tests/test_faiss_path_bridge.py
+ERROR tests/test_idle_summary.py
+ERROR tests/test_index_validator.py
+ERROR tests/test_plugin_blackbox.py
+ERROR tests/test_plugin_initializer.py
+ERROR tests/test_plugin_recall.py
+ERROR tests/test_release_workflow.py
+ERROR tests/test_visual_graph_seed.py
+ERROR tests/integration/test_adapter_memory_sharing.py::test_graph_atoms_recent_and_agent_evidence_share_adapter_boundary
+ERROR tests/integration/test_adapter_memory_sharing.py::test_sharing_does_not_remove_session_isolation_and_writes_keep_their_owner
+ERROR tests/integration/test_adapter_memory_sharing.py::test_adapter_predicate_precedes_keyword_limit_and_concurrent_caches
+ERROR tests/integration/test_adapter_memory_sharing.py::test_consolidation_candidates_and_statistics_follow_the_adapter_filter
+ERROR tests/integration/test_adapter_memory_sharing.py::test_vector_adapter_candidates_are_selected_before_the_global_expansion_cap
+ERROR tests/integration/test_adapter_memory_sharing.py::test_search_tool_crosses_adapters_when_legacy_session_filtering_is_disabled
+ERROR tests/integration/test_adapter_memory_sharing.py::test_empty_shared_adapter_list_behaves_like_unset
+ERROR tests/integration/test_real_db_end_to_end.py::test_command_handlers_with_real_database
+ERROR tests/integration/test_real_db_end_to_end.py::test_normal_message_pipeline_with_real_database
+ERROR tests/integration/test_real_db_end_to_end.py::test_recall_injection_with_real_database
+ERROR tests/integration/test_real_db_end_to_end.py::test_command_validation_messages_with_real_database
+ERROR tests/integration/test_real_db_end_to_end.py::test_command_status_error_includes_suggestions
+ERROR tests/integration/test_real_db_end_to_end.py::test_cleanup_preview_and_exec_paths
+ERROR tests/integration/test_real_db_end_to_end.py::test_webui_edit_regenerate_sync_with_real_database
+ERROR tests/test_dedup_merge_rebuild.py::test_near_duplicate_merge_rebuilds_body_and_indexes
+ERROR tests/test_dedup_merge_rebuild.py::test_below_threshold_summary_is_stored_as_new_memory
+ERROR tests/test_event_handler_injection.py::test_legacy_fake_tool_call_pairs_are_removed_from_history
+ERROR tests/test_event_handler_injection.py::test_legacy_injected_system_prompt_block_is_cleaned
+ERROR tests/test_event_handler_injection.py::test_only_livingmemory_temporary_parts_are_removed
+ERROR tests/test_event_handler_injection.py::test_history_content_parts_are_left_untouched
+ERROR tests/test_event_handler_injection.py::test_top_k_zero_disables_injection_but_keeps_capture
+ERROR tests/test_event_handler_injection.py::test_top_k_zero_does_not_capture_group_messages
+ERROR tests/test_event_handler_injection.py::test_top_k_zero_still_cleans_previous_injections
+ERROR tests/test_event_handler_injection.py::test_injected_text_keeps_cleanup_markers
+ERROR tests/test_event_handler_recall.py::test_message_dedup_cache_works - Ty...
+ERROR tests/test_event_handler_recall.py::test_recall_appends_memories_as_temporary_parts
+ERROR tests/test_event_handler_recall.py::test_private_message_is_captured_for_later_summaries
+ERROR tests/test_event_handler_recall.py::test_reflection_turns_a_conversation_into_a_stored_memory
+ERROR tests/test_event_handler_recall.py::test_group_messages_are_captured_without_summarising
+ERROR tests/test_event_handler_recall.py::test_group_capture_ignores_the_bot_own_messages
+ERROR tests/test_event_handler_recall.py::test_recall_is_skipped_without_any_user_content
+ERROR tests/test_event_handler_recall.py::test_stored_memory_records_its_source_window
+ERROR tests/test_event_handler_recall.py::test_already_summarised_ranges_are_not_summarised_again
+ERROR tests/test_event_handler_recall.py::test_recall_uses_the_event_message_text_as_query
+ERROR tests/test_event_handler_recall.py::test_caption_alone_recalls_without_storing_synthetic_user_text
+ERROR tests/test_event_handler_recall.py::test_qq_sticker_caption_does_not_start_recall
+ERROR tests/test_event_handler_recall.py::test_recall_runs_when_only_extra_content_parts_carry_text
+ERROR tests/test_event_handler_recall.py::test_reflection_skips_unusable_responses[error-response]
+ERROR tests/test_event_handler_recall.py::test_reflection_skips_unusable_responses[empty-response]
+ERROR tests/test_event_handler_recall.py::test_failed_summaries_are_abandoned_after_three_retries
+ERROR tests/test_event_handler_recall.py::test_shutdown_marks_the_handler_as_stopped
+ERROR tests/test_event_handler_recall.py::test_recall_with_recent_context_preserves_oldest_message_and_order
+ERROR tests/test_event_handler_reconcile.py::test_edit_and_resend_replaces_the_old_turn
+ERROR tests/test_event_handler_reconcile.py::test_regenerate_drops_the_reverted_tail
+ERROR tests/test_event_handler_reconcile.py::test_group_events_never_reconcile
+ERROR tests/test_event_handler_reconcile.py::test_requests_without_checkpoints_keep_the_history
+ERROR tests/test_event_handler_reconcile.py::test_image_turn_is_preserved_while_a_later_rollback_is_applied
+ERROR tests/test_event_handler_reconcile.py::test_late_reply_from_a_replaced_turn_is_dropped
+ERROR tests/test_event_handler_reconcile.py::test_dropped_reply_is_reported_with_both_checkpoints
+ERROR tests/test_event_handler_reconcile.py::test_matching_checkpoint_reply_is_stored
+ERROR tests/test_event_handler_reconcile.py::test_image_turn_reply_is_stored
+ERROR tests/test_event_handler_reconcile.py::test_summary_cursor_commit_is_rejected_after_a_rollback
+ERROR tests/test_event_handler_reconcile.py::test_checked_metadata_write_rejects_a_stale_revision
+ERROR tests/test_features_77_76_74_59.py::test_summarize_no_unsummarized_messages
+ERROR tests/test_features_77_76_74_59.py::test_summarize_rejects_explicit_count_below_two
+ERROR tests/test_features_77_76_74_59.py::test_manual_summary_window_and_progress[4-None-4]
+ERROR tests/test_features_77_76_74_59.py::test_manual_summary_window_and_progress[10-4-6]
+ERROR tests/test_features_77_76_74_59.py::test_manual_summary_rejects_a_replaced_window
+ERROR tests/test_features_77_76_74_59.py::test_manual_overlap_preserves_newer_pending_summary[None]
+ERROR tests/test_features_77_76_74_59.py::test_manual_overlap_preserves_newer_pending_summary[4]
+ERROR tests/test_features_77_76_74_59.py::test_summarize_retries_once_on_low_quality_error
+ERROR tests/test_features_77_76_74_59.py::test_summarize_help_text_includes_summarize_command
+ERROR tests/test_issue385_regressions.py::test_long_same_day_backlog_is_consumed_in_bounded_chunks
+ERROR tests/test_issue385_regressions.py::test_message_cap_converges_and_drops_the_oldest_messages
+ERROR tests/test_issue385_regressions.py::test_partial_summary_commits_its_message_anchor_after_head_trim[4-4-False-2]
+ERROR tests/test_issue385_regressions.py::test_partial_summary_commits_its_message_anchor_after_head_trim[0-6-True-0]
+ERROR tests/test_issue385_regressions.py::test_stale_retry_range_does_not_skip_the_unsummarized_prefix
+ERROR tests/test_issue385_regressions.py::test_cursor_moved_by_trimming_is_refreshed_before_summarising
+ERROR tests/test_memory_search_tool.py::test_session_scope_only_returns_memories_from_that_session
+ERROR tests/test_memory_search_tool.py::test_disabling_session_filtering_reaches_other_sessions
+ERROR tests/test_memory_search_tool.py::test_user_scope_shares_memory_across_sessions
+ERROR tests/test_memory_search_tool.py::test_global_scope_crosses_sessions - ...
+ERROR tests/test_memory_search_tool.py::test_reported_session_filtering_matches_effective_scope[settings0-True]
+ERROR tests/test_memory_search_tool.py::test_reported_session_filtering_matches_effective_scope[settings1-False]
+ERROR tests/test_memory_search_tool.py::test_reported_session_filtering_matches_effective_scope[settings2-True]
+ERROR tests/test_memory_search_tool.py::test_reported_session_filtering_matches_effective_scope[settings3-False]
+ERROR tests/test_memory_search_tool.py::test_reported_session_filtering_matches_effective_scope[settings4-False]
+ERROR tests/test_memory_search_tool.py::test_reported_session_filtering_matches_effective_scope[settings5-True]
+ERROR tests/test_memory_search_tool.py::test_persona_filtering_limits_results_to_the_current_persona
+ERROR tests/test_memory_search_tool.py::test_denies_user_outside_the_whitelist
+ERROR tests/test_memory_search_tool.py::test_results_carry_the_fields_the_model_needs
+ERROR tests/test_memory_search_tool.py::test_include_source_returns_the_original_messages
+ERROR tests/test_memory_search_tool.py::test_k_is_limited_by_the_configured_maximum
+ERROR tests/test_memory_search_tool.py::test_k_is_clamped_to_at_least_one - T...
+ERROR tests/test_memory_search_tool.py::test_invalid_k_falls_back_to_the_configured_default
+ERROR tests/test_memory_search_tool.py::test_explicit_recall_records_access_but_passive_recall_does_not
+ERROR tests/test_memory_search_tool.py::test_empty_query_returns_a_structured_error
+ERROR tests/test_page_api.py::TestListMemories::test_filters_select_the_matching_memories
+ERROR tests/test_page_api.py::TestUpdateMemory::test_importance_is_normalized_from_display_scale
+ERROR tests/test_page_api.py::TestUpdateMemory::test_display_scale_one_point_zero_means_ten_percent
+ERROR tests/test_page_api.py::TestUpdateMemory::test_normalized_scale_keeps_legacy_value
+ERROR tests/test_page_api.py::TestUpdateMemory::test_content_update_keeps_the_existing_importance
+ERROR tests/test_page_api.py::TestUpdateMemory::test_structured_update_replaces_topics_and_key_facts
+ERROR tests/test_page_api.py::TestTestRecall::test_recall_returns_scored_results
+ERROR tests/test_page_api.py::test_memory_detail_includes_retained_source - T...
+ERROR tests/test_page_api.py::test_resummarize_memory_rebuilds_from_retained_source
+ERROR tests/test_page_api.py::test_export_memories_returns_native_json_content
+ERROR tests/test_page_api.py::test_export_all_limits_entries_and_reports_truncation
+ERROR tests/test_page_api.py::test_export_by_id_reports_the_selected_count - ...
+ERROR tests/test_page_api.py::test_import_remaps_retired_platform_in_session_id
+ERROR tests/test_page_api.py::test_import_source_only_conversation_uses_processor_and_retains_source
+ERROR tests/test_profile_injection.py::test_profile_and_memories_share_one_temporary_block
+ERROR tests/test_profile_injection.py::test_profile_only_injection_is_still_cleanable
+ERROR tests/test_recall_reliability.py::test_long_memory_roundtrips_full_text_and_rolls_back_failed_vector
+ERROR tests/test_recall_reliability.py::test_graph_timeout_preserves_vector_and_interrupted_stage
+ERROR tests/test_recall_reliability.py::test_vectors_expand_past_other_sessions_with_one_embedding
+ERROR tests/test_recall_reliability.py::test_dual_routes_share_embedding_and_batch_hydration
+ERROR tests/test_recall_reliability.py::test_atom_expiry_is_enforced_on_cached_recall_and_access_is_updated
+ERROR tests/test_recall_reliability.py::test_failed_delta_replay_restores_drained_updates_and_marks_pending
+ERROR tests/test_recall_reliability.py::test_node_trigram_index_follows_snapshot_replacement
+ERROR tests/test_recall_reliability.py::test_atom_route_recovers_a_live_fact_when_document_routes_miss
+ERROR tests/test_reflection_backlog.py::test_day_segments_are_consumed_in_one_run
+ERROR tests/test_reflection_backlog.py::test_cursor_commit_only_consumes_idle_marker_at_current_tail
+128 failed, 1409 passed, 2 deselected, 334 warnings, 124 errors in 78.35s (0:01:18)
