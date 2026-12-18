@@ -1,0 +1,175 @@
+﻿........................................................................ [  4%]
+........................................................................ [  8%]
+........................................................................ [ 12%]
+........................................................................ [ 16%]
+........................................................................ [ 20%]
+....F................................................................... [ 24%]
+........................................................................ [ 28%]
+........................................................................ [ 32%]
+........................................................................ [ 36%]
+........................................................................ [ 40%]
+........................................................................ [ 44%]
+........................................................................ [ 49%]
+........................................................................ [ 53%]
+........................................................................ [ 57%]
+........................................................................ [ 61%]
+........................................................................ [ 65%]
+........................................................................ [ 69%]
+........................................................................ [ 73%]
+........................................................................ [ 77%]
+........................................................................ [ 81%]
+........................................................................ [ 85%]
+........................................................................ [ 89%]
+........................................................................ [ 93%]
+........................................................................ [ 98%]
+...................................                                      [100%]
+================================== FAILURES ===================================
+__________________ test_dashboard_build_outputs_are_current ___________________
+
+    def test_dashboard_build_outputs_are_current() -> None:
+        node = shutil.which("node")
+        if not node:
+            pytest.skip("node 不在 PATH，跳过 dashboard 构建产物校验")
+        result = subprocess.run(
+            [node, "scripts/build_dashboard.mjs", "--check"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+>       assert result.returncode == 0, result.stderr or result.stdout
+E       AssertionError: node:internal/modules/package_json_reader:316
+E           throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+E                 ^
+E         
+E         Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'esbuild' imported from D:\SQM\desktop\gowork\LM-MCP\reference\AstrBot\data\plugins\astrbot_plugin_livingmemory\scripts\build_dashboard.mjs
+E             at Object.getPackageJSONURL (node:internal/modules/package_json_reader:316:9)
+E             at packageResolve (node:internal/modules/esm/resolve:768:81)
+E             at moduleResolve (node:internal/modules/esm/resolve:858:18)
+E             at defaultResolve (node:internal/modules/esm/resolve:990:11)
+E             at #cachedDefaultResolve (node:internal/modules/esm/loader:718:20)
+E             at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:735:38)
+E             at ModuleLoader.resolveSync (node:internal/modules/esm/loader:764:52)
+E             at #resolve (node:internal/modules/esm/loader:700:17)
+E             at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:620:35)
+E             at ModuleJob.syncLink (node:internal/modules/esm/module_job:143:33) {
+E           code: 'ERR_MODULE_NOT_FOUND'
+E         }
+E         
+E         Node.js v24.13.0
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['D:\\App\\Node\\node.EXE', 'scripts/build_dashboard.mjs', '--check'], returncode=1, stdout='', ...Job.syncLink (node:internal/modules/esm/module_job:143:33) {\n  code: 'ERR_MODULE_NOT_FOUND'\n}\n\nNode.js v24.13.0\n").returncode
+
+..\..\..\..\astrbot_plugin_livingmemory\tests\test_dashboard_assets.py:73: AssertionError
+============================== warnings summary ===============================
+tests/integration/test_adapter_memory_sharing.py: 15 warnings
+tests/integration/test_import_session_remap.py: 2 warnings
+tests/integration/test_real_db_end_to_end.py: 17 warnings
+tests/smoke/test_graph_memory_smoke.py: 8 warnings
+tests/test_access_count_pollution.py: 16 warnings
+tests/test_agentic_engine_retrieval.py: 50 warnings
+tests/test_agentic_evidence_output.py: 38 warnings
+tests/test_agentic_retrieval_regressions.py: 42 warnings
+tests/test_agentic_tools.py: 56 warnings
+tests/test_astrbot_430_compat.py: 7 warnings
+tests/test_bm25_cjk_bigrams.py: 1 warning
+tests/test_channel_memory.py: 8 warnings
+tests/test_consolidation_manager.py: 9 warnings
+tests/test_data_diagnostics.py: 3 warnings
+tests/test_decay_scheduler.py: 3 warnings
+tests/test_decay_scheduler_extended.py: 5 warnings
+tests/test_dedup_merge_rebuild.py: 4 warnings
+tests/test_embedding_provider_refresh.py: 2 warnings
+tests/test_event_handler_context.py: 10 warnings
+tests/test_event_handler_injection.py: 12 warnings
+tests/test_event_handler_recall.py: 25 warnings
+tests/test_event_handler_reconcile.py: 13 warnings
+tests/test_event_handler_reliability.py: 3 warnings
+tests/test_event_handler_tool_round.py: 1 warning
+tests/test_external_api_integration.py: 3 warnings
+tests/test_external_api_lifecycle.py: 2 warnings
+tests/test_external_api_store.py: 3 warnings
+tests/test_features_77_76_74_59.py: 9 warnings
+tests/test_graph_memory.py: 8 warnings
+tests/test_idle_summary.py: 14 warnings
+tests/test_issue385_regressions.py: 6 warnings
+tests/test_memory_dedup.py: 9 warnings
+tests/test_memory_engine.py: 56 warnings
+tests/test_memory_forget_tool.py: 11 warnings
+tests/test_memory_memorize_tool.py: 3 warnings
+tests/test_memory_profile_tool.py: 5 warnings
+tests/test_memory_search_tool.py: 19 warnings
+tests/test_message_count_hints.py: 3 warnings
+tests/test_page_api.py: 15 warnings
+tests/test_persona_page_filter.py: 1 warning
+tests/test_plugin_blackbox.py: 25 warnings
+tests/test_plugin_initializer.py: 8 warnings
+tests/test_plugin_recall.py: 7 warnings
+tests/test_profile_injection.py: 6 warnings
+tests/test_profile_manager.py: 13 warnings
+tests/test_profile_page_api.py: 9 warnings
+tests/test_profile_reflection.py: 6 warnings
+tests/test_query_index_usage.py: 13 warnings
+tests/test_rebuild_embedding_batch.py: 3 warnings
+tests/test_recall_reliability.py: 16 warnings
+tests/test_recall_trace.py: 8 warnings
+tests/test_recall_trace_command.py: 2 warnings
+tests/test_reflection_backlog.py: 14 warnings
+tests/test_scope_platform_aliases.py: 5 warnings
+tests/test_settings_config.py: 1 warning
+tests/test_sqlite_freelist_reclaim.py: 1 warning
+tests/test_v2151_regressions.py: 3 warnings
+  D:\SQM\desktop\gowork\LM-MCP\reference\AstrBot\data\plugins\astrbot_plugin_livingmemory\core\managers\memory_engine.py:398: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if close is not None and asyncio.iscoroutinefunction(close):
+
+tests/test_release_workflow.py::test_version_bump_keeps_dependency_versions_in_lockfile
+  D:\SQM\desktop\gowork\LM-MCP\.venvs\lm-astrbot\Lib\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-6507 (_readerthread)
+  
+  Traceback (most recent call last):
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\threading.py", line 1082, in _bootstrap_inner
+      self._context.run(self.run)
+      ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\threading.py", line 1024, in run
+      self._target(*self._args, **self._kwargs)
+      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\subprocess.py", line 1613, in _readerthread
+      buffer.append(fh.read())
+                    ~~~~~~~^^
+  UnicodeDecodeError: 'gbk' codec can't decode byte 0xb0 in position 14: illegal multibyte sequence
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+tests/test_retrieval_components.py::test_add_custom_words_jieba_unavailable
+  D:\SQM\desktop\gowork\LM-MCP\reference\AstrBot\data\plugins\astrbot_plugin_livingmemory\core\processors\text_processor.py:83: UserWarning: jieba 库未安装,中文分词将受限。建议安装: pip install jieba
+    warnings.warn(
+
+tests/test_retrieval_components.py::test_add_custom_words_jieba_add_word_fails
+  D:\SQM\desktop\gowork\LM-MCP\reference\AstrBot\data\plugins\astrbot_plugin_livingmemory\core\processors\text_processor.py:306: UserWarning: jieba 添加自定义词失败，已跳过词语 'bad': bad word
+    warnings.warn(
+
+tests/test_version_consistency.py::test_bump_version_script_updates_every_hardcoded_file
+  D:\SQM\desktop\gowork\LM-MCP\.venvs\lm-astrbot\Lib\site-packages\_pytest\threadexception.py:58: PytestUnhandledThreadExceptionWarning: Exception in thread Thread-6751 (_readerthread)
+  
+  Traceback (most recent call last):
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\threading.py", line 1082, in _bootstrap_inner
+      self._context.run(self.run)
+      ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\threading.py", line 1024, in run
+      self._target(*self._args, **self._kwargs)
+      ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "C:\Users\Su-Qi\AppData\Local\Programs\Python\Python314\Lib\subprocess.py", line 1613, in _readerthread
+      buffer.append(fh.read())
+                    ~~~~~~~^^
+  UnicodeDecodeError: 'gbk' codec can't decode byte 0xb0 in position 14: illegal multibyte sequence
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnhandledThreadExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_dashboard_assets.py::test_dashboard_build_outputs_are_current
+1 failed, 1762 passed, 2 deselected, 661 warnings in 215.44s (0:03:35)
