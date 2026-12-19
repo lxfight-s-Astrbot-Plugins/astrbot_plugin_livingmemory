@@ -143,6 +143,31 @@ async def test_graph_failure_preserves_document_results(failure):
 
 
 @pytest.mark.asyncio
+async def test_graph_timeout_preserves_vector_and_interrupted_stage(
+    engine, monkeypatch
+):
+    recorder = engine.trace_recorder
+    await engine.add_memory("coffee", session_id="chat")
+
+    async def blocked_query(**kwargs):
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(engine.graph_store, "search_entries_by_bm25", blocked_query)
+    engine.graph_retriever.config["retrieval_timeout_seconds"] = 0.5
+    assert await engine.search_memories("coffee", k=1, session_id="chat")
+    routes = recorder.get(recorder.recent(1)[0]["id"])["routes"]
+    assert routes["graph"]["ok"]
+    assert routes["graph.vector"]["ok"] and routes["graph.vector"]["candidates"]
+    keyword = routes["graph.keyword"]
+    assert not keyword["ok"] and keyword["error"] == "timeout"
+    assert keyword["error_type"] == "TimeoutError"
+    assert keyword["timeout_s"] == 0.5
+    assert keyword["stages"]["tokenize"]["count"] == 1
+    assert keyword["stages"]["fts"]["ms"] > 0
+    assert "count" not in keyword["stages"]["fts"]
+
+
+@pytest.mark.asyncio
 async def test_slow_vector_times_out_without_losing_graph_keywords():
     keyword = GraphKeywordResult(1, 1, "coffee", {})
     cancelled = asyncio.Event()

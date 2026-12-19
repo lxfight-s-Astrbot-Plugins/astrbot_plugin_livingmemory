@@ -286,6 +286,8 @@ If you hit API rate limits, increase `request_delay` first, then lower `embeddin
 
 `trace_settings` records explainable traces for every memory recall: per-route candidate counts and latency, rejection reasons from the retrieval policy, and the final injected memory count and characters. Traces stay in an in-process ring buffer (`max_records`) and are served by `/lmem trace` and the Page API; disk persistence and raw query text are off by default, and only `query_hash` is stored.
 
+Use `/lmem trace <id>` to inspect the duration, candidate count and timeout for `graph.keyword` and `graph.vector`. The graph route stays available if either branch succeeds. Keyword details show tokenization, full-text search, node matching, linked entries and neighbor expansion in order. Each stage shows its result count in parentheses or the exception type if interrupted. Timings include time waiting for the database reader.
+
 | Key | Default | Description |
 | --- | --- | --- |
 | `trace_settings.enabled` | `true` | Record no trace data at all when disabled |

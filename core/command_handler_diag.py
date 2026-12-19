@@ -217,6 +217,7 @@ class DiagnosticsCommandMixin:
             route_text = ",".join(
                 f"{name}:{int(info.get('candidates') or 0)}"
                 for name, info in routes.items()
+                if "." not in name
             )
             lines.append(
                 t(
@@ -255,7 +256,10 @@ class DiagnosticsCommandMixin:
             )
         ]
         for name, route in (detail.get("routes") or {}).items():
-            error = route.get("error")
+            error = route.get("error_type") or route.get("error")
+            suffix = f" error={error}" if error else ""
+            if "timeout_s" in route:
+                suffix += f" timeout={route['timeout_s']:g}s"
             lines.append(
                 t(
                     "trace.detail_route",
@@ -263,9 +267,12 @@ class DiagnosticsCommandMixin:
                     candidates=int(route.get("candidates") or 0),
                     ok=bool(route.get("ok")),
                     ms=route.get("ms") or 0,
-                    error=f" error={error}" if error else "",
+                    error=suffix,
                 )
             )
+            for stage, metrics in route.get("stages", {}).items():
+                outcome = metrics.get("count", metrics.get("error_type", error))
+                lines.append(f"  {stage} {metrics['ms']}ms ({outcome})")
         filters = detail.get("filters") or {}
         rejected = filters.get("rejected") or {}
         rejected_text = ",".join(

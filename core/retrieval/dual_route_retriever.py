@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .graph_retriever import GraphRetriever
 from .hybrid_retriever import HybridResult, HybridRetriever
 from .recall_diagnostics import merge_route
-from .route_execution import search_route
+from .route_execution import timed_route
 from .vector_search import query_embeddings
 
 
@@ -71,14 +70,14 @@ class DualRouteRetriever:
                 (doc_results, doc_error, doc_ms),
                 (graph_results, graph_error, graph_ms),
             ) = await asyncio.gather(
-                self._timed_route(
+                timed_route(
                     "document",
                     self.document_retriever.search(
                         query, max(k * 2, k), session_id, persona_id, **doc_options
                     ),
                     timeout,
                 ),
-                self._timed_route(
+                timed_route(
                     "graph",
                     self.graph_retriever.search(
                         query, max(k * 2, k), session_id, persona_id, **graph_options
@@ -328,21 +327,6 @@ class DualRouteRetriever:
             if len(merged_results) > k:
                 diagnostics["candidate_limited"] = True
         return final
-
-    async def _timed_route(self, name: str, awaitable, timeout: float):
-        """Run one route through ``search_route`` and measure its latency.
-
-        Args:
-            name: Route name used in diagnostics.
-            awaitable: Coroutine performing the route search.
-            timeout: Route timeout in seconds.
-
-        Returns:
-            ``(results, error, elapsed_ms)``.
-        """
-        started = time.perf_counter()
-        results, error = await search_route(name, awaitable, timeout)
-        return results, error, (time.perf_counter() - started) * 1000.0
 
     def _route_weights_for_query(self, query: str) -> tuple[float, float, str]:
         """Adjust document/graph weights with lightweight query intent rules."""

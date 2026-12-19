@@ -4,7 +4,7 @@ LivingMemory 是一个 AstrBot 长期记忆插件。它会在普通对话之外�
 
 ## 安装
 
-当前稳定版为 **2.18.0**（上一版本 2.17.0）。指定标签下载、升级和回退步骤见[版本与升级](/releases)。
+当前稳定版为 **2.18.1**（上一版本 2.18.0）。指定标签下载、升级和回退步骤见[版本与升级](/releases)。
 
 1. 在 AstrBot 插件市场安装 `astrbot_plugin_livingmemory`，或将插件目录放到 `data/plugins/` 下。
 2. 重启或重载 AstrBot。

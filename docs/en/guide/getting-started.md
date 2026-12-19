@@ -4,7 +4,7 @@ LivingMemory is a long-term memory plugin for AstrBot. It maintains a searchable
 
 ## Install
 
-The current stable version is **2.18.0** (previously 2.17.0). See [Releases and Upgrades](/en/releases) for tagged downloads, upgrade and rollback steps.
+The current stable version is **2.18.1** (previously 2.18.0). See [Releases and Upgrades](/en/releases) for tagged downloads, upgrade and rollback steps.
 
 1. Install `astrbot_plugin_livingmemory` from the AstrBot plugin market or place the plugin directory under `data/plugins/`.
 2. Restart or reload AstrBot.

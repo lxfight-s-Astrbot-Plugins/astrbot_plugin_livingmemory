@@ -1,5 +1,33 @@
 # Releases and Upgrades
 
+## 2.18.1 · December 17, 2026
+
+**LivingMemory 2.18.1 speeds up graph expansion, shows where recall timed out and improves Chinese search and preference corrections.** [Download 2.18.1](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.18.1)
+
+### Graph recall
+
+- Graph expansion now looks up the selected nodes first, avoiding repeated comparisons against unrelated entries in the same session or persona ([#583](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/583)). It uses the existing node index.
+- `/lmem trace <id>` shows separate timings, candidate counts and timeouts for graph keyword and vector searches. If keyword search stops early, the trace retains the completed stages and the interrupted operation. Failure logs include the exception type and timeout.
+
+### Memory quality
+
+- Single-character Chinese searches prioritize matching terms and bigram prefixes. The built-in tokenizer reduces noise from isolated characters in longer phrases. Existing indexes remain usable.
+- Directly opposing preferences now stay separate during deduplication. Automatic summaries mark explicitly replaced memories only after a successful write within the same scope, persona and adapter. Replaced records remain visible and no longer participate in recent-memory fallback or deduplication.
+
+### Performance
+
+- Document, graph and atom retrieval fetch candidates in fewer SQLite calls.
+- Full vector index rebuilds reserve space for active memories to reduce peak memory usage. The previous index remains available during rebuilds.
+- Saving settings copies only changed branches and reuses validation results. The redundant injection mode control is hidden and existing settings remain readable.
+- Graph retrieval filters inactive documents through the status index, reads only the node fields needed for recall and defers metadata parsing.
+- Summary progress lookups skip unnecessary participant lists.
+- Startup skips atom full-text synchronization when atom retrieval is disabled. The index is populated on demand after re-enabling it.
+- Vector search reuses missing-document lookups within a request. Fusion reuses candidate text and scores.
+
+### Upgrade
+
+Reload the plugin after updating from 2.18.0. No manual migration or reindexing is required. If recall is still slow, run `/lmem trace 10` and use the trace ID to inspect the request.
+
 ## 2.18.0 · December 14, 2026
 
 **LivingMemory 2.18.0 introduces Pink Cat as the default theme, guides you through creating your first memory, and uses existing image captions for recall. It also improves the reliability of conversation summaries and bulk writes.** [Download 2.18.0](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/releases/tag/2.18.0)

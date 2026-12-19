@@ -579,7 +579,13 @@ async def test_graph_keyword_retriever_supports_configurable_second_hop(
         },
     )
 
-    results = await retriever.search("张三", limit=5, session_id="s1", persona_id="p1")
+    stages = {}
+    results = await retriever.search(
+        "张三", limit=5, session_id="s1", persona_id="p1", stages=stages
+    )
+    assert stages["nodes"]["count"] == 1
+    assert stages["neighbors"]["count"] == 1
+    assert stages["second_hop_entries"]["count"] == 1
     assert {item.doc_id for item in results} >= {1, 2}
     second_hop = next(item for item in results if item.doc_id == 2)
     assert "graph_second_hop" in second_hop.metadata["graph_match_source"]
@@ -1079,13 +1085,49 @@ async def test_indexed_node_archive_filter_avoids_document_scans(
 
 
 @pytest.mark.asyncio
-async def test_graph_recall_node_ids_follow_display_order_across_token_batches(tmp_path):
+async def test_graph_expansion_skips_unrelated_entries_in_same_persona(tmp_path):
+    store = GraphStore(str(tmp_path / "expansion.db"), cache_reads=True)
+    await store.initialize()
+    try:
+        nodes = await store.upsert_nodes([GraphNode("topic", "tea", "tea")])
+        async with store._connect() as db:
+            await db.execute("""
+                WITH RECURSIVE ids(id) AS (
+                    VALUES (1) UNION ALL SELECT id + 1 FROM ids WHERE id < 5000
+                )
+                INSERT INTO graph_entries (id, entry_key, source_memory_id, session_id,
+                    persona_id, entry_type, content, created_at, updated_at)
+                SELECT id, id, id, 'chat', 'p', 'topic', 'tea', '', '' FROM ids
+            """)
+            await db.execute(
+                "INSERT INTO graph_entry_nodes VALUES (1, ?)", (nodes["topic:tea"],)
+            )
+            await db.commit()
+
+        async with store._reader.connect() as reader:
+            # Interrupt a scan of the whole persona, independent of machine speed.
+            await reader.set_progress_handler(lambda: 1, 20000)
+            hits = await store.get_entries_for_node_ids(
+                list(range(1, 31)), 30, "chat", "p"
+            )
+        assert [hit["source_memory_id"] for hit in hits] == [1]
+    finally:
+        await store.close()
+
+
+@pytest.mark.asyncio
+async def test_graph_recall_node_ids_follow_display_order_across_token_batches(
+    tmp_path,
+):
     store = GraphStore(str(tmp_path / "node_ids.db"))
     await store.initialize()
     store._NODE_TOKEN_QUERY_BATCH_SIZE = 2
-    await store.upsert_nodes([
-        GraphNode("topic", text, text) for text in ("杭州书店", "书店", "苏州书店", "杭州")
-    ])
+    await store.upsert_nodes(
+        [
+            GraphNode("topic", text, text)
+            for text in ("杭州书店", "书店", "苏州书店", "杭州")
+        ]
+    )
     tokens = ["杭州", "苏州", "书店"]
     nodes = await store.search_nodes_by_tokens(tokens, limit=3)
     ids = await store.search_node_ids_by_tokens(tokens, limit=3)
