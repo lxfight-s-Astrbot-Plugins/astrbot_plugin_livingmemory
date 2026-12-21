@@ -527,22 +527,35 @@ class MemoryEngine:
                     (float_index_key, source_id),
                 )
 
-            # 回填旧数据，避免 doc_id/timestamp 缺失导致删除与展示异常
-            await connection.execute("""
-            UPDATE documents
-            SET doc_id = 'legacy-' || id
-            WHERE doc_id IS NULL OR TRIM(doc_id) = ''
-        """)
-            await connection.execute("""
-            UPDATE documents
-            SET created_at = datetime('now')
-            WHERE created_at IS NULL OR TRIM(CAST(created_at AS TEXT)) = ''
-        """)
-            await connection.execute("""
-            UPDATE documents
-            SET updated_at = COALESCE(created_at, datetime('now'))
-            WHERE updated_at IS NULL OR TRIM(CAST(updated_at AS TEXT)) = ''
-        """)
+            # A partial index tracks incomplete rows even after a clean startup
+            # (e.g. a subsequent import). Build it only after adding legacy columns.
+            # COALESCE keeps the predicate identical on nullable and NOT NULL tables.
+            repairs = (
+                ("doc_id = 'legacy-' || id", "COALESCE(TRIM(doc_id), '') = ''"),
+                (
+                    "created_at = datetime('now')",
+                    "COALESCE(TRIM(CAST(created_at AS TEXT)), '') = ''",
+                ),
+                (
+                    "updated_at = COALESCE(created_at, datetime('now'))",
+                    "COALESCE(TRIM(CAST(updated_at AS TEXT)), '') = ''",
+                ),
+            )
+            predicate = " OR ".join(condition for _, condition in repairs)
+            await connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_documents_pending_repair "
+                f"ON documents(id) WHERE {predicate}"
+            )
+            pending = await connection.execute_fetchall(
+                "SELECT 1 FROM documents INDEXED BY idx_documents_pending_repair "
+                f"WHERE {predicate} LIMIT 1"
+            )
+            if pending:
+                # Preserve trigger behavior and updated_at's dependency on created_at.
+                for assignment, condition in repairs:
+                    await connection.execute(
+                        f"UPDATE documents SET {assignment} WHERE {condition}"
+                    )
 
             await connection.execute(DOCUMENTS_DOC_ID_INDEX_STATEMENT)
             for statement in PROFILE_SCHEMA_STATEMENTS:
