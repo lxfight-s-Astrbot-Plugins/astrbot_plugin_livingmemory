@@ -8,7 +8,7 @@ import re
 import time
 from collections import OrderedDict
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
@@ -188,7 +188,9 @@ class MemoryRecall:
                         )
                         if stored_msg is not None:
                             try:
-                                event._lm_stored_user_content = message_to_store
+                                setattr(
+                                    event, "_lm_stored_user_content", message_to_store
+                                )
                             except Exception:
                                 pass
                         await self.message_utils.enforce_message_limit(session_id)
@@ -228,6 +230,8 @@ class MemoryRecall:
                     "recall_engine.inject_with_recent_context", False
                 )
                 anchor = None
+                sender: Any = None
+                identity: Any = None
                 if expand:
                     sender = event.get_sender_id()
                     revision = await self.conversation_manager.get_session_revision(
@@ -583,7 +587,8 @@ class MemoryRecall:
             names: list[str] = []
             if callable(get_names):
                 try:
-                    names = list(get_names())
+                    raw_names: Any = get_names()
+                    names = list(raw_names)
                 except Exception:
                     names = []
             if "recall_long_term_memory" not in names:
@@ -728,7 +733,7 @@ class MemoryRecall:
             if ctx_checkpoints is None:
                 return
             if last_turn_id in ctx_checkpoints:
-                event._lm_reconciled_turn_id = checkpoint_id
+                setattr(event, "_lm_reconciled_turn_id", checkpoint_id)
                 return
         else:
             contexts = getattr(req, "contexts", None)
@@ -753,7 +758,7 @@ class MemoryRecall:
             logger.warning(f"[{session_id}] 对话历史对账调用失败（已跳过）: {exc}")
             return
         try:
-            event._lm_reconciled_turn_id = checkpoint_id
+            setattr(event, "_lm_reconciled_turn_id", checkpoint_id)
         except Exception:
             pass
         if deleted > 0:

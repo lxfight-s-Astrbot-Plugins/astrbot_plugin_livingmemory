@@ -242,7 +242,7 @@ class ConversationManager:
         """
         message_obj = getattr(event, "message_obj", None)
         raw_timestamp = getattr(message_obj, "timestamp", None)
-        if isinstance(raw_timestamp, bool):
+        if raw_timestamp is None or isinstance(raw_timestamp, bool):
             return None
         try:
             timestamp = float(raw_timestamp)

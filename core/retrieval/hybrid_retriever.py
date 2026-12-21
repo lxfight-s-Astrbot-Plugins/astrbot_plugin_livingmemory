@@ -33,7 +33,7 @@ class HybridResult:
     vector_score: float | None  # 向量分数
     content: str
     metadata: dict[str, Any]
-    score_breakdown: dict[str, float] | None = None  # 各维度分数明细
+    score_breakdown: dict[str, Any] | None = None  # 各维度分数明细
 
 
 class HybridRetriever:
@@ -161,7 +161,7 @@ class HybridRetriever:
         candidate_k = max(k, k * self.candidate_multiplier)
         if allow_rerank and self.rerank_enabled:
             candidate_k = max(candidate_k, self.rerank_candidates)
-        options = {"origin": origin} if origin else {}
+        options: dict[str, Any] = {"origin": origin} if origin else {}
         keyword_search = self._search_route(
             "BM25",
             self.bm25_retriever.search(
@@ -287,6 +287,8 @@ class HybridRetriever:
                 else item.rrf_score / max_rrf
             )
             result.final_score = relevance
+            if result.score_breakdown is None:
+                result.score_breakdown = {}
             result.score_breakdown["agentic_relevance"] = relevance
             results.append(result)
         results.sort(key=lambda result: result.final_score, reverse=True)
@@ -311,8 +313,11 @@ class HybridRetriever:
             截断到 top_k 的融合结果。解析不到提供商或调用失败时按
             原 RRF 排名截断（静默降级）。
         """
+        resolver = self.rerank_provider_resolver
+        if resolver is None:
+            return fused_results[:k]
         try:
-            provider = self.rerank_provider_resolver()
+            provider = resolver()
         except Exception as e:
             logger.warning(
                 f"[hybrid_retriever] 解析 Rerank 提供商失败，跳过重排序: {e}"
@@ -368,7 +373,10 @@ class HybridRetriever:
         for i, result in enumerate(fused_results):
             result.rerank_score = rerank_map.get(i, default_score)
 
-        fused_results.sort(key=lambda r: r.rerank_score, reverse=True)
+        fused_results.sort(
+            key=lambda r: r.rerank_score if r.rerank_score is not None else 0.0,
+            reverse=True,
+        )
         return fused_results[:k]
 
     def _apply_weighting(

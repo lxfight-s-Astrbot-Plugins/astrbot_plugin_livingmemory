@@ -281,7 +281,11 @@ class PluginInitializer(
             )
             self.graph_db = None
         # Own both pools before opening either, and let both finish before teardown.
-        databases = [self.db, self.graph_db] if graph_memory_enabled else [self.db]
+        databases: list[Any] = [
+            db
+            for db in ([self.db, self.graph_db] if graph_memory_enabled else [self.db])
+            if db is not None
+        ]
         results = await asyncio.gather(
             *(db.initialize() for db in databases), return_exceptions=True
         )
@@ -646,6 +650,8 @@ class PluginInitializer(
         ):
             return
 
+        if self.memory_engine is None:
+            return
         scheduler = DecayScheduler(
             memory_engine=self.memory_engine,
             decay_rate=decay_rate,

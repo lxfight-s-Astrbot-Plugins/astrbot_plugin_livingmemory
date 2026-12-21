@@ -24,9 +24,11 @@ except ImportError:  # pragma: no cover - AstrBot < 4.30
 
 
 try:
-    from astrbot.api.provider import EmbeddingProvider, Provider
+    from astrbot.api.provider import Provider
 except ImportError:  # pragma: no cover - AstrBot < 4.30
-    from astrbot.core.provider.provider import EmbeddingProvider, Provider
+    from astrbot.core.provider.provider import Provider
+
+from astrbot.core.provider.provider import EmbeddingProvider
 
 
 def load_faiss_vec_db() -> Any:

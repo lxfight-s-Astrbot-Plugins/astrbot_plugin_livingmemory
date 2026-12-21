@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from importlib import metadata
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 
@@ -20,6 +20,9 @@ from .utils.faiss_path_bridge import (
     safe_temp_dir,
     safe_temp_file,
 )
+
+if TYPE_CHECKING:
+    from .astrbot_compat import EmbeddingProvider
 
 # 兼容旧调用点与闭包的私有别名（实现已迁移到 core/utils/faiss_path_bridge.py）
 _needs_bridge = needs_bridge
@@ -43,6 +46,9 @@ FaissVecDB: Any = None
 
 class InitializerFaissMixin:
     """PluginInitializer 拆分模块：InitializerFaissMixin"""
+
+    if TYPE_CHECKING:
+        embedding_provider: EmbeddingProvider | None
 
     def _check_faiss_runtime(self) -> None:
         try:
@@ -125,14 +131,15 @@ class InitializerFaissMixin:
         try:
             import faiss as _faiss
 
-            _orig_read = _faiss.read_index
-            _orig_write = _faiss.write_index
+            _orig_read: Any = _faiss.read_index
+            _orig_write: Any = _faiss.write_index
 
-            def _patched_read_index(path: str, *args, **kwargs):
+            def _patched_read_index(path: Any, *args: Any, **kwargs: Any):
                 if isinstance(path, (str, bytes, os.PathLike)) and _needs_bridge(path):
+                    path_str = os.fsdecode(path)
                     tmp = _make_temp_file("_faiss_read")
                     try:
-                        shutil.copy2(path, tmp)
+                        shutil.copy2(path_str, tmp)
                         return _orig_read(tmp, *args, **kwargs)
                     finally:
                         if os.path.exists(tmp):
@@ -142,11 +149,14 @@ class InitializerFaissMixin:
                                 pass
                 return _orig_read(path, *args, **kwargs)
 
-            def _patched_write_index(index, path, *args, **kwargs) -> None:
+            def _patched_write_index(
+                index: Any, path: Any, *args: Any, **kwargs: Any
+            ) -> None:
                 # 仅在第二个参数为路径类对象 且 Windows 非 ASCII 时桥接；
                 # 否则原样转发（如 VectorIOWriter / FILE* 等非路径对象）
                 if isinstance(path, (str, bytes, os.PathLike)) and _needs_bridge(path):
-                    dirname = os.path.dirname(path)
+                    path_str = os.fsdecode(path)
+                    dirname = os.path.dirname(path_str)
                     if dirname:
                         os.makedirs(dirname, exist_ok=True)
                     tmp = _make_temp_file("_faiss_write")
@@ -154,9 +164,9 @@ class InitializerFaissMixin:
                         _orig_write(index, tmp, *args, **kwargs)
                         # os.replace 原子覆盖，同卷 rename 跨卷 copy+delete
                         try:
-                            os.replace(tmp, path)
+                            os.replace(tmp, path_str)
                         except OSError:
-                            shutil.copy2(tmp, path)
+                            shutil.copy2(tmp, path_str)
                             try:
                                 os.remove(tmp)
                             except OSError:
@@ -174,8 +184,8 @@ class InitializerFaissMixin:
             _faiss.write_index = _patched_write_index
 
             # 桥接标记：bridge_installed() 与回归测试据此判断补丁是否装好（#290）
-            _patched_read_index.__lmem_ascii_bridge__ = True
-            _patched_write_index.__lmem_ascii_bridge__ = True
+            setattr(_patched_read_index, "__lmem_ascii_bridge__", True)
+            setattr(_patched_write_index, "__lmem_ascii_bridge__", True)
 
             from .astrbot_compat import load_faiss_vec_db
 

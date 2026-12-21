@@ -45,10 +45,17 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         # 确保数据库目录存在
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
 
+    @property
+    def _conn(self) -> aiosqlite.Connection:
+        if self.connection is None:
+            raise RuntimeError("ConversationStore is not initialized")
+        return self.connection
+
     async def initialize(self) -> None:
         """初始化数据库连接并创建表结构"""
-        self.connection = await open_connection(self.db_path, apply_journal_mode=True)
-        self.connection.row_factory = aiosqlite.Row
+        conn = await open_connection(self.db_path, apply_journal_mode=True)
+        conn.row_factory = aiosqlite.Row
+        self.connection = conn
         await self._create_tables()
         await self._create_indexes()
 
@@ -56,15 +63,16 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
 
     async def close(self) -> None:
         """关闭数据库连接"""
-        if self.connection:
-            await self.connection.close()
+        conn = self.connection
+        if conn is not None:
+            await conn.close()
             self.connection = None
             logger.info("[ConversationStore] 数据库连接已关闭")
 
     async def _create_tables(self) -> None:
         """创建数据库表结构"""
         # sessions 表 - 会话元数据
-        await self.connection.execute("""
+        await self._conn.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 session_id TEXT UNIQUE NOT NULL,
@@ -78,7 +86,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         """)
 
         # messages 表 - 消息记录
-        await self.connection.execute("""
+        await self._conn.execute("""
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 session_id TEXT NOT NULL,
@@ -94,33 +102,33 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             )
         """)
 
-        await self.connection.commit()
+        await self._conn.commit()
 
     async def _create_indexes(self) -> None:
         """创建索引以优化查询性能"""
         # sessions 表索引
-        await self.connection.execute(
+        await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_session_id ON sessions(session_id)"
         )
-        await self.connection.execute(
+        await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_last_active ON sessions(last_active_at DESC)"
         )
 
         # messages 表索引
-        await self.connection.execute(
+        await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_msg_session ON messages(session_id, timestamp DESC)"
         )
-        await self.connection.execute(
+        await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_msg_sender ON messages(session_id, sender_id, timestamp DESC)"
         )
-        await self.connection.execute(
+        await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_msg_timestamp ON messages(timestamp DESC)"
         )
-        await self.connection.execute(
+        await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_msg_session_id ON messages(session_id, id)"
         )
 
-        await self.connection.commit()
+        await self._conn.commit()
 
     # ==================== 会话管理 ====================
 
@@ -146,7 +154,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             )
 
         async with self._write_lock:
-            await self.connection.execute(
+            await self._conn.execute(
                 """
                 INSERT INTO sessions (session_id, platform, created_at, last_active_at, message_count, participants, metadata)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -154,7 +162,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             """,
                 (session_id, platform, now, now, 0, "[]", "{}"),
             )
-            await self.connection.commit()
+            await self._conn.commit()
 
         session = await self.get_session(session_id)
         if session is not None:
@@ -185,7 +193,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         Returns:
             Optional[Session]: 会话对象,不存在则返回 None
         """
-        async with self.connection.execute(
+        async with self._conn.execute(
             """
             SELECT id, session_id, platform, created_at, last_active_at,
                    message_count, participants, metadata
@@ -214,9 +222,11 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
 
     async def get_summary_state(self, session_id: str) -> tuple[int, dict]:
         """Read the current count and progress together, without loading participants."""
-        rows = await self.connection.execute_fetchall(
-            "SELECT message_count, metadata FROM sessions WHERE session_id = ?",
-            (session_id,),
+        rows = list(
+            await self._conn.execute_fetchall(
+                "SELECT message_count, metadata FROM sessions WHERE session_id = ?",
+                (session_id,),
+            )
         )
         if not rows:
             return 0, {}
@@ -233,7 +243,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         now = time.time()
 
         async with self._write_lock:
-            await self.connection.execute(
+            await self._conn.execute(
                 """
                 UPDATE sessions
                 SET last_active_at = ?
@@ -241,13 +251,13 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             """,
                 (now, session_id),
             )
-            await self.connection.commit()
+            await self._conn.commit()
 
     async def get_idle_summary_scan_page(
         self, *, after_id: int, limit: int, cutoff: float, retry_before: float
     ) -> list[aiosqlite.Row]:
         """Read one bounded page and the latest reply ID for eligible sessions."""
-        async with self.connection.execute(
+        async with self._conn.execute(
             """
             SELECT s.id, s.session_id,
               CASE WHEN s.last_active_at <= :cutoff
@@ -269,7 +279,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
                 "retry_before": retry_before,
             },
         ) as cursor:
-            return await cursor.fetchall()
+            return list(await cursor.fetchall())
 
     async def get_recent_sessions(self, limit: int = 10) -> list[Session]:
         """
@@ -281,7 +291,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         Returns:
             List[Session]: 会话列表
         """
-        async with self.connection.execute(
+        async with self._conn.execute(
             """
             SELECT id, session_id, platform, created_at, last_active_at,
                    message_count, participants, metadata
@@ -334,7 +344,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
 
     async def list_session_ids(self) -> list[str]:
         """Return every known session id for import session-id remapping."""
-        async with self.connection.execute("SELECT session_id FROM sessions") as cursor:
+        async with self._conn.execute("SELECT session_id FROM sessions") as cursor:
             rows = await cursor.fetchall()
         return [str(row["session_id"]) for row in rows if row["session_id"]]
 
@@ -362,7 +372,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         now = time.time()
         async with self._write_lock:
             try:
-                await self.connection.execute(
+                await self._conn.execute(
                     """
                     INSERT INTO sessions (
                         session_id, platform, created_at, last_active_at,
@@ -374,7 +384,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
                     (message.session_id, platform, now, message.timestamp),
                 )
 
-                cursor = await self.connection.execute(
+                cursor = await self._conn.execute(
                     """
                     INSERT INTO messages (
                         session_id, role, content, sender_id, sender_name,
@@ -402,9 +412,9 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
                     sender_id,
                     return_count=return_count,
                 )
-                await self.connection.commit()
+                await self._conn.commit()
             except BaseException:
-                await self.connection.rollback()
+                await self._conn.rollback()
                 raise
 
         logger.debug(
@@ -425,7 +435,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         returning_clause = (
             "\n                RETURNING message_count" if use_returning else ""
         )
-        cursor = await self.connection.execute(
+        cursor = await self._conn.execute(
             f"""
             UPDATE sessions
             SET message_count = message_count + 1,
@@ -454,7 +464,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         await cursor.close()
 
         if return_count and not use_returning:
-            async with self.connection.execute(
+            async with self._conn.execute(
                 "SELECT message_count FROM sessions WHERE session_id = ?",
                 (session_id,),
             ) as count_cursor:
@@ -499,7 +509,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             """
             params = (session_id, limit)
 
-        async with self.connection.execute(query, params) as cursor:
+        async with self._conn.execute(query, params) as cursor:
             rows = await cursor.fetchall()
 
         messages = []
@@ -520,7 +530,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         Returns:
             int: 消息数量
         """
-        async with self.connection.execute(
+        async with self._conn.execute(
             """
             SELECT COUNT(*) as count
             FROM messages
@@ -529,7 +539,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             (session_id,),
         ) as cursor:
             row = await cursor.fetchone()
-        return int(row["count"])
+        return int(row["count"]) if row is not None else 0
 
     async def get_user_message_stats(self, session_id: str) -> dict[str, int]:
         """
@@ -541,7 +551,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         Returns:
             Dict[str, int]: {sender_id: message_count}
         """
-        async with self.connection.execute(
+        async with self._conn.execute(
             """
             SELECT sender_id, COUNT(*) as count
             FROM messages
@@ -571,7 +581,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         """
         try:
             async with self._write_lock:
-                await self.connection.execute(
+                await self._conn.execute(
                     """
                     UPDATE messages
                     SET metadata = ?
@@ -579,7 +589,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
                     """,
                     (json.dumps(metadata, ensure_ascii=False), message_id),
                 )
-                await self.connection.commit()
+                await self._conn.commit()
             logger.debug(f"[ConversationStore] 更新消息metadata: id={message_id}")
             return True
         except Exception as e:
@@ -600,7 +610,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
         Returns:
             List[Message]: 匹配的消息列表
         """
-        async with self.connection.execute(
+        async with self._conn.execute(
             """
             SELECT id, session_id, role, content, sender_id, sender_name,
                    group_id, platform, timestamp, metadata
@@ -643,9 +653,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
             LIMIT ? OFFSET ?
         """
 
-        async with self.connection.execute(
-            query, (session_id, limit, offset)
-        ) as cursor:
+        async with self._conn.execute(query, (session_id, limit, offset)) as cursor:
             rows = await cursor.fetchall()
 
         messages = []
@@ -672,7 +680,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
 
         try:
             async with self._write_lock:
-                async with self.connection.execute(
+                async with self._conn.execute(
                     """
                     SELECT s.session_id,
                            s.message_count AS recorded_count,
@@ -689,7 +697,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
                     session_id = row["session_id"]
                     recorded_count = row["recorded_count"]
                     actual_count = int(row["actual_count"] or 0)
-                    await self.connection.execute(
+                    await self._conn.execute(
                         """
                         UPDATE sessions
                         SET message_count = ?
@@ -704,7 +712,7 @@ class ConversationStore(ConversationStoreMaintenanceMixin):
                     )
 
                 if fixed_sessions:
-                    await self.connection.commit()
+                    await self._conn.commit()
                     logger.info(
                         f"[ConversationStore] 共修复 {len(fixed_sessions)} 个会话的 message_count"
                     )

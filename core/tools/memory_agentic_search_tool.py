@@ -131,7 +131,7 @@ class AgenticMemorySearchTool(FunctionTool[AstrAgentContext]):
         }
     )
 
-    async def call(
+    async def call(  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         context: ContextWrapper[AstrAgentContext],
         query: str = "",

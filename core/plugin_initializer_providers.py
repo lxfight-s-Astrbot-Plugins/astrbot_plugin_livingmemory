@@ -4,14 +4,38 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 
 from .astrbot_compat import EmbeddingProvider, Provider, get_using_provider
 
+if TYPE_CHECKING:
+    from astrbot.api.star import Context
+
+    from .base.config_manager import ConfigManager
+
 
 class InitializerProvidersMixin:
     """负责启动期 Provider 就绪等待、后台重试与按 ID 解析。"""
+
+    if TYPE_CHECKING:
+        context: Context
+        config_manager: ConfigManager
+        embedding_provider: EmbeddingProvider | None
+        llm_provider: Provider | None
+        _initialization_complete: bool
+        _initialization_failed: bool
+        _initialization_error: str | None
+        _initialization_lock: asyncio.Lock
+        _providers_ready: bool
+        _provider_check_attempts: int
+        _max_provider_attempts: int
+        _retry_task: asyncio.Task[Any] | None
+
+        async def _complete_initialization(self) -> None: ...
+
+        async def close_storage(self) -> None: ...
 
     def _start_retry_task_if_needed(self) -> None:
         """启动后台重试任务（避免重复启动）"""
@@ -148,12 +172,13 @@ class InitializerProvidersMixin:
         if not self.embedding_provider:
             embedding_providers = self.context.get_all_embedding_providers()
             if embedding_providers:
-                self.embedding_provider = embedding_providers[0]
+                provider = embedding_providers[0]
+                self.embedding_provider = provider
                 if not silent:
                     provider_id = getattr(
-                        self.embedding_provider.provider_config,
+                        provider.provider_config,
                         "id",
-                        self.embedding_provider.provider_config.get("id", "unknown"),
+                        provider.provider_config.get("id", "unknown"),
                     )
                     logger.warning(
                         "未显式配置 provider_settings.embedding_provider_id，"

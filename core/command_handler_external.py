@@ -17,11 +17,16 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
 
 from .external_api import ExternalApiService
 from .i18n_backend import t
+
+if TYPE_CHECKING:
+    from .base.config_manager import ConfigManager
+    from .managers.memory_engine import MemoryEngine
 
 
 def _split_csv(value: str) -> list[str] | None:
@@ -32,6 +37,10 @@ def _split_csv(value: str) -> list[str] | None:
 
 class ExternalApiCommandMixin:
     """``/lmem apikey`` subcommands (create/list/revoke)."""
+
+    if TYPE_CHECKING:
+        config_manager: ConfigManager
+        memory_engine: MemoryEngine | None
 
     async def handle_apikey(
         self,

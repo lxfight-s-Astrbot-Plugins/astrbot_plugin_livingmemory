@@ -6,14 +6,36 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 import aiosqlite
 
 from ..core.models.graph_models import GraphEdge, GraphEntry, GraphNode
 from ..core.utils.json_utils import safe_json_dict
 
+if TYPE_CHECKING:
+    from contextlib import AbstractAsyncContextManager
+
 
 class GraphStoreWriteMixin:
     """GraphStore 的写入方法集合。"""
+
+    if TYPE_CHECKING:
+        _SQLITE_BATCH_SIZE: int
+
+        def _connect(self) -> AbstractAsyncContextManager[aiosqlite.Connection]: ...
+
+        @staticmethod
+        def _now_iso() -> str: ...
+
+        @staticmethod
+        def _to_json(payload: dict[str, Any] | None) -> str: ...
+
+        @staticmethod
+        def _tokenize_cjk_text(value: Any) -> str: ...
+
+        @staticmethod
+        def _chunked(items: list[int], size: int) -> list[list[int]]: ...
 
     async def upsert_node(self, node: GraphNode) -> int:
         """Insert or update one graph node and return its identifier."""
@@ -88,6 +110,7 @@ class GraphStoreWriteMixin:
             ),
         )
         row = await cursor.fetchone()
+        assert row is not None
         node_id = int(row[0])
         # bigram FTS 没有触发器（内容需要 Python 侧展开），新节点写入时同步维护。
         await db.execute(
@@ -186,6 +209,7 @@ class GraphStoreWriteMixin:
             ),
         )
         row = await cursor.fetchone()
+        assert row is not None
         return int(row[0])
 
     async def add_entry(
@@ -294,6 +318,7 @@ class GraphStoreWriteMixin:
                     now,
                 ),
             )
+            assert cursor.lastrowid is not None
             entry_id = int(cursor.lastrowid)
 
         await db.execute(

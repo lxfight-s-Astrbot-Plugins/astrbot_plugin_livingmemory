@@ -3,7 +3,7 @@
 import asyncio
 import json
 import time
-from typing import Any
+from typing import Any, cast
 
 import aiosqlite
 
@@ -80,6 +80,8 @@ class MemoryBatchService(EngineService):
                 uuid_rows = await cursor.fetchall()
                 found_ids = [int(row["id"]) for row in uuid_rows]
                 if found_ids:
+                    if self.vector_retriever is None:
+                        raise RuntimeError("向量检索器未初始化")
                     deleted_vector_ids = await self.vector_retriever.delete_documents(
                         found_ids
                     )
@@ -176,7 +178,7 @@ class MemoryBatchService(EngineService):
                     f"SELECT id, metadata FROM documents WHERE id > ? AND {ownership} ORDER BY id LIMIT ?",
                     (last_id, *ownership_params, batch_size),
                 )
-                rows = await cursor.fetchall()
+                rows = list(await cursor.fetchall())
                 if not rows:
                     break
                 last_id = int(rows[-1]["id"])
@@ -275,7 +277,7 @@ class MemoryBatchService(EngineService):
         embedding_storage = getattr(self.faiss_db, "embedding_storage", None)
         embedding_delete = getattr(embedding_storage, "delete", None)
         if callable(embedding_delete):
-            await embedding_delete(archived_ids)
+            await cast(Any, embedding_delete)(archived_ids)
         else:
             logger.warning(
                 "[归档] 当前 AstrBot 不支持独立删除向量，已保留软归档状态，"
@@ -329,12 +331,12 @@ class MemoryBatchService(EngineService):
         metadata.pop("archived_at", None)
         try:
             vector = np.asarray(
-                await get_embedding(
+                await cast(Any, get_embedding)(
                     self.config.get("embedding_doc_prefix", "") + content
                 ),
                 dtype=np.float32,
             )
-            await embedding_insert(vector, memory_id)
+            await cast(Any, embedding_insert)(vector, memory_id)
             vector_inserted = True
             if self.bm25_retriever is None:
                 raise RuntimeError("BM25 检索器未初始化")
@@ -374,7 +376,7 @@ class MemoryBatchService(EngineService):
                         (memory_id,),
                     )
             if vector_inserted and callable(embedding_delete):
-                await embedding_delete([memory_id])
+                await cast(Any, embedding_delete)([memory_id])
             if self.graph_memory_manager is not None:
                 await self.graph_memory_manager.delete_memory(memory_id)
             if self.atom_store is not None:
@@ -635,14 +637,15 @@ class MemoryBatchService(EngineService):
         if self.graph_memory_manager is None:
             return {"rebuilt": 0, "skipped": 0}
 
-        if self.db_connection is None:
+        db_connection = self.db_connection
+        if db_connection is None:
             raise RuntimeError("memory database is not initialized")
 
         async def active_memory_batches():
             last_id = 0
             batch_size = 200
             while True:
-                cursor = await self.db_connection.execute(
+                cursor = await db_connection.execute(
                     """
                     SELECT id, text, metadata
                     FROM documents
@@ -655,7 +658,7 @@ class MemoryBatchService(EngineService):
                     """,
                     (last_id, batch_size),
                 )
-                rows = await cursor.fetchall()
+                rows = list(await cursor.fetchall())
                 if not rows:
                     break
 
@@ -751,21 +754,24 @@ class MemoryBatchService(EngineService):
 
             # Keyset 分批读取，避免全表 fetchall 在 10 万级文档时占用上百 MB；
             # 逐批解析后只保留 (factor, id)，最后仍用同一个写事务落库。
+            db_connection = self.db_connection
+            if db_connection is None:
+                return 0
             updates: list[tuple[float, int]] = []
             batch_size = 500
             last_id = 0
             while True:
-                cursor = await self.db_connection.execute(
+                cursor = await db_connection.execute(
                     "SELECT id, metadata FROM documents WHERE id > ? AND ("
                     + decay_filter
                     + ") ORDER BY id LIMIT ?",
                     (last_id, batch_size),
                 )
-                rows = await cursor.fetchall()
+                rows = list(await cursor.fetchall())
                 if not rows:
                     break
                 last_id = int(rows[-1]["id"])
-                updates.extend(await asyncio.to_thread(_compute_batch, list(rows)))
+                updates.extend(await asyncio.to_thread(_compute_batch, rows))
 
             if not updates:
                 return 0

@@ -293,7 +293,7 @@ class TextProcessor:
             self.custom_words.update(clean_words)
             self._invalidate_token_cache()
             return
-        if not _load_jieba():
+        if not _load_jieba() or jieba is None:
             warnings.warn("jieba 未安装,无法添加自定义词汇", UserWarning)
             return
 
@@ -429,7 +429,7 @@ class TextProcessor:
             and not JIEBA_RUNTIME_DISABLED
             and _load_jieba()
         )
-        if use_jieba:
+        if use_jieba and jieba is not None:
             # 使用 jieba 分词 (搜索模式,适合检索)
             try:
                 tokens = list(jieba.cut_for_search(text))

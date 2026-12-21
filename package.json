@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:frontend": "node --test \"tests/frontend/**/*.test.js\"",
+    "typecheck": "pyright",
     "build:dashboard": "node scripts/build_dashboard.mjs",
     "check:dashboard": "node scripts/build_dashboard.mjs --check",
     "docs:dev": "vitepress dev docs",
@@ -21,6 +22,7 @@
     "d3-force-3d": "^3.0.6",
     "esbuild": "^0.25.12",
     "mermaid": "^11.17.2",
+    "pyright": "1.1.414",
     "three": "^0.186.1",
     "vitepress": "^1.6.4",
     "vitepress-plugin-mermaid": "^2.0.17"

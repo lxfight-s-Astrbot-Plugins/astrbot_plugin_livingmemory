@@ -311,7 +311,8 @@ async def seed_visual_graph(
         ]
         await store.add_entries(entries, node_ids, edge_ids)
     finally:
-        await documents.engine.dispose()
+        if documents.engine is not None:
+            await documents.engine.dispose()
         await store.close()
     return {
         "nodes": len(graph_nodes),

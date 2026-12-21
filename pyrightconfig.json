@@ -1,0 +1,23 @@
+{
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard",
+  "extraPaths": [
+    "../../..",
+    ".."
+  ],
+  "include": [
+    "main.py",
+    "service_protocol.py",
+    "contract",
+    "core",
+    "storage",
+    "scripts"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    "node_modules",
+    "tests",
+    "docs",
+    "data"
+  ]
+}

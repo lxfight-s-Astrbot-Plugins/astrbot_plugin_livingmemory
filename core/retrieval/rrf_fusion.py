@@ -80,7 +80,7 @@ class RRFFusion:
         doc_ids = {r.doc_id for r in chain(bm25_results, vector_results)}
         bm25_rank = {r.doc_id: i for i, r in enumerate(bm25_results)}
         vector_rank = {r.doc_id: i for i, r in enumerate(vector_results)}
-        sources = {r.doc_id: r for r in bm25_results}
+        sources: dict[int, Any] = {r.doc_id: r for r in bm25_results}
         for result in vector_results:
             sources.setdefault(result.doc_id, result)
 

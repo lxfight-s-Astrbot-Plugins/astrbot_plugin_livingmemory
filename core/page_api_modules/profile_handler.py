@@ -253,6 +253,8 @@ class ProfileHandler:
         if isinstance(index, bool):
             return self.utils.error("index 必须是整数")
         try:
+            if index is None:
+                raise TypeError("missing index")
             index = int(index)
         except (TypeError, ValueError):
             return self.utils.error("index 必须是整数")

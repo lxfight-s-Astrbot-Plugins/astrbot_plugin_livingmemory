@@ -97,7 +97,10 @@ class CommandHandler(
     ) -> AsyncGenerator[MessageEventResult, None]:
         """处理 /lmem status 命令"""
         try:
-            stats = await self.memory_engine.get_statistics()
+            engine = self.memory_engine
+            if engine is None:
+                raise RuntimeError("MemoryEngine 未初始化")
+            stats = await engine.get_statistics()
 
             # 格式化时间
             last_update = t("common.never")
@@ -108,8 +111,8 @@ class CommandHandler(
 
             # 计算数据库大小
             db_size = 0.0
-            if os.path.exists(self.memory_engine.db_path):
-                db_size = os.path.getsize(self.memory_engine.db_path) / (1024 * 1024)
+            if os.path.exists(engine.db_path):
+                db_size = os.path.getsize(engine.db_path) / (1024 * 1024)
 
             session_count = len(stats.get("sessions", {}))
 
@@ -174,6 +177,9 @@ class CommandHandler(
             return
 
         try:
+            engine = self.memory_engine
+            if engine is None:
+                raise RuntimeError("MemoryEngine 未初始化")
             # /lmem search 属于检索：人格隔离只由 recall_persona_id 决定。
             with trace_request_context(
                 session_id=event.unified_msg_origin,
@@ -189,7 +195,7 @@ class CommandHandler(
                 # 解耦模式与频道记忆会带来附加作用域；无附加作用域时保持原调用形态。
                 if access.extra_read_scopes:
                     search_kwargs["extra_scopes"] = access.extra_read_scopes
-                results = await self.memory_engine.search_memories(**search_kwargs)
+                results = await engine.search_memories(**search_kwargs)
 
             if not results:
                 yield event.plain_result(t("search.no_results", query=query))
@@ -241,7 +247,10 @@ class CommandHandler(
             return
 
         try:
-            success = await self.memory_engine.delete_memory(doc_id)
+            engine = self.memory_engine
+            if engine is None:
+                raise RuntimeError("MemoryEngine 未初始化")
+            success = await engine.delete_memory(doc_id)
             if success:
                 yield event.plain_result(t("forget.success", id=doc_id))
             else:
@@ -274,6 +283,14 @@ class CommandHandler(
                 return
 
             manager = self.conversation_manager
+            engine = self.memory_engine
+            processor = self._memory_processor
+            if manager is None:
+                raise RuntimeError("ConversationManager 未初始化")
+            if engine is None:
+                raise RuntimeError("MemoryEngine 未初始化")
+            if processor is None:
+                raise RuntimeError("MemoryProcessor 未初始化")
             requested_count = None
             if message_count is not None:
                 try:
@@ -330,13 +347,16 @@ class CommandHandler(
             if not is_group_chat and "GroupMessage" in session_id:
                 is_group_chat = True
 
+            content: str = ""
+            metadata: dict[str, Any] = {}
+            importance: float = 0.0
             for attempt in range(2):
                 try:
                     (
                         content,
                         metadata,
                         importance,
-                    ) = await self._memory_processor.process_conversation(
+                    ) = await processor.process_conversation(
                         messages=history_messages,
                         is_group_chat=is_group_chat,
                         persona_id=persona_id,
@@ -354,7 +374,7 @@ class CommandHandler(
                 yield event.plain_result(t("summarize.changed"))
                 return
 
-            atoms = self._memory_processor.classify_atoms_from_metadata(
+            atoms = processor.classify_atoms_from_metadata(
                 metadata=metadata,
                 parent_importance=importance,
                 session_id=memory_scope,
@@ -371,7 +391,7 @@ class CommandHandler(
             metadata["source_session_id"] = session_id
             profile_updates = metadata.pop("profile_updates", []) or []
 
-            memory_id = await self.memory_engine.add_memory(
+            memory_id = await engine.add_memory(
                 content=content,
                 session_id=memory_scope,
                 persona_id=persona_id,
@@ -401,15 +421,19 @@ class CommandHandler(
             except SummaryCommittedCancelled:
                 raise
             except (asyncio.CancelledError, Exception):
-                await self.memory_engine.delete_memory(memory_id)
+                await engine.delete_memory(memory_id)
                 raise
             if not committed:
-                await self.memory_engine.delete_memory(memory_id)
+                await engine.delete_memory(memory_id)
                 yield event.plain_result(t("summarize.changed"))
                 return
 
-            if profile_updates and memory_id is not None:
-                await self.memory_engine.profile_manager.apply_summary_updates(
+            if (
+                profile_updates
+                and memory_id is not None
+                and engine.profile_manager is not None
+            ):
+                await engine.profile_manager.apply_summary_updates(
                     memory_scope,
                     persona_id,
                     history_messages,

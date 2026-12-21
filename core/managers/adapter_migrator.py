@@ -44,14 +44,16 @@ class AdapterMigrator:
             last_id = -1
             source_column = "NULL" if done else "s.source_json"
             while True:
-                rows = await (
-                    await db.execute(
-                        f"SELECT d.id, d.metadata, {source_column} FROM documents d "
-                        "LEFT JOIN memory_sources s ON s.memory_id = d.id "
-                        "WHERE d.id > ? ORDER BY d.id LIMIT 200",
-                        (last_id,),
-                    )
-                ).fetchall()
+                rows = list(
+                    await (
+                        await db.execute(
+                            f"SELECT d.id, d.metadata, {source_column} FROM documents d "
+                            "LEFT JOIN memory_sources s ON s.memory_id = d.id "
+                            "WHERE d.id > ? ORDER BY d.id LIMIT 200",
+                            (last_id,),
+                        )
+                    ).fetchall()
+                )
                 if not rows:
                     break
                 for memory_id, raw, source in rows:
@@ -97,7 +99,8 @@ class AdapterMigrator:
             Number of parent documents updated and the backup directory.
         """
         backup_dir = None
-        graph_exists = self.graph_path is not None and self.graph_path.exists()
+        graph_path = self.graph_path
+        graph_exists = graph_path is not None and graph_path.exists()
         async with aiosqlite.connect(self.db_path) as db:
             if assignments:
                 backup_dir = (
@@ -113,15 +116,15 @@ class AdapterMigrator:
                     backup_dir / self.db_path.name
                 ) as snapshot:
                     await db.backup(snapshot)
-                if graph_exists:
-                    async with aiosqlite.connect(self.graph_path) as graph:
+                if graph_exists and graph_path is not None:
+                    async with aiosqlite.connect(graph_path) as graph:
                         async with aiosqlite.connect(
-                            backup_dir / self.graph_path.name
+                            backup_dir / graph_path.name
                         ) as snapshot:
                             await graph.backup(snapshot)
-            if graph_exists:
+            if graph_exists and graph_path is not None:
                 await db.execute(
-                    "ATTACH DATABASE ? AS adapter_graph", (str(self.graph_path),)
+                    "ATTACH DATABASE ? AS adapter_graph", (str(graph_path),)
                 )
             tables = {
                 row[0]

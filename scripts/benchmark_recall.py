@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any, cast
 
 
 async def benchmark(args):
@@ -50,7 +51,7 @@ async def benchmark(args):
             db = FaissVecDB(
                 str(Path(temp) / "memory.db"),
                 str(Path(temp) / "memory.index"),
-                provider,
+                cast(Any, provider),
             )
             await db.initialize()
             persister = install_async_persist(db.embedding_storage, 600)
@@ -85,6 +86,8 @@ async def benchmark(args):
                     ),
                     ids,
                 )
+                assert engine.text_processor is not None
+                assert engine.db_connection is not None
                 tokens = {
                     text: " ".join(await engine.text_processor.tokenize_async(text))
                     for text in embeddings
@@ -151,7 +154,8 @@ async def benchmark(args):
                 )
             finally:
                 await engine.close()
-                await persister.aclose()
+                if persister is not None:
+                    await persister.aclose()
                 await db.close()
 
 

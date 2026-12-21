@@ -268,7 +268,8 @@ def handle_message(message: dict) -> dict | None:
     """Handle one JSON-RPC message; return the response dict or None for notifications."""
     method = str(message.get("method") or "")
     request_id = message.get("id")
-    params = message.get("params") if isinstance(message.get("params"), dict) else {}
+    raw_params = message.get("params")
+    params: dict[str, Any] = raw_params if isinstance(raw_params, dict) else {}
 
     if method == "notifications/initialized" or method.startswith("notifications/"):
         return None
@@ -327,11 +328,13 @@ def handle_message(message: dict) -> dict | None:
 
 def main() -> None:
     """Run the stdio JSON-RPC loop until stdin closes."""
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
-    except (AttributeError, ValueError):  # pragma: no cover - exotic streams
-        pass
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8")
+            except (AttributeError, ValueError):  # pragma: no cover - exotic streams
+                pass
     _log("bridge ready; waiting for JSON-RPC on stdin")
     for raw_line in sys.stdin:
         line = raw_line.strip()

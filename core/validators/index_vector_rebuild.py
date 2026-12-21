@@ -6,16 +6,42 @@ import asyncio
 import json
 import os
 import time
-from typing import Any
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any, cast
 
 from astrbot.api import logger
 
 from ..faiss_async_persist import get_async_persister
 from ..utils.faiss_path_bridge import read_index_safe, write_index_safe
 
+if TYPE_CHECKING:
+    import aiosqlite
+
 
 class IndexVectorRebuildMixin:
     """负责 Embedding 批重试、缺失向量修复与全量向量索引重建。"""
+
+    if TYPE_CHECKING:
+
+        def get_provider_fingerprint(self) -> str: ...
+
+        async def _get_document_ids(self) -> set[int]: ...
+
+        def _get_vector_ids(self) -> set[int] | None: ...
+
+        def _get_vector_count(self) -> int: ...
+
+        @staticmethod
+        def _get_ids_from_index(index: Any) -> set[int] | None: ...
+
+        @staticmethod
+        def _failure_ratio(errors: int, total: int) -> float: ...
+
+        def _iter_document_batches(
+            self,
+            batch_size: int,
+            document_ids: set[int] | None = None,
+        ) -> AsyncIterator[list[aiosqlite.Row]]: ...
 
     async def _embed_batch_with_retry(
         self,
@@ -75,7 +101,7 @@ class IndexVectorRebuildMixin:
             try:
                 get_embeddings = getattr(provider, "get_embeddings", None)
                 if callable(get_embeddings):
-                    return await get_embeddings(contents)
+                    return await cast(Any, get_embeddings)(contents)
 
                 if hasattr(provider, "get_embeddings_batch"):
                     try:
@@ -287,7 +313,7 @@ class IndexVectorRebuildMixin:
                     f"failed={len(failed_ids)}"
                 )
                 try:
-                    vectors_array = np.asarray(
+                    vectors_array: np.ndarray[Any, Any] = np.asarray(
                         await self._embed_batch_with_retry(provider, contents, options),
                         dtype=np.float32,
                     )

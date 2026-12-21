@@ -285,7 +285,10 @@ class MemoryHandler(MemoryHandlerUpdateMixin, MemoryHandlerIoMixin):
     ) -> dict[str, Any]:
         payload = await request.get_json(silent=True) or {}
         try:
-            memory_id = int(payload.get("memory_id"))
+            raw_memory_id = payload.get("memory_id")
+            if raw_memory_id is None:
+                raise TypeError("missing memory_id")
+            memory_id = int(raw_memory_id)
         except (TypeError, ValueError):
             return self.utils.error("memory_id 必须是整数")
         if memory_processor is None:

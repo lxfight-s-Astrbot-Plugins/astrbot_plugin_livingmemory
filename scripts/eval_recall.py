@@ -41,6 +41,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any, cast
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_FIXTURE = PLUGIN_ROOT / "tests" / "fixtures" / "recall_golden.jsonl"
@@ -307,7 +308,9 @@ async def _build_engine(workdir: Path, corpus: list[str]):
 
     database_path = workdir / "memory.db"
     index_path = workdir / "memory.index"
-    database = FaissVecDB(str(database_path), str(index_path), LocalEmbedding(corpus))
+    database = FaissVecDB(
+        str(database_path), str(index_path), cast(Any, LocalEmbedding(corpus))
+    )
     await database.initialize()
     persister = install_async_persist(database.embedding_storage, 600)
     engine = MemoryEngine(

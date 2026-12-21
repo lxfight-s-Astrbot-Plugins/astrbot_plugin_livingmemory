@@ -425,7 +425,7 @@ class AgenticRecallService(EngineService):
         *,
         query: str,
         k: int,
-        session_id: str | None,
+        session_id: str | list[str] | None,
         persona_id: str | None,
         identity_key: str | None,
         identity_candidates: list[str],

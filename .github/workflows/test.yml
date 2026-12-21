@@ -67,6 +67,10 @@ jobs:
           python -m ruff check --target-version py310 .
           python -m ruff format --check .
 
+      - name: Type check
+        working-directory: AstrBot/data/plugins/astrbot_plugin_livingmemory
+        run: npx --no-install pyright --pythonpath "$(which python)"
+
       - name: Run test suite with coverage
         working-directory: AstrBot/data/plugins/astrbot_plugin_livingmemory
         run: python -m coverage run -m pytest -q

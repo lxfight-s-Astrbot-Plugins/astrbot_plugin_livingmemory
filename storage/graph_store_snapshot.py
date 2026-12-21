@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiosqlite
 
@@ -15,9 +15,24 @@ from ..core.memory_scope import adapter_sql
 from ..core.utils.json_utils import safe_json_dict
 from ..core.utils.number_utils import safe_float
 
+if TYPE_CHECKING:
+    from contextlib import AbstractAsyncContextManager
+
 
 class GraphStoreSnapshotMixin:
     """GraphStore 的图谱快照组装与全图导出方法。"""
+
+    if TYPE_CHECKING:
+
+        def _connect(self) -> AbstractAsyncContextManager[aiosqlite.Connection]: ...
+
+        async def get_subgraph_for_memories(
+            self,
+            memory_ids: list[int],
+            limit_entries: int = 36,
+            limit_nodes: int = 48,
+            limit_edges: int = 72,
+        ) -> dict[str, Any]: ...
 
     @staticmethod
     def _normalize_snapshot_ids(memory_ids: list[int]) -> list[int]:
@@ -57,7 +72,7 @@ class GraphStoreSnapshotMixin:
                 """,
                 (*normalized_memory_ids, *ownership_params, limit_entries),
             )
-            entry_rows = await entry_cursor.fetchall()
+            entry_rows = list(await entry_cursor.fetchall())
 
             if not entry_rows:
                 return [], [], []
@@ -80,7 +95,7 @@ class GraphStoreSnapshotMixin:
                 """,
                 tuple(entry_ids),
             )
-            node_rows = await node_cursor.fetchall()
+            node_rows = list(await node_cursor.fetchall())
 
             node_ids = sorted({int(row["node_id"]) for row in node_rows})
             edge_rows: list[aiosqlite.Row] = []
@@ -105,7 +120,7 @@ class GraphStoreSnapshotMixin:
                         limit_edges,
                     ),
                 )
-                edge_rows = await edge_cursor.fetchall()
+                edge_rows = list(await edge_cursor.fetchall())
 
         return entry_rows, node_rows, edge_rows
 
@@ -411,7 +426,7 @@ class GraphStoreSnapshotMixin:
                 """,
                 tuple(params),
             )
-            node_rows = await node_cursor.fetchall()
+            node_rows = list(await node_cursor.fetchall())
 
             edge_cursor = await db.execute(
                 f"""

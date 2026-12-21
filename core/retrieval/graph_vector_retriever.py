@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from astrbot.api import logger
 
@@ -103,9 +103,11 @@ class GraphVectorRetriever:
         prefix = self.config.get("embedding_doc_prefix", "")
         if callable(insert_batch):
             if not prefix:
-                return await insert_batch(contents=contents, metadatas=metadatas)
+                return await cast(Any, insert_batch)(
+                    contents=contents, metadatas=metadatas
+                )
             if "embedding_contents" in inspect.signature(insert_batch).parameters:
-                return await insert_batch(
+                return await cast(Any, insert_batch)(
                     contents=contents,
                     metadatas=metadatas,
                     embedding_contents=[prefix + text for text in contents],
@@ -121,7 +123,7 @@ class GraphVectorRetriever:
         """Clear the dedicated graph-vector store with one save when supported."""
         delete_documents = getattr(self.faiss_db, "delete_documents", None)
         if callable(delete_documents):
-            await delete_documents(metadata_filters={})
+            await cast(Any, delete_documents)(metadata_filters={})
             return
 
         await self.delete_entries_batch({0: known_vector_doc_ids})
@@ -200,7 +202,7 @@ class GraphVectorRetriever:
 
         delete_documents = getattr(self.faiss_db, "delete_documents", None)
         if callable(delete_documents):
-            await delete_documents(
+            await cast(Any, delete_documents)(
                 metadata_filters={"source_memory_id": source_memory_id}
             )
             return
@@ -218,7 +220,7 @@ class GraphVectorRetriever:
         if callable(get_session):
             from sqlalchemy import text
 
-            async with get_session() as session:
+            async with cast(Any, get_session)() as session:
                 rows = (
                     await session.execute(
                         text("SELECT id FROM documents ORDER BY id ASC")
@@ -227,7 +229,7 @@ class GraphVectorRetriever:
             return [int(row[0]) for row in rows if row[0] is not None]
         get_documents = getattr(document_storage, "get_documents", None)
         if callable(get_documents):
-            docs = await get_documents(metadata_filters={}, limit=None)
+            docs = await cast(Any, get_documents)(metadata_filters={}, limit=None)
             return [int(doc["id"]) for doc in docs if doc.get("id") is not None]
         return []
 

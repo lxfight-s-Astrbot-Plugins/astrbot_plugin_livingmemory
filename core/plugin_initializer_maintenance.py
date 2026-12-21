@@ -4,16 +4,31 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from astrbot.api import logger
 
 from ..storage.conversation_store import ConversationStore
 from .base.exceptions import InitializationError
 
+if TYPE_CHECKING:
+    from ..storage.db_migration import DBMigration
+    from .base.config_manager import ConfigManager
+    from .managers.memory_engine import MemoryEngine
+    from .validators.index_maintenance import IndexValidator
+
 
 class InitializerMaintenanceMixin:
     """负责数据库迁移、备份恢复、后台索引维护状态机与修复。"""
+
+    if TYPE_CHECKING:
+        db_migration: DBMigration | None
+        config_manager: ConfigManager
+        index_validator: IndexValidator | None
+        memory_engine: MemoryEngine | None
+        _index_maintenance_task: asyncio.Task[Any] | None
+        _index_maintenance_status: dict[str, Any]
+        _graph_index_requires_rebuild: bool
 
     async def _check_and_migrate_database(self):
         """检查并执行数据库迁移"""
@@ -70,6 +85,8 @@ class InitializerMaintenanceMixin:
     async def _restore_db_backup(self, backup_path: str) -> bool:
         """用迁移前备份覆盖当前数据库（SQLite backup API，兼容已打开的连接）。"""
         try:
+            if self.db_migration is None:
+                return False
             import aiosqlite
 
             async with aiosqlite.connect(backup_path) as source:
@@ -137,7 +154,7 @@ class InitializerMaintenanceMixin:
                 self.index_validator, "provider_fingerprint_changed", None
             )
             if callable(check_fingerprint):
-                fingerprint_changed = bool(await check_fingerprint())
+                fingerprint_changed = bool(await cast(Any, check_fingerprint)())
             if fingerprint_changed:
                 await self._run_scheduled_index_rebuild(
                     "Embedding Provider 指纹已变化",

@@ -2,7 +2,7 @@
 
 import asyncio
 from dataclasses import field
-from typing import Any
+from typing import Any, cast
 
 from pydantic.dataclasses import dataclass
 
@@ -62,7 +62,7 @@ class MemorySearchTool(FunctionTool[AstrAgentContext]):
         }
     )
 
-    async def call(
+    async def call(  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         context: ContextWrapper[AstrAgentContext],
         query: str,
@@ -174,7 +174,9 @@ class MemorySearchTool(FunctionTool[AstrAgentContext]):
                             self.memory_engine, "get_memory_source", None
                         )
                         if callable(get_source):
-                            item["source_messages"] = await get_source(memory.doc_id)
+                            item["source_messages"] = await cast(Any, get_source)(
+                                memory.doc_id
+                            )
                     serialized_results.append(item)
 
                 payload = {
