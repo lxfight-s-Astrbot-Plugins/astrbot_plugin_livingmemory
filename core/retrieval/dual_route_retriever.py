@@ -56,10 +56,10 @@ class DualRouteRetriever:
         doc_diagnostics: dict[str, Any] = {}
         graph_diagnostics: dict[str, Any] = {}
         # 旧调用不增加下游关键字参数，保留宿主和已有替身的调用契约。
-        doc_options = (
+        doc_options: dict[str, Any] = (
             {"diagnostics": doc_diagnostics} if diagnostics is not None else {}
         )
-        graph_options = (
+        graph_options: dict[str, Any] = (
             {"diagnostics": graph_diagnostics} if diagnostics is not None else {}
         )
         if relevance_only:
@@ -187,7 +187,7 @@ class DualRouteRetriever:
                 + route_bonus,
             )
 
-            score_breakdown: dict[str, float] = {}
+            score_breakdown: dict[str, Any] = {}
             if doc_result and doc_result.score_breakdown:
                 score_breakdown.update(doc_result.score_breakdown)
             if graph_result and graph_result.score_breakdown:

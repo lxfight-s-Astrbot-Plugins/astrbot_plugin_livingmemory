@@ -512,9 +512,11 @@ class ExternalApiService:
 
             await self.ensure_initialized()
             key, auth_error = await self._authenticate(headers)
-            if auth_error is not None:
-                response = auth_error
-                return auth_error
+            if auth_error is not None or key is None:
+                response = auth_error or _error(
+                    401, "unauthorized", "Authentication required"
+                )
+                return response
             audit["key_id"] = key.id
             audit["key_name"] = key.name
 
@@ -578,6 +580,8 @@ class ExternalApiService:
     async def authorize_plugin(self, grant: str) -> ExternalApiKey:
         """Resolve a revocable in-process grant independent of the HTTP listener."""
         await self.ensure_initialized()
+        if self.store is None:
+            raise RuntimeError("ExternalApiStore is not initialized")
         key = await self.store.find_active_key_by_hash(
             hash_api_key(grant), connection=self.memory_engine.db_connection
         )

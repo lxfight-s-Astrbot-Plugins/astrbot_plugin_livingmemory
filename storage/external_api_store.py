@@ -12,7 +12,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from astrbot.api import logger
 
@@ -229,7 +229,7 @@ class ExternalApiStore:
     async def list_keys(self) -> list[ExternalApiKey]:
         """Return every key ordered by id (revoked keys included, for auditing)."""
         db = await open_connection(self.db_path)
-        db.row_factory = _row_factory
+        db.row_factory = cast(Any, _row_factory)
         try:
             cursor = await db.execute("SELECT * FROM external_api_keys ORDER BY id ASC")
             rows = await cursor.fetchall()
@@ -240,7 +240,7 @@ class ExternalApiStore:
     async def get_key(self, identifier: str | int) -> ExternalApiKey | None:
         """Find one key by numeric id or unique name."""
         db = await open_connection(self.db_path)
-        db.row_factory = _row_factory
+        db.row_factory = cast(Any, _row_factory)
         try:
             if str(identifier).strip().isdigit():
                 cursor = await db.execute(
@@ -271,7 +271,7 @@ class ExternalApiStore:
                 "SELECT * FROM external_api_keys WHERE key_hash = ? AND revoked_at IS NULL",
                 (key_hash,),
             ) as cursor:
-                cursor.row_factory = _row_factory
+                cursor.row_factory = cast(Any, _row_factory)
                 row = await cursor.fetchone()
         finally:
             if connection is None:

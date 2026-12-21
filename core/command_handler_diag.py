@@ -4,16 +4,27 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
 
 from .i18n_backend import t, t_list
 
+if TYPE_CHECKING:
+    from .managers.memory_engine import MemoryEngine
+
 
 class DiagnosticsCommandMixin:
     """``/lmem diag`` 与 ``/lmem trace`` 子命令处理。"""
+
+    if TYPE_CHECKING:
+        memory_engine: MemoryEngine | None
+
+        @staticmethod
+        def _format_error_message(
+            action: str, error: Exception, suggestions: list[str] | None = None
+        ) -> str: ...
 
     @staticmethod
     def _format_size_mb(value: int | None) -> str:
@@ -116,9 +127,12 @@ class DiagnosticsCommandMixin:
         """处理 /lmem diag 命令：数据体检；``compact`` 模式执行 VACUUM 压缩。"""
         normalized = (mode or "").strip().casefold()
         try:
+            engine = self.memory_engine
+            if engine is None:
+                raise RuntimeError("MemoryEngine 未初始化")
             if normalized in {"compact", "vacuum"}:
                 yield event.plain_result(t("diag.compact.starting"))
-                result = await self.memory_engine.compact_storage()
+                result = await engine.compact_storage()
                 yield event.plain_result(
                     t(
                         "diag.compact.done",
@@ -159,7 +173,7 @@ class DiagnosticsCommandMixin:
                 return
 
             yield event.plain_result(t("diag.collecting"))
-            diagnostics = await self.memory_engine.get_diagnostics()
+            diagnostics = await engine.get_diagnostics()
             yield event.plain_result(self._format_diag_report(diagnostics))
         except Exception as e:
             logger.error(f"数据体检失败: {e}", exc_info=True)

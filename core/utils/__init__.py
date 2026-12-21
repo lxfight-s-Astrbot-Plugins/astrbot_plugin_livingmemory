@@ -93,7 +93,7 @@ async def get_persona_id(context: Context, event: AstrMessageEvent) -> str | Non
             if conv_mgr is not None
             else None
         )
-        if session_id is None:
+        if session_id is None or conv_mgr is None:
             logger.debug(f"[get_persona_id] [{umo}] 无当前会话，跳至默认人格")
         else:
             conversation = await conv_mgr.get_conversation(umo, session_id)

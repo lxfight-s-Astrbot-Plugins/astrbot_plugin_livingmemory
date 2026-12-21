@@ -462,6 +462,9 @@ class MemoryQueryService(EngineService):
                 return []
 
         async def _fetch_rows(batch: list[int] | None):
+            db_connection = self.db_connection
+            if db_connection is None:
+                return []
             params: list[Any] = []
             ownership, ownership_params = adapter_sql("d.metadata")
             where_clause = f"WHERE {ownership}"
@@ -470,7 +473,7 @@ class MemoryQueryService(EngineService):
                 placeholders = ",".join("?" * len(batch))
                 where_clause += f" AND d.id IN ({placeholders})"
                 params.extend(batch)
-            cursor = await self.db_connection.execute(
+            cursor = await db_connection.execute(
                 f"""
             SELECT d.id, d.text, d.metadata, d.created_at, d.updated_at,
                    s.source_json

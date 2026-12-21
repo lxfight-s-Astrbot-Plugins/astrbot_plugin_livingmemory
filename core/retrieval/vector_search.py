@@ -4,6 +4,7 @@ import asyncio
 import json
 from contextvars import ContextVar
 from types import SimpleNamespace
+from typing import Any, Literal, cast, overload
 
 from ..faiss_async_persist import get_async_persister
 from ..memory_scope import (
@@ -14,12 +15,47 @@ from ..memory_scope import (
     plugin_origin_sql,
 )
 
-query_embeddings = ContextVar("livingmemory_query_embeddings", default=None)
+query_embeddings: ContextVar[dict[Any, Any] | None] = ContextVar(
+    "livingmemory_query_embeddings", default=None
+)
+
+
+@overload
+async def retrieve_documents(
+    db: Any,
+    metadata_filters: dict[str, Any],
+    ids: list[int] | None = None,
+    limit: int | None = 100,
+    offset: int = 0,
+    *,
+    ids_only: Literal[True],
+    origin: str | None = None,
+) -> Any: ...
+
+
+@overload
+async def retrieve_documents(
+    db: Any,
+    metadata_filters: dict[str, Any],
+    ids: list[int] | None = None,
+    limit: int | None = 100,
+    offset: int = 0,
+    *,
+    ids_only: Literal[False] = False,
+    origin: str | None = None,
+) -> list[dict[str, Any]]: ...
 
 
 async def retrieve_documents(
-    db, metadata_filters, ids=None, limit=100, offset=0, *, ids_only=False, origin=None
-):
+    db: Any,
+    metadata_filters: dict[str, Any],
+    ids: list[int] | None = None,
+    limit: int | None = 100,
+    offset: int = 0,
+    *,
+    ids_only: bool = False,
+    origin: str | None = None,
+) -> Any:
     """Apply request ownership in SQL before limiting host document reads."""
     predicate, adapters = adapter_sql("metadata")
     multi_value_filters = any(
@@ -31,7 +67,7 @@ async def retrieve_documents(
         )
     from sqlalchemy import text
 
-    values = {f"adapter_{i}": value for i, value in enumerate(adapters)}
+    values: dict[str, Any] = {f"adapter_{i}": value for i, value in enumerate(adapters)}
     for i in range(len(adapters)):
         predicate = predicate.replace("?", f":adapter_{i}", 1)
     conditions = [predicate]
@@ -109,8 +145,10 @@ async def retrieve_vectors(
         return []
     fetch_k = min(cap, max(k * (4 if filters else 2), k))
 
-    search_options = {}
+    search_options: dict[str, Any] = {}
+    vector: Any = None
     if native:
+        assert storage is not None
         import numpy as np
 
         access = current_adapter_access.get()
@@ -131,8 +169,8 @@ async def retrieve_vectors(
             if not allowed_ids.size:
                 return []
             if adapter_restricted or len(allowed_ids) <= cap:
-                search_options["params"] = faiss.SearchParameters(
-                    sel=faiss.IDSelectorBatch(allowed_ids)
+                search_options["params"] = cast(Any, faiss).SearchParameters(
+                    sel=cast(Any, faiss).IDSelectorBatch(allowed_ids)
                 )
                 cap = min(len(allowed_ids), cap)
                 fetch_k = min(fetch_k, cap)
@@ -162,6 +200,7 @@ async def retrieve_vectors(
 
     while True:
         if native:
+            assert storage is not None
             persister = get_async_persister(storage)
             if persister is not None:
                 scores, indices = await persister.search(

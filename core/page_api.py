@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from functools import wraps
-from typing import Any
+from typing import Any, cast
 
 from quart import request
 
@@ -372,49 +372,49 @@ class PluginPageApi:
     async def get_stats(self):
         """获取插件统计信息"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.stats_handler.get_stats(ready["memory_engine"])
 
     async def get_usage(self):
         """获取进程内 LLM 用量与 Provider 回退配置"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return self.diagnostics_handler.usage(ready["config_manager"])
 
     async def list_channels(self):
         """获取频道公共记忆作用域概览"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.diagnostics_handler.channels(ready["memory_engine"])
 
     async def list_memories(self):
         """获取记忆列表（带分页和过滤）"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.list_memories(ready["memory_engine"])
 
     async def get_memory_detail(self):
         """获取单个记忆的完整详情"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.get_memory_detail(ready["memory_engine"])
 
     async def update_memory(self):
         """更新单个记忆的字段"""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.update_memory(ready["memory_engine"])
 
     async def resummarize_memory(self):
         """Regenerate one memory from its retained source messages."""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.resummarize_memory(
             ready["memory_engine"], ready["memory_processor"]
@@ -423,14 +423,14 @@ class PluginPageApi:
     async def export_memories(self):
         """Export all or selected memories (read-only, never blocks on init)."""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.export_memories(ready["memory_engine"])
 
     async def import_memories(self):
         """Preview or import portable memory data."""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.import_memories(
             ready["memory_engine"],
@@ -444,35 +444,35 @@ class PluginPageApi:
     async def batch_delete_memories(self):
         """批量删除记忆"""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.batch_delete_memories(ready["memory_engine"])
 
     async def batch_update_memories(self):
         """批量更新记忆字段"""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.memory_handler.batch_update_memories(ready["memory_engine"])
 
     async def test_recall(self):
         """测试记忆召回功能（只读检索，不阻塞等待初始化）"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.recall_handler.test_recall(ready["memory_engine"])
 
     async def get_graph_overview(self):
         """获取图谱概览"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.graph_handler.get_graph_overview(ready["memory_engine"])
 
     async def query_graph(self):
         """查询图谱（只读检索，不阻塞等待初始化）"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.graph_handler.query_graph(ready["memory_engine"])
 
@@ -485,28 +485,28 @@ class PluginPageApi:
     async def list_traces(self):
         """列出最近的召回追踪摘要。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.trace_handler.list_traces(ready["memory_engine"])
 
     async def get_trace_stats(self):
         """返回召回追踪聚合统计。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.trace_handler.get_trace_stats(ready["memory_engine"])
 
     async def get_trace(self, trace_id: str = ""):
         """返回单条召回追踪详情。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.trace_handler.get_trace(ready["memory_engine"], trace_id)
 
     async def get_memory_lineage(self, memory_id: str = ""):
         """返回单条记忆的血缘（来源/取代链/图关联/命中追踪）。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.trace_handler.get_lineage(ready["memory_engine"], memory_id)
 
@@ -532,7 +532,7 @@ class PluginPageApi:
     async def get_consolidation_status(self):
         """获取记忆整合配置与统计"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.consolidation_handler.get_status(
             ready["memory_engine"],
@@ -543,7 +543,7 @@ class PluginPageApi:
     async def merge_memories(self):
         """Consolidate a selection independently of scheduled consolidation."""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.consolidation_handler.merge_selected(
             ready["consolidation_manager"]
@@ -552,7 +552,7 @@ class PluginPageApi:
     async def run_consolidation(self):
         """手动触发一轮记忆整合"""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.consolidation_handler.run(ready["consolidation_manager"])
 
@@ -571,49 +571,49 @@ class PluginPageApi:
     async def list_profiles(self):
         """列出用户档案（可选 scope/persona_id 过滤）。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.profile_handler.list_profiles(ready["memory_engine"])
 
     async def get_profile_detail(self):
         """获取单个用户档案。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.profile_handler.get_profile_detail(ready["memory_engine"])
 
     async def list_profile_history(self):
         """获取用户档案历史版本。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.profile_handler.list_profile_history(ready["memory_engine"])
 
     async def update_profile(self):
         """编辑用户档案（写入历史，version+1）。"""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.profile_handler.update_profile(ready["memory_engine"])
 
     async def delete_profile(self):
         """删除用户档案及其历史。"""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.profile_handler.delete_profile(ready["memory_engine"])
 
     async def list_profile_pending(self):
         """列出待确认档案候选。"""
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.profile_handler.list_profile_pending(ready["memory_engine"])
 
     async def resolve_profile_pending(self):
         """接受/拒绝待确认档案候选。"""
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.profile_handler.resolve_profile_pending(
             ready["memory_engine"]
@@ -623,73 +623,73 @@ class PluginPageApi:
 
     async def external_status(self):
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.status(ready)
 
     async def external_list_keys(self):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.list_keys(ready)
 
     async def external_create_key(self):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.create_key(ready)
 
     async def external_revoke_key(self, key_id: str):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.revoke_key(ready, key_id)
 
     async def external_revoke_key_post(self):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.revoke_key_post(ready)
 
     async def external_list_audit(self):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.list_audit(ready)
 
     async def external_health(self):
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.handle_health()
 
     async def external_personas(self):
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.handle_personas()
 
     async def external_recall(self):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.handle_recall()
 
     async def external_write_memory(self):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.handle_write_memory()
 
     async def external_get_memory(self, memory_id: str):
         ready, error = await self._ensure_plugin_ready(wait=False)
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.handle_get_memory(memory_id)
 
     async def external_archive_memory(self, memory_id: str):
         ready, error = await self._ensure_plugin_ready()
-        if error:
+        if error is not None or ready is None:
             return error
         return await self.external_handler.handle_archive_memory(memory_id)
 
@@ -703,7 +703,8 @@ class PluginPageApi:
         get_insts = getattr(platform_manager, "get_insts", None)
         if not callable(get_insts):
             return names
-        for instance in get_insts() or []:
+        raw_insts: Any = get_insts()
+        for instance in raw_insts or []:
             meta = getattr(instance, "meta", None)
             metadata = meta() if callable(meta) else None
             name = getattr(metadata, "name", None)
@@ -717,11 +718,11 @@ class PluginPageApi:
         list_session_ids = getattr(store, "list_session_ids", None)
         if not callable(list_session_ids):
             return []
-        return list(await list_session_ids())
+        return list(await cast(Any, list_session_ids)())
 
     async def _ensure_plugin_ready(
         self, *, wait: bool = True
-    ) -> tuple[dict[str, Any] | None, dict | None]:
+    ) -> tuple[dict[str, Any], None] | tuple[None, dict[str, Any]]:
         """确保插件已就绪。
 
         Args:

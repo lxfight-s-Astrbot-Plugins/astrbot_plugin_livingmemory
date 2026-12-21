@@ -5,15 +5,29 @@ from __future__ import annotations
 import asyncio
 import json
 from time import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 
 from ..core.models.conversation_models import Message, SummaryCommittedCancelled
 
+if TYPE_CHECKING:
+    import aiosqlite
+
 
 class ConversationStoreMaintenanceMixin:
     """负责会话游标提交、消息裁剪、按位回滚删除及元数据原子更新。"""
+
+    if TYPE_CHECKING:
+        _write_lock: asyncio.Lock
+
+        @property
+        def _conn(self) -> aiosqlite.Connection: ...
+
+        @staticmethod
+        def _row_to_message(row: aiosqlite.Row) -> Message: ...
+
+        async def get_message_count(self, session_id: str) -> int: ...
 
     async def commit_summary_cursor(
         self,
@@ -27,13 +41,15 @@ class ConversationStoreMaintenanceMixin:
         """Commit or record a retry by the snapshot's stable last-message position."""
         async with self._write_lock:
             row = await (
-                await self.connection.execute(
+                await self._conn.execute(
                     "SELECT s.metadata, COUNT(CASE WHEN m.timestamp < ? OR (m.timestamp = ? AND m.id <= ?) THEN m.id END), s.message_count "
                     "FROM sessions s LEFT JOIN messages m ON m.session_id = s.session_id "
                     "WHERE s.session_id = ? GROUP BY s.session_id",
                     (timestamp, timestamp, message_id, session_id),
                 )
             ).fetchone()
+            if row is None:
+                return False
             metadata = json.loads(row[0] or "{}")
             cursor = int(metadata.get("last_summarized_index", 0) or 0)
             end = int(row[1])
@@ -63,12 +79,12 @@ class ConversationStoreMaintenanceMixin:
                     "failed_at": time(),
                 }
             try:
-                await self.connection.execute(
+                await self._conn.execute(
                     "UPDATE sessions SET metadata = ? WHERE session_id = ?",
                     (json.dumps(metadata, ensure_ascii=False), session_id),
                 )
                 # SQLite continues a queued COMMIT even if its waiter is cancelled.
-                commit = asyncio.create_task(self.connection.commit())
+                commit = asyncio.create_task(self._conn.commit())
                 cancelled = False
                 while not commit.done():
                     try:
@@ -77,7 +93,7 @@ class ConversationStoreMaintenanceMixin:
                         cancelled = True
                 commit.result()
             except BaseException:
-                await self.connection.rollback()
+                await self._conn.rollback()
                 raise
             if cancelled:
                 raise SummaryCommittedCancelled()
@@ -97,7 +113,7 @@ class ConversationStoreMaintenanceMixin:
         # 整个读-改-写都在写锁内完成，避免与 add_message 交错导致
         # message_count / last_summarized_index 漂移（TOCTOU）。
         async with self._write_lock:
-            async with self.connection.execute(
+            async with self._conn.execute(
                 """
                 SELECT
                     s.metadata,
@@ -133,7 +149,7 @@ class ConversationStoreMaintenanceMixin:
 
             if last_summarized_index > actual_count and not delete_unsummarized:
                 metadata["last_summarized_index"] = 0
-                await self.connection.execute(
+                await self._conn.execute(
                     """
                     UPDATE sessions
                     SET metadata = ?,
@@ -146,7 +162,7 @@ class ConversationStoreMaintenanceMixin:
                         session_id,
                     ),
                 )
-                await self.connection.commit()
+                await self._conn.commit()
                 logger.warning(
                     f"[ConversationStore] 阻止清理未总结消息并重置 last_summarized_index: "
                     f"{session_id} ({last_summarized_index} > {actual_count})"
@@ -162,7 +178,7 @@ class ConversationStoreMaintenanceMixin:
             if safe_delete_count <= 0:
                 return 0
 
-            cursor = await self.connection.execute(
+            cursor = await self._conn.execute(
                 """
                 DELETE FROM messages
                 WHERE id IN (
@@ -197,7 +213,7 @@ class ConversationStoreMaintenanceMixin:
                     metadata["pending_summary"] = shifted
             kept_count = max(0, actual_count - deleted_count)
             self._clamp_summary_metadata(metadata, kept_count)
-            await self.connection.execute(
+            await self._conn.execute(
                 """
                 UPDATE sessions
                 SET message_count = ?,
@@ -210,7 +226,7 @@ class ConversationStoreMaintenanceMixin:
                     session_id,
                 ),
             )
-            await self.connection.commit()
+            await self._conn.commit()
         return deleted_count
 
     async def delete_session_messages(self, session_id: str) -> int:
@@ -224,7 +240,7 @@ class ConversationStoreMaintenanceMixin:
             int: 删除的消息数量
         """
         async with self._write_lock:
-            cursor = await self.connection.execute(
+            cursor = await self._conn.execute(
                 """
                 DELETE FROM messages
                 WHERE session_id = ?
@@ -234,7 +250,7 @@ class ConversationStoreMaintenanceMixin:
 
             deleted_count = cursor.rowcount
 
-            await self.connection.execute(
+            await self._conn.execute(
                 """
                 UPDATE sessions
                 SET message_count = 0
@@ -242,7 +258,7 @@ class ConversationStoreMaintenanceMixin:
             """,
                 (session_id,),
             )
-            await self.connection.commit()
+            await self._conn.commit()
 
         logger.info(
             f"[ConversationStore] 删除会话消息: session={session_id}, count={deleted_count}"
@@ -277,7 +293,7 @@ class ConversationStoreMaintenanceMixin:
             query += " LIMIT ?"
             params = (session_id, limit)
 
-        async with self.connection.execute(query, params) as cursor:
+        async with self._conn.execute(query, params) as cursor:
             rows = await cursor.fetchall()
 
         messages = []
@@ -306,7 +322,7 @@ class ConversationStoreMaintenanceMixin:
             ORDER BY timestamp ASC, id ASC
         """
         refs: list[dict[str, Any]] = []
-        async with self.connection.execute(query, (session_id,)) as cursor:
+        async with self._conn.execute(query, (session_id,)) as cursor:
             rows = await cursor.fetchall()
         for row in rows:
             metadata = row["metadata"] or "{}"
@@ -332,7 +348,7 @@ class ConversationStoreMaintenanceMixin:
         Returns:
             Message 或 None
         """
-        async with self.connection.execute(
+        async with self._conn.execute(
             """
             SELECT id, session_id, role, content, sender_id, sender_name,
                    group_id, platform, timestamp, metadata
@@ -417,7 +433,7 @@ class ConversationStoreMaintenanceMixin:
         async with self._write_lock:
             kept_count = await self.get_message_count(session_id)
             repaired = self._clamp_summary_metadata(metadata, kept_count)
-            await self.connection.execute(
+            await self._conn.execute(
                 """
                 UPDATE sessions
                 SET metadata = ?
@@ -425,7 +441,7 @@ class ConversationStoreMaintenanceMixin:
                 """,
                 (json.dumps(metadata, ensure_ascii=False), session_id),
             )
-            await self.connection.commit()
+            await self._conn.commit()
         return repaired
 
     async def delete_messages_from_position(
@@ -459,7 +475,7 @@ class ConversationStoreMaintenanceMixin:
             if ids:
                 # 精确按 id 删除：并发新增的消息不受影响
                 placeholders = ",".join("?" for _ in ids)
-                cursor = await self.connection.execute(
+                cursor = await self._conn.execute(
                     f"""
                     DELETE FROM messages
                     WHERE session_id = ? AND id IN ({placeholders})
@@ -472,7 +488,7 @@ class ConversationStoreMaintenanceMixin:
                 kept_count = await self.get_message_count(session_id)
             else:
                 # 定位起始消息（按会话顺序），position == 0 表示从第一条删除
-                async with self.connection.execute(
+                async with self._conn.execute(
                     """
                     SELECT id, timestamp FROM messages
                     WHERE session_id = ?
@@ -488,7 +504,7 @@ class ConversationStoreMaintenanceMixin:
                 start_id = row["id"]
                 start_timestamp = row["timestamp"]
 
-                cursor = await self.connection.execute(
+                cursor = await self._conn.execute(
                     """
                     DELETE FROM messages
                     WHERE session_id = ?
@@ -503,7 +519,7 @@ class ConversationStoreMaintenanceMixin:
                 kept_count = position
 
             # 读取会话行以同步 message_count 与总结游标
-            async with self.connection.execute(
+            async with self._conn.execute(
                 """
                 SELECT metadata, message_count
                 FROM sessions
@@ -514,7 +530,7 @@ class ConversationStoreMaintenanceMixin:
                 session_row = await cursor.fetchone()
 
             if not session_row:
-                await self.connection.commit()
+                await self._conn.commit()
                 return deleted_count
 
             try:
@@ -527,7 +543,7 @@ class ConversationStoreMaintenanceMixin:
             # 游标/待处理范围钳制：与按 id 删除、元数据原子写入共用同一套规则
             self._clamp_summary_metadata(metadata, kept_count)
 
-            await self.connection.execute(
+            await self._conn.execute(
                 """
                 UPDATE sessions
                 SET message_count = ?,
@@ -540,7 +556,7 @@ class ConversationStoreMaintenanceMixin:
                     session_id,
                 ),
             )
-            await self.connection.commit()
+            await self._conn.commit()
 
             logger.info(
                 f"[ConversationStore] 删除会话消息（对账回滚）: session={session_id}, "

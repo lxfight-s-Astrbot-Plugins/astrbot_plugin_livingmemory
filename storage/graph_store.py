@@ -97,7 +97,12 @@ class GraphStore(
                 "SELECT (SELECT COUNT(*) FROM graph_nodes), "
                 "(SELECT COUNT(*) FROM livingmemory_graph_nodes_bigram_fts)"
             )
-            node_count, bigram_count = await cursor.fetchone()
+            count_row = await cursor.fetchone()
+            node_count, bigram_count = (
+                (int(count_row[0]), int(count_row[1]))
+                if count_row is not None
+                else (0, 0)
+            )
             if node_count > bigram_count:
                 await db.execute("DELETE FROM livingmemory_graph_nodes_bigram_fts")
                 cursor = await db.execute("SELECT id, canonical_value FROM graph_nodes")
@@ -113,7 +118,8 @@ class GraphStore(
             # 原文，unicode61 会把整句中文当成一个词元，中文关键词无法命中。用
             # user_version 记录索引格式版本，首次升级按 graph_entries.content 回填。
             cursor = await db.execute("PRAGMA user_version")
-            (entry_index_version,) = await cursor.fetchone()
+            version_row = await cursor.fetchone()
+            entry_index_version = version_row[0] if version_row is not None else 0
             if int(entry_index_version or 0) < self._ENTRY_FTS_TOKENIZED_VERSION:
                 await db.execute("DELETE FROM livingmemory_graph_entries_fts")
                 last_entry_id = 0
@@ -123,7 +129,7 @@ class GraphStore(
                         "WHERE id > ? ORDER BY id LIMIT ?",
                         (last_entry_id, self._SQLITE_BATCH_SIZE),
                     )
-                    rows = await cursor.fetchall()
+                    rows = list(await cursor.fetchall())
                     if not rows:
                         break
                     await db.executemany(

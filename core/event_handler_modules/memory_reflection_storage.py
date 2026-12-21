@@ -2,7 +2,7 @@
 
 import asyncio
 from contextlib import nullcontext
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from astrbot.api import logger
 
@@ -11,17 +11,33 @@ from ..memory_scope import channel_scope_parts, is_channel_scope
 from ..memory_source import serialize_source_messages
 from ..models.conversation_models import Message, SummaryCommittedCancelled
 
+if TYPE_CHECKING:
+    from ..base.config_manager import ConfigManager
+    from ..managers.conversation_manager import ConversationManager
+    from ..managers.memory_engine import MemoryEngine
+    from ..processors.memory_processor import MemoryProcessor
+
 _DEFAULT_MEMORY_SCOPE = object()
 
 
 class MemoryReflectionStorageMixin:
     """后台总结任务与提交补偿；宿主状态由 MemoryReflection 持有。"""
 
+    if TYPE_CHECKING:
+        config_manager: ConfigManager
+        memory_engine: MemoryEngine
+        memory_processor: MemoryProcessor | None
+        conversation_manager: ConversationManager
+        consolidation_manager: Any
+        _storage_tasks: set[asyncio.Task[Any]]
+        _storage_sessions_inflight: set[str]
+        _storage_session_tasks: dict[str, asyncio.Task[Any]]
+
     async def _persist_summary_memory(
         self,
         *,
         session_id: str,
-        memory_scope: str,
+        memory_scope: str | None,
         persona_id: Any,
         content: str,
         metadata: dict[str, Any],
@@ -110,7 +126,7 @@ class MemoryReflectionStorageMixin:
         if not callable(reader):
             return None
         try:
-            value = await reader(session_id)
+            value = await cast(Any, reader)(session_id)
         except Exception:
             return None
         return value if isinstance(value, int) else None
@@ -173,8 +189,11 @@ class MemoryReflectionStorageMixin:
         """总结并提交一个窗口片段；返回是否成功推进总结游标。"""
         from ..utils import OperationContext
 
-        if memory_scope is _DEFAULT_MEMORY_SCOPE:
-            memory_scope = session_id
+        resolved_scope: str | None = (
+            session_id
+            if memory_scope is _DEFAULT_MEMORY_SCOPE
+            else cast(str | None, memory_scope)
+        )
 
         # 会话修订号：WebUI 编辑/重试回滚或清空会话会推进修订号，使本任务
         # （持有回滚前的 history_messages 与总结范围）失效。
@@ -187,6 +206,7 @@ class MemoryReflectionStorageMixin:
         memory_id: int | None = None
         memory_created = False
         cancelled_after_commit = False
+        metadata: dict[str, Any] = {}
         # 档案增量更新：先与 documents metadata 分离，提交成功后再生效
         profile_updates: list[dict[str, Any]] = []
         async with OperationContext("记忆存储", session_id):
@@ -258,7 +278,7 @@ class MemoryReflectionStorageMixin:
                     atoms = self.memory_processor.classify_atoms_from_metadata(
                         metadata=metadata,
                         parent_importance=importance,
-                        session_id=memory_scope,
+                        session_id=resolved_scope,
                         persona_id=persona_id,
                     )
 
@@ -270,8 +290,10 @@ class MemoryReflectionStorageMixin:
                         "message_count": end_index - start_index,
                     }
                     metadata["source_session_id"] = session_id
-                    if is_channel_scope(memory_scope):
-                        channel_platform, channel_id = channel_scope_parts(memory_scope)
+                    if is_channel_scope(resolved_scope):
+                        channel_platform, channel_id = channel_scope_parts(
+                            resolved_scope
+                        )
                         metadata["scope_kind"] = "channel"
                         metadata["channel_id"] = channel_id
                         metadata["channel_platform"] = channel_platform
@@ -342,7 +364,7 @@ class MemoryReflectionStorageMixin:
                         dedup_similarity,
                     ) = await self._persist_summary_memory(
                         session_id=session_id,
-                        memory_scope=memory_scope,
+                        memory_scope=resolved_scope,
                         persona_id=persona_id,
                         content=content,
                         metadata=metadata,
@@ -396,9 +418,13 @@ class MemoryReflectionStorageMixin:
                 raise SummaryCommittedCancelled()
 
             # Profile work cannot undo a durable summary or reschedule its window.
-            if memory_id is not None and profile_updates:
+            if (
+                memory_id is not None
+                and profile_updates
+                and self.memory_engine.profile_manager is not None
+            ):
                 await self.memory_engine.profile_manager.apply_summary_updates(
-                    memory_scope,
+                    resolved_scope or session_id,
                     persona_id,
                     history_messages,
                     profile_updates,

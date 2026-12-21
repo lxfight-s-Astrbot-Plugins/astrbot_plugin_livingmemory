@@ -89,7 +89,7 @@ class UpdateUserProfileTool(FunctionTool[AstrAgentContext]):
         }
     )
 
-    async def call(
+    async def call(  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         context: ContextWrapper[AstrAgentContext],
         section: str,

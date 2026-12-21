@@ -415,6 +415,7 @@ class MemoryProcessor:
         current_date = datetime.now().strftime("%Y-%m-%d %H:%M")
 
         # 尝试从 PromptManager 获取基础 system prompt
+        mgr: Any = None
         try:
             from ..prompts.prompt_manager import get_prompt_manager
 

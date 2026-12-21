@@ -172,7 +172,12 @@ class ExternalHandler:
             if mode == "plugin":
                 scopes_allow = None
             if mode == "background":
-                if len(scopes_allow or []) != 1 or len(personas or []) != 1:
+                if (
+                    scopes_allow is None
+                    or len(scopes_allow) != 1
+                    or personas is None
+                    or len(personas) != 1
+                ):
                     raise ValueError("One origin and one persona are required")
                 from astrbot.api.platform import MessageSession, MessageType
 

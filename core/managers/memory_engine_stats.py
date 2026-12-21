@@ -40,8 +40,11 @@ class MemoryStatsService(EngineService):
                 - newest_memory: 最新记忆时间
         """
         try:
+            db_connection = self.db_connection
+            if db_connection is None:
+                return {}
             ownership, ownership_params = adapter_sql("metadata")
-            cursor = await self.db_connection.execute(
+            cursor = await db_connection.execute(
                 f"SELECT COUNT(*) FROM documents WHERE {ownership}", ownership_params
             )
             row = await cursor.fetchone()
@@ -87,11 +90,11 @@ class MemoryStatsService(EngineService):
             last_id = 0
 
             while True:
-                cursor = await self.db_connection.execute(
+                cursor = await db_connection.execute(
                     f"SELECT id, metadata FROM documents WHERE id > ? AND {ownership} ORDER BY id LIMIT ?",
                     (last_id, *ownership_params, batch_size),
                 )
-                rows = await cursor.fetchall()
+                rows = list(await cursor.fetchall())
                 if not rows:
                     break
                 last_id = int(rows[-1]["id"])
@@ -480,6 +483,8 @@ class MemoryStatsService(EngineService):
 
     async def _diagnostics_db_version(self) -> int | None:
         """读取最新 db_version；缺表或读取失败返回 None。"""
+        if self.db_connection is None:
+            return None
         try:
             cursor = await self.db_connection.execute(
                 "SELECT version FROM db_version ORDER BY id DESC LIMIT 1"
@@ -499,6 +504,8 @@ class MemoryStatsService(EngineService):
 
     async def _diagnostics_quick_check(self) -> str:
         """执行 PRAGMA quick_check；失败返回 ``error: ...`` 而不是抛异常。"""
+        if self.db_connection is None:
+            return "unknown"
         try:
             cursor = await self.db_connection.execute("PRAGMA quick_check")
             rows = await cursor.fetchall()
@@ -516,6 +523,8 @@ class MemoryStatsService(EngineService):
             "pending_documents": None,
             "legacy_session_markers": 0,
         }
+        if self.db_connection is None:
+            return result
         try:
             cursor = await self.db_connection.execute(
                 "SELECT key, value FROM migration_status"
@@ -548,6 +557,8 @@ class MemoryStatsService(EngineService):
             "COALESCE(json_extract(metadata, '$.status'), 'active') "
             "ELSE 'active' END"
         )
+        if self.db_connection is None:
+            return None
         try:
             cursor = await self.db_connection.execute(
                 "SELECT COUNT(*) AS total, "
@@ -575,6 +586,8 @@ class MemoryStatsService(EngineService):
 
     async def _diagnostics_graph_counts(self) -> dict[str, int] | None:
         """统计图记忆节点/边数量；图功能未启用或缺表返回 None。"""
+        if self.db_connection is None:
+            return None
         try:
             cursor = await self.db_connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' "

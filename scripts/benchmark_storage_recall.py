@@ -21,6 +21,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any, cast
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ASTRBOT_ROOT = PROJECT_ROOT.parents[2]
@@ -265,7 +266,7 @@ async def benchmark_graph_memory_write(db_path: Path, runs: int) -> None:
     await graph_store.initialize()
     manager = GraphMemoryManager(
         graph_store=graph_store,
-        graph_vector_retriever=_FakeGraphVectorRetriever(),
+        graph_vector_retriever=cast(Any, _FakeGraphVectorRetriever()),
         graph_extractor=GraphExtractor(),
     )
     content = "用户喜欢喝咖啡，项目周五上线，张三负责部署，李四负责测试"

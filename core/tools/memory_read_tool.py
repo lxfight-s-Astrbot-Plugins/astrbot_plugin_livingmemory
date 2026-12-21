@@ -102,7 +102,7 @@ class MemoryReadTool(FunctionTool[AstrAgentContext]):
         }
     )
 
-    async def call(
+    async def call(  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         context: ContextWrapper[AstrAgentContext],
         memory_id: int,

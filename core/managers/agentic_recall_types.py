@@ -84,11 +84,14 @@ def filter_source_time(
     for result in results:
         metadata = result.metadata
         start = parse_source_timestamp(metadata.get("source_time_start"))
-        end = parse_source_timestamp(metadata.get("source_time_end")) or start
-        if start is None and end is None:
+        end = parse_source_timestamp(metadata.get("source_time_end"))
+        if end is None:
+            end = start
+        if start is None:
+            start = end
+        if start is None or end is None:
             unknown += 1
             continue
-        start = start if start is not None else end
         if start_ts is not None and end < start_ts:
             continue
         if end_ts is not None and start > end_ts:

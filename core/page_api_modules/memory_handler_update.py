@@ -4,15 +4,29 @@ MemoryHandler 的 MemoryHandlerUpdateMixin 拆分模块
 """
 
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from quart import request
 
 from astrbot.api import logger
 
+if TYPE_CHECKING:
+    from .utils import PageApiUtils
+
 
 class MemoryHandlerUpdateMixin:
     """MemoryHandler 拆分模块：MemoryHandlerUpdateMixin"""
+
+    if TYPE_CHECKING:
+        utils: PageApiUtils
+
+        @staticmethod
+        def _normalize_importance_update(
+            value: Any, value_scale: str = "auto"
+        ) -> float: ...
+
+        @staticmethod
+        def _normalize_edit_list(value: Any, field: str) -> list[str]: ...
 
     async def update_memory(self, memory_engine) -> dict[str, Any]:
         """
@@ -40,7 +54,10 @@ class MemoryHandlerUpdateMixin:
 
         payload = await request.get_json(silent=True) or {}
         try:
-            memory_id = int(payload.get("memory_id"))
+            raw_memory_id = payload.get("memory_id")
+            if raw_memory_id is None:
+                raise TypeError("missing memory_id")
+            memory_id = int(raw_memory_id)
         except (TypeError, ValueError):
             return self.utils.error("memory_id 必须是整数")
 
@@ -245,8 +262,8 @@ class MemoryHandlerUpdateMixin:
             return self.utils.error(f"不支持编辑字段: {field}")
 
         updated_at = time.time()
-        updates.setdefault("metadata", {})
-        updates["metadata"]["update_history"] = self.utils.append_update_history(
+        metadata_updates: dict[str, Any] = dict(updates.get("metadata") or {})
+        metadata_updates["update_history"] = self.utils.append_update_history(
             current_metadata,
             field=field,
             old_value=old_value_for_history,
@@ -254,10 +271,11 @@ class MemoryHandlerUpdateMixin:
             reason=reason,
             timestamp=updated_at,
         )
-        updates["metadata"]["updated_at"] = updated_at
+        metadata_updates["updated_at"] = updated_at
 
         if reason:
-            updates["metadata"]["update_reason"] = reason
+            metadata_updates["update_reason"] = reason
+        updates["metadata"] = metadata_updates
 
         try:
             success = await memory_engine.update_memory(memory_id, updates)

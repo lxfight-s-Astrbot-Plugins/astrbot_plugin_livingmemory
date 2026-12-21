@@ -226,7 +226,7 @@ class BM25Retriever:
 
         # Apply scope and status before LIMIT so other sessions cannot crowd out hits.
         metadata_sql = "CASE WHEN json_valid(d.metadata) THEN d.metadata ELSE '{}' END"
-        params = [fts_query]
+        params: list[Any] = [fts_query]
         if origin:
             clause, values = plugin_origin_sql(metadata_sql, origin)
             filters = [clause]

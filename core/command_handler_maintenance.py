@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, MessageEventResult
@@ -17,9 +18,27 @@ from .memory_scope import (
     resolve_user_memory_scope,
 )
 
+if TYPE_CHECKING:
+    from .base.config_manager import ConfigManager
+    from .managers.conversation_manager import ConversationManager
+    from .managers.memory_engine import MemoryEngine
+    from .validators.index_maintenance import IndexValidator
+
 
 class MaintenanceCommandMixin:
     """索引维护、图谱重建、作用域迁移、重置与清理子命令处理。"""
+
+    if TYPE_CHECKING:
+        context: Any
+        config_manager: ConfigManager
+        memory_engine: MemoryEngine | None
+        conversation_manager: ConversationManager | None
+        index_validator: IndexValidator | None
+
+        @staticmethod
+        def _format_error_message(
+            action: str, error: Exception, suggestions: list[str] | None = None
+        ) -> str: ...
 
     async def handle_rebuild_index(
         self, event: AstrMessageEvent, mode: str = ""
@@ -29,6 +48,8 @@ class MaintenanceCommandMixin:
             yield event.plain_result(t("rebuild_index.checking"))
 
             # 索引维护单入口：直接重建/补写，不再预先做全表一致性比对
+            if self.index_validator is None:
+                raise RuntimeError("IndexValidator 未初始化")
             result = await self.index_validator.rebuild_indexes(
                 self.memory_engine, force_full_vector=mode == "full"
             )
@@ -268,6 +289,8 @@ class MaintenanceCommandMixin:
     ) -> AsyncGenerator[MessageEventResult, None]:
         """处理 /lmem rebuild-graph 命令"""
         try:
+            if self.memory_engine is None:
+                raise RuntimeError("MemoryEngine 未初始化")
             yield event.plain_result(t("rebuild_graph.starting"))
             result = await self.memory_engine.rebuild_graph_index()
             yield event.plain_result(
@@ -293,6 +316,8 @@ class MaintenanceCommandMixin:
         """处理 /lmem reset 命令"""
         session_id = event.unified_msg_origin
         try:
+            if self.conversation_manager is None:
+                raise RuntimeError("ConversationManager 未初始化")
             await self.conversation_manager.clear_session(session_id)
             message = t("reset.success")
             yield event.plain_result(message)

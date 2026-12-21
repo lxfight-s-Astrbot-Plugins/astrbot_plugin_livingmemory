@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from quart import request
 
@@ -83,7 +83,7 @@ class SettingsHandler:
         list_sessions = getattr(store, "get_recent_sessions", None)
         if callable(list_sessions):
             try:
-                sessions = await list_sessions(200)
+                sessions = await cast(Any, list_sessions)(200)
             except Exception as exc:
                 logger.warning("读取会话列表失败: %s", exc)
                 sessions = []
@@ -109,7 +109,8 @@ class SettingsHandler:
     def _load_schema(self) -> dict[str, Any]:
         if self._schema is None:
             try:
-                self._schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+                loaded = json.loads(SCHEMA_PATH.read_text(encoding="utf-8-sig"))
+                self._schema = loaded if isinstance(loaded, dict) else {}
             except Exception as exc:
                 logger.error("读取配置 schema 失败: %s", exc, exc_info=True)
                 self._schema = {}
@@ -193,7 +194,8 @@ class SettingsHandler:
                 if isinstance(options, list)
                 else None
             )
-            slider = meta.get("slider") if isinstance(meta.get("slider"), dict) else {}
+            raw_slider = meta.get("slider")
+            slider: dict[str, Any] = raw_slider if isinstance(raw_slider, dict) else {}
             field: dict[str, Any] = {
                 "path": full_path,
                 "name": path,

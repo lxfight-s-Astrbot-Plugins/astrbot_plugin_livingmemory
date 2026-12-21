@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiosqlite
 
@@ -16,6 +16,9 @@ from ..core.memory_scope import adapter_sql, memory_scope_sql
 from ..core.utils.json_utils import safe_json_dict
 from ..core.utils.number_utils import safe_float
 from .schema import DOCUMENT_STATUS_EXPRESSION, DOCUMENT_STATUS_INDEX_NAME
+
+if TYPE_CHECKING:
+    from .sqlite_connection import SQLiteReader
 
 # 扩展候选先按 3 倍 limit 取回，再按 hub 惩罚重排后截断；
 # 3 倍足以让低 degree 邻居/入口挤进前 limit，不会放大成全表扫描。
@@ -104,6 +107,53 @@ class GraphStoreReadMixin:
 
     # 宿主共享常量契约
     _NODE_TOKEN_QUERY_BATCH_SIZE: int
+
+    if TYPE_CHECKING:
+        _reader: SQLiteReader
+        _node_fts_available: bool
+
+        @staticmethod
+        def _normalize_snapshot_ids(memory_ids: list[int]) -> list[int]: ...
+
+        async def _read_snapshot_rows(
+            self,
+            normalized_memory_ids: list[int],
+            limit_entries: int,
+            limit_edges: int,
+        ) -> tuple[list[aiosqlite.Row], list[aiosqlite.Row], list[aiosqlite.Row]]: ...
+
+        @staticmethod
+        def _build_snapshot_graph(
+            node_rows: list[aiosqlite.Row],
+            entry_rows: list[aiosqlite.Row],
+            edge_rows: list[aiosqlite.Row],
+        ) -> tuple[
+            dict[int, dict[str, Any]],
+            list[dict[str, Any]],
+            list[dict[str, Any]],
+            dict[int, dict[str, Any]],
+        ]: ...
+
+        @staticmethod
+        def _limit_snapshot_nodes(
+            node_map: dict[int, dict[str, Any]],
+            entries: list[dict[str, Any]],
+            edges: list[dict[str, Any]],
+            limit_nodes: int,
+        ) -> tuple[
+            dict[int, dict[str, Any]],
+            list[dict[str, Any]],
+            list[dict[str, Any]],
+            bool,
+        ]: ...
+
+        @staticmethod
+        def _build_snapshot_memories(
+            memory_base: dict[int, dict[str, Any]],
+            entries: list[dict[str, Any]],
+            edges: list[dict[str, Any]],
+            nodes_were_limited: bool,
+        ) -> list[dict[str, Any]]: ...
 
     # initialize() 之后按需探测：只有宿主 documents 表存在时才过滤 archived 记忆；
     # 独立图谱库（重建 shadow / 单元测试）没有该表，退化为不过滤。
@@ -417,7 +467,7 @@ class GraphStoreReadMixin:
                     (*params, *ownership_params, limit),
                 )
                 if single_batch:
-                    return rows
+                    return list(rows)
                 for row in rows:
                     rows_by_id.setdefault(row["id"], row)
 
@@ -609,9 +659,9 @@ class GraphStoreReadMixin:
                     )
                 ).fetchone()
             return {
-                "graph_nodes": nodes[0],
-                "graph_edges": edges[0],
-                "graph_entries": entries[0],
+                "graph_nodes": int(nodes[0]) if nodes is not None else 0,
+                "graph_edges": int(edges[0]) if edges is not None else 0,
+                "graph_entries": int(entries[0]) if entries is not None else 0,
             }
         async with self._reader.connect() as db:
             node_cursor = await db.execute("SELECT COUNT(*) FROM graph_nodes")

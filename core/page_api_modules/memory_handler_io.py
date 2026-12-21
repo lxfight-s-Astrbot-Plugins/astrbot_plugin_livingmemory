@@ -7,7 +7,7 @@ import asyncio
 import json
 import time
 from datetime import datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from quart import request
 
@@ -21,6 +21,9 @@ from ..memory_transfer import (
     serialize_transfer_csv,
     serialize_transfer_json,
 )
+
+if TYPE_CHECKING:
+    from .utils import PageApiUtils
 
 # 全量导出上限：条数与序列化后的大致字节数（避免一次性把整库塞进响应）。
 MAX_EXPORT_ENTRIES = 5000
@@ -50,6 +53,14 @@ def _fit_export_records(
 
 class MemoryHandlerIoMixin:
     """MemoryHandler 拆分模块：MemoryHandlerIoMixin"""
+
+    if TYPE_CHECKING:
+        utils: PageApiUtils
+
+        @staticmethod
+        def _normalize_importance_update(
+            value: Any, value_scale: str = "auto"
+        ) -> float: ...
 
     async def _collect_export_memory_ids(
         self, memory_engine

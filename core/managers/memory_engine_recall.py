@@ -159,7 +159,7 @@ class MemoryRecallService(EngineService):
         )
         cached_results = cache.get(cache_key) if cache_key is not None else None
         if cached_results is not None:
-            if trace_active:
+            if trace is not None and recorder is not None:
                 trace.cache_hit = True
                 recorder.route(trace, "cache", candidates=len(cached_results))
             atom_before = len(cached_results)
@@ -199,13 +199,14 @@ class MemoryRecallService(EngineService):
             self._schedule_runtime_session_migration(migration_scope)
 
         atom_task = None
-        if self.atom_retriever is not None:
+        atom_retriever = self.atom_retriever
+        if atom_retriever is not None:
 
             async def read_atoms():
                 started = time.perf_counter()
                 rows, error = await search_route(
                     "atoms",
-                    self.atom_retriever.search(query, k * 2, scope_filter, persona_id),
+                    atom_retriever.search(query, k * 2, scope_filter, persona_id),
                 )
                 return rows, error, (time.perf_counter() - started) * 1000
 
@@ -229,7 +230,7 @@ class MemoryRecallService(EngineService):
                 results = await self.hybrid_retriever.search(
                     query, k, scope_filter, persona_id
                 )
-                if trace_active:
+                if trace is not None and recorder is not None:
                     recorder.route(
                         trace,
                         "hybrid",
@@ -245,7 +246,7 @@ class MemoryRecallService(EngineService):
 
         if atom_task is not None:
             atom_results, atom_error, atom_ms = await atom_task
-            if trace_active:
+            if trace is not None and recorder is not None:
                 recorder.route(
                     trace,
                     "atoms",
@@ -314,7 +315,7 @@ class MemoryRecallService(EngineService):
         results = await self._merge_recent_memories(
             results, k, scope_filter, persona_id
         )
-        if trace_active and len(results) > before:
+        if trace is not None and recorder is not None and len(results) > before:
             trace.notes.append(f"recent_filled:{len(results) - before}")
         # 频道联合召回：保证 user/channel 各自的最小保底槽位后按分数补满。
         results = self._apply_scope_slot_quota(
@@ -661,9 +662,11 @@ class MemoryRecallService(EngineService):
         if count <= 0 or self.db_connection is None:
             return []
 
+        params: list[Any]
         if origin:
-            clause, params = plugin_origin_sql("metadata", origin)
+            clause, origin_params = plugin_origin_sql("metadata", origin)
             conditions = [clause]
+            params = list(origin_params)
         else:
             conditions = [
                 "COALESCE(json_extract(metadata, '$.status'), 'active') = 'active'",

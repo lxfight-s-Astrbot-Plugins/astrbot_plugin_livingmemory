@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 import time
-from typing import Any
+from typing import Any, cast
 
 import aiosqlite
 
@@ -196,10 +196,12 @@ class MemoryCrudService(EngineService):
         # 普通新增使用当前时间；物理替换保留原记忆的时间轴位置。
         preserved_create_time = None
         if preserve_create_time and metadata:
-            try:
-                preserved_create_time = float(metadata.get("create_time"))
-            except (TypeError, ValueError):
-                preserved_create_time = None
+            raw_create_time = metadata.get("create_time")
+            if raw_create_time is not None:
+                try:
+                    preserved_create_time = float(raw_create_time)
+                except (TypeError, ValueError):
+                    preserved_create_time = None
         full_metadata["create_time"] = (
             preserved_create_time if preserved_create_time is not None else current_time
         )
@@ -592,6 +594,8 @@ class MemoryCrudService(EngineService):
         replacement = await self.get_memory(by_memory_id)
         if not replacement:
             return 0
+        if self.index_writer is None:
+            return 0
         owner = safe_json_dict(replacement["metadata"])
         marked = []
         now = time.time()
@@ -735,7 +739,7 @@ class MemoryCrudService(EngineService):
         if source_messages and bool(dedup_cfg.get("merge_sources", True)):
             max_sources = int(dedup_cfg.get("max_source_messages", 50) or 50)
             existing_sources = await self.get_memory_source(target_id)
-            combined: list[dict[str, Any]] = []
+            combined: list[Any] = []
             seen: set[str] = set()
             for item in [*existing_sources, *source_messages]:
                 key = json.dumps(
@@ -826,7 +830,7 @@ class MemoryCrudService(EngineService):
         if self.db_connection is None or not callable(writer):
             return
         try:
-            async with writer() as connection:
+            async with cast(Any, writer)() as connection:
                 await connection.execute(
                     "INSERT OR REPLACE INTO migration_status (key, value, updated_at) "
                     "VALUES (?, ?, datetime('now'))",

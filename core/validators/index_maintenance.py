@@ -69,7 +69,7 @@ class IndexValidator(IndexVectorRebuildMixin):
 
         get_dim = getattr(provider, "get_dim", None)
         try:
-            dimension = int(get_dim()) if callable(get_dim) else 0
+            dimension = int(cast(Any, get_dim)()) if callable(get_dim) else 0
         except Exception:
             dimension = 0
         if dimension <= 0:
@@ -329,7 +329,7 @@ class IndexValidator(IndexVectorRebuildMixin):
                         """,
                         chunk,
                     )
-                    yield await cursor.fetchall()
+                    yield list(await cursor.fetchall())
                 return
 
             last_id = 0
@@ -345,7 +345,7 @@ class IndexValidator(IndexVectorRebuildMixin):
                     """,
                     (last_id, batch_size),
                 )
-                rows = await cursor.fetchall()
+                rows = list(await cursor.fetchall())
                 if not rows:
                     break
                 last_id = int(rows[-1][0])

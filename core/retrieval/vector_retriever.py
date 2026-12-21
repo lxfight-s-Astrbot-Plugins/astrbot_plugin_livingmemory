@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from ..faiss_async_persist import get_async_persister
 from ..memory_scope import normalize_memory_scopes
@@ -55,7 +55,7 @@ async def delete_faiss_documents_by_ids(
         return None
 
     unique_ids = list(dict.fromkeys(int(doc_id) for doc_id in doc_ids))
-    documents = await get_documents(
+    documents = await cast(Any, get_documents)(
         metadata_filters={},
         ids=unique_ids,
         offset=0,
@@ -66,9 +66,9 @@ async def delete_faiss_documents_by_ids(
         return []
 
     found_ids = [int(doc["id"]) for doc in deletable]
-    await embedding_delete(found_ids)
+    await cast(Any, embedding_delete)(found_ids)
     for document in deletable:
-        await delete_by_uuid(document["doc_id"])
+        await cast(Any, delete_by_uuid)(document["doc_id"])
     return found_ids
 
 
@@ -483,12 +483,12 @@ class VectorRetriever:
                             import faiss
 
                             reconstruct_unsupported = True
-                            id_map = faiss.vector_to_array(index.id_map)
+                            id_map = faiss.vector_to_array(getattr(index, "id_map"))
                             id_to_pos = {
                                 int(stored_id): pos
                                 for pos, stored_id in enumerate(id_map)
                             }
-                            base_index = faiss.downcast_index(index.index)
+                            base_index = faiss.downcast_index(getattr(index, "index"))
                         else:
                             continue
                     except Exception:

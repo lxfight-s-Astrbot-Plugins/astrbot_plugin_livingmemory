@@ -628,7 +628,8 @@ def known_platform_names(context: Any) -> tuple[str, ...]:
     get_insts = getattr(manager, "get_insts", None)
     if callable(get_insts):
         try:
-            insts = list(get_insts() or [])
+            raw_insts: Any = get_insts()
+            insts = list(raw_insts or [])
         except Exception:
             insts = []
         for inst in insts:
@@ -644,7 +645,12 @@ def known_platform_names(context: Any) -> tuple[str, ...]:
     get_config = getattr(context, "get_config", None)
     if callable(get_config):
         try:
-            entries = list(get_config().get("platform", []) or [])
+            raw_cfg: Any = get_config()
+            entries = (
+                list(raw_cfg.get("platform", []) or [])
+                if isinstance(raw_cfg, dict)
+                else []
+            )
         except Exception:
             entries = []
         for entry in entries:

@@ -334,6 +334,12 @@ class MemoryEngine:
             self.atom_retriever = AtomRetriever(self.atom_store, self.config)
             await self.atom_lifecycle_manager.start()
 
+        if (
+            self.text_processor is None
+            or self.rrf_fusion is None
+            or self.hybrid_retriever is None
+        ):
+            raise RuntimeError("文档检索路未初始化")
         self.graph_extractor = GraphExtractor(self.config)
         self.graph_keyword_retriever = GraphKeywordRetriever(
             self.graph_store,
@@ -495,14 +501,17 @@ class MemoryEngine:
                 await connection.execute(statement)
             for statement in MIGRATION_STATUS_SCHEMA_STATEMENTS:
                 await connection.execute(statement)
-            source_id = (
+            source_rows = list(
                 await connection.execute_fetchall("SELECT sqlite_source_id()")
-            )[0][0]
+            )
+            source_id = source_rows[0][0]
             # Use a new key so the earlier timestamp-only repair runs again.
             float_index_key = "document_float_indexes_sqlite_source"
-            previous_source = await connection.execute_fetchall(
-                "SELECT value FROM migration_status WHERE key = ?",
-                (float_index_key,),
+            previous_source = list(
+                await connection.execute_fetchall(
+                    "SELECT value FROM migration_status WHERE key = ?",
+                    (float_index_key,),
+                )
             )
             if not previous_source or previous_source[0][0] != source_id:
                 await connection.execute("REINDEX main.idx_doc_create_time")

@@ -96,7 +96,7 @@ class MemoryForgetTool(FunctionTool[AstrAgentContext]):
             value = 60
         return max(0, min(3600, value))
 
-    async def call(
+    async def call(  # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         context: ContextWrapper[AstrAgentContext],
         memory_ids: list[int],

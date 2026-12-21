@@ -205,10 +205,12 @@ class AtomStore:
         if stored_format == expected_format:
             # Forgotten atoms intentionally have no FTS row. Read both counts
             # in one snapshot only when a format migration is not already due.
-            counts = await db.execute_fetchall(
-                "SELECT (SELECT COUNT(*) FROM memory_atoms WHERE status != ?), "
-                "(SELECT COUNT(*) FROM memory_atoms_fts)",
-                (AtomStatus.FORGOTTEN.value,),
+            counts = list(
+                await db.execute_fetchall(
+                    "SELECT (SELECT COUNT(*) FROM memory_atoms WHERE status != ?), "
+                    "(SELECT COUNT(*) FROM memory_atoms_fts)",
+                    (AtomStatus.FORGOTTEN.value,),
+                )
             )
             expected_count, fts_count = counts[0]
             if fts_count == expected_count:
@@ -329,6 +331,7 @@ class AtomStore:
                 self._to_json(atom.metadata),
             ),
         )
+        assert cursor.lastrowid is not None
         atom_id = int(cursor.lastrowid)
         atom.atom_id = atom_id
 
@@ -413,8 +416,10 @@ class AtomStore:
             try:
                 # 多词查询先走 FTS5 隐式 AND 交集，避开高频单字在 OR 下扫全表；
                 # 只有命中不足 limit 时才回补 OR 候选，兼顾召回率与延迟。
-                rows = await db.execute_fetchall(
-                    fts_sql, (fts_and_query, *filter_params, limit)
+                rows = list(
+                    await db.execute_fetchall(
+                        fts_sql, (fts_and_query, *filter_params, limit)
+                    )
                 )
                 if len(escaped) > 1 and len(rows) < limit:
                     or_rows = await db.execute_fetchall(
