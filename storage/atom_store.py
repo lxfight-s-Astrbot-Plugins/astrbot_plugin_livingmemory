@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -54,6 +55,7 @@ class AtomStore:
     """Persist memory atoms with FTS search support."""
 
     _SQLITE_BATCH_SIZE = 500
+    _STATUS_CHANGED_AT_KEY = "status_changed_at"
     # FTS 内容格式：raw=源文本原样（unicode61 会把连续中文当成单 token），
     # tokenized=与查询共用 TextProcessor 分词后的空格分隔文本。
     _FTS_FORMAT_RAW = "raw"
@@ -113,6 +115,20 @@ class AtomStore:
         if isinstance(payload, str):
             return payload
         return json.dumps(payload if payload is not None else {}, ensure_ascii=False)
+
+    @staticmethod
+    def _extract_status_changed_at(metadata: dict[str, Any]) -> float | None:
+        """Extract a valid finite status_changed_at timestamp from metadata, or None."""
+        raw = metadata.get(AtomStore._STATUS_CHANGED_AT_KEY)
+        if raw is None or isinstance(raw, bool):
+            return None
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(value):
+            return None
+        return value
 
     async def initialize(self, *, sync_fts: bool = True) -> None:
         """Keep tables available for maintenance even when atom search is off."""
@@ -205,12 +221,10 @@ class AtomStore:
         if stored_format == expected_format:
             # Forgotten atoms intentionally have no FTS row. Read both counts
             # in one snapshot only when a format migration is not already due.
-            counts = list(
-                await db.execute_fetchall(
-                    "SELECT (SELECT COUNT(*) FROM memory_atoms WHERE status != ?), "
-                    "(SELECT COUNT(*) FROM memory_atoms_fts)",
-                    (AtomStatus.FORGOTTEN.value,),
-                )
+            counts = await db.execute_fetchall(
+                "SELECT (SELECT COUNT(*) FROM memory_atoms WHERE status != ?), "
+                "(SELECT COUNT(*) FROM memory_atoms_fts)",
+                (AtomStatus.FORGOTTEN.value,),
             )
             expected_count, fts_count = counts[0]
             if fts_count == expected_count:
@@ -331,7 +345,6 @@ class AtomStore:
                 self._to_json(atom.metadata),
             ),
         )
-        assert cursor.lastrowid is not None
         atom_id = int(cursor.lastrowid)
         atom.atom_id = atom_id
 
@@ -416,10 +429,8 @@ class AtomStore:
             try:
                 # 多词查询先走 FTS5 隐式 AND 交集，避开高频单字在 OR 下扫全表；
                 # 只有命中不足 limit 时才回补 OR 候选，兼顾召回率与延迟。
-                rows = list(
-                    await db.execute_fetchall(
-                        fts_sql, (fts_and_query, *filter_params, limit)
-                    )
+                rows = await db.execute_fetchall(
+                    fts_sql, (fts_and_query, *filter_params, limit)
                 )
                 if len(escaped) > 1 and len(rows) < limit:
                     or_rows = await db.execute_fetchall(
@@ -569,62 +580,142 @@ class AtomStore:
         """Mark atoms whose expires_at has passed as EXPIRED. Returns count."""
         now = time.time()
         async with self._connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
             cursor = await db.execute(
-                "UPDATE memory_atoms SET status = ? WHERE status = 'active' AND expires_at < ?",
-                (AtomStatus.EXPIRED.value, now),
-            )
-            await db.commit()
-            return cursor.rowcount
-
-    async def cleanup_forgotten(self, older_than_days: float = 7.0) -> int:
-        """Remove FORGOTTEN atoms older than the threshold from FTS. Returns count."""
-        cutoff = time.time() - older_than_days * 86400.0
-        async with self._connect() as db:
-            cursor = await db.execute(
-                "SELECT id FROM memory_atoms WHERE status = 'forgotten' AND expires_at < ?",
-                (cutoff,),
+                "SELECT id, metadata FROM memory_atoms WHERE status = 'active' AND expires_at < ?",
+                (now,),
             )
             rows = await cursor.fetchall()
-            atom_ids = [int(row[0]) for row in rows]
-            if atom_ids:
-                placeholders = ",".join("?" * len(atom_ids))
-                await db.execute(
-                    f"DELETE FROM memory_atoms_fts WHERE atom_id IN ({placeholders})",
-                    atom_ids,
+            if not rows:
+                await db.rollback()
+                return 0
+
+            updates: list[tuple[str, str, int]] = []
+            for row in rows:
+                atom_id = int(row[0])
+                meta = safe_json_dict(row[1])
+                meta[self._STATUS_CHANGED_AT_KEY] = now
+                updates.append((AtomStatus.EXPIRED.value, self._to_json(meta), atom_id))
+
+            await db.executemany(
+                "UPDATE memory_atoms SET status = ?, metadata = ? WHERE id = ?",
+                updates,
+            )
+            await db.commit()
+            return len(updates)
+
+    async def cleanup_forgotten(self, older_than_days: float = 7.0) -> int:
+        """Remove FORGOTTEN atoms older than the threshold since becoming forgotten. Returns count."""
+        now = time.time()
+        cutoff = now - older_than_days * 86400.0
+        async with self._connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT id, metadata FROM memory_atoms WHERE status = ?",
+                (AtomStatus.FORGOTTEN.value,),
+            )
+            rows = await cursor.fetchall()
+            if not rows:
+                await db.rollback()
+                return 0
+
+            to_purge_ids: list[int] = []
+            legacy_backfill_updates: list[tuple[str, int]] = []
+            for row in rows:
+                atom_id = int(row[0])
+                meta = safe_json_dict(row[1])
+                changed_at = self._extract_status_changed_at(meta)
+                if changed_at is None:
+                    # 遗留行缺少 status_changed_at：从首次维护开始计时，不立即物理清理。
+                    meta[self._STATUS_CHANGED_AT_KEY] = now
+                    legacy_backfill_updates.append((self._to_json(meta), atom_id))
+                    continue
+                if changed_at < cutoff:
+                    to_purge_ids.append(atom_id)
+
+            if legacy_backfill_updates:
+                await db.executemany(
+                    "UPDATE memory_atoms SET metadata = ? WHERE id = ?",
+                    legacy_backfill_updates,
                 )
-                await db.execute(
-                    f"DELETE FROM memory_atoms WHERE id IN ({placeholders})",
-                    atom_ids,
-                )
+
+            if to_purge_ids:
+                for index in range(0, len(to_purge_ids), self._SQLITE_BATCH_SIZE):
+                    batch = to_purge_ids[index : index + self._SQLITE_BATCH_SIZE]
+                    placeholders = ",".join("?" * len(batch))
+                    await db.execute(
+                        f"DELETE FROM memory_atoms_fts WHERE atom_id IN ({placeholders})",
+                        batch,
+                    )
+                    await db.execute(
+                        f"DELETE FROM memory_atoms WHERE id IN ({placeholders})",
+                        batch,
+                    )
+
+            if legacy_backfill_updates or to_purge_ids:
                 await db.commit()
-            return len(atom_ids)
+            else:
+                await db.rollback()
+            return len(to_purge_ids)
 
     async def forget_expired_atoms(self, older_than_days: float = 7.0) -> int:
         """Soft-delete old expired atoms and remove them from the FTS index."""
-        cutoff = time.time() - older_than_days * 86400.0
+        now = time.time()
+        cutoff = now - older_than_days * 86400.0
         async with self._connect() as db:
+            await db.execute("BEGIN IMMEDIATE")
             cursor = await db.execute(
-                "SELECT id FROM memory_atoms WHERE status = 'expired' AND expires_at < ?",
-                (cutoff,),
+                "SELECT id, metadata FROM memory_atoms WHERE status = ?",
+                (AtomStatus.EXPIRED.value,),
             )
             rows = await cursor.fetchall()
-            atom_ids = [int(row[0]) for row in rows]
-            if atom_ids:
-                placeholders = ",".join("?" * len(atom_ids))
-                await db.execute(
-                    f"DELETE FROM memory_atoms_fts WHERE atom_id IN ({placeholders})",
-                    atom_ids,
+            if not rows:
+                await db.rollback()
+                return 0
+
+            to_forget_ids: list[int] = []
+            to_forget_updates: list[tuple[str, str, int]] = []
+            legacy_backfill_updates: list[tuple[str, int]] = []
+            for row in rows:
+                atom_id = int(row[0])
+                meta = safe_json_dict(row[1])
+                changed_at = self._extract_status_changed_at(meta)
+                if changed_at is None:
+                    # 遗留行缺少 status_changed_at：从首次维护开始计时，不立即软删除。
+                    meta[self._STATUS_CHANGED_AT_KEY] = now
+                    legacy_backfill_updates.append((self._to_json(meta), atom_id))
+                    continue
+                if changed_at < cutoff:
+                    meta[self._STATUS_CHANGED_AT_KEY] = now
+                    to_forget_ids.append(atom_id)
+                    to_forget_updates.append(
+                        (AtomStatus.FORGOTTEN.value, self._to_json(meta), atom_id)
+                    )
+
+            if legacy_backfill_updates:
+                await db.executemany(
+                    "UPDATE memory_atoms SET metadata = ? WHERE id = ?",
+                    legacy_backfill_updates,
                 )
-                await db.execute(
-                    f"""
-                    UPDATE memory_atoms
-                    SET status = ?
-                    WHERE id IN ({placeholders})
-                    """,
-                    (AtomStatus.FORGOTTEN.value, *atom_ids),
+
+            if to_forget_ids:
+                for index in range(0, len(to_forget_ids), self._SQLITE_BATCH_SIZE):
+                    batch = to_forget_ids[index : index + self._SQLITE_BATCH_SIZE]
+                    placeholders = ",".join("?" * len(batch))
+                    await db.execute(
+                        f"DELETE FROM memory_atoms_fts WHERE atom_id IN ({placeholders})",
+                        batch,
+                    )
+                await db.executemany(
+                    "UPDATE memory_atoms SET status = ?, metadata = ? WHERE id = ?",
+                    to_forget_updates,
                 )
+
+            if legacy_backfill_updates or to_forget_ids:
                 await db.commit()
-            return len(atom_ids)
+            else:
+                await db.rollback()
+            return len(to_forget_ids)
 
     async def delete_by_parent(self, parent_memory_id: int) -> int:
         """Delete all atoms belonging to a parent memory. Returns count."""
