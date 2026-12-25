@@ -13,7 +13,7 @@ class MemoryInfo(TypedDict):
 
 
 class MemoryHit(TypedDict):
-    """An eligible document. Score is null on chronological reads."""
+    """An eligible document. Score is None for recent and resolve."""
 
     id: int
     text: str
@@ -46,6 +46,18 @@ class MemoryRecallService(Protocol):
         active message. Background jobs need an explicitly granted UMO.
         Retrieval can use the configured embedding provider.
         Raises ValueError for invalid input, PermissionError for denied access,
+        and ServiceUnavailableError while the provider is unavailable.
+        """
+        ...
+
+    async def resolve(
+        self, ids: list[int], *, grant: str, origin: str | None = None
+    ) -> list[MemoryHit]:
+        """Return visible hits in request order, skipping missing or hidden IDs.
+
+        Provide 1–20 distinct integers from 1 to 2**63 - 1 in a list.
+        Booleans are invalid. Scores are None. Grant and origin follow recent.
+        Raises ValueError for invalid IDs, PermissionError for denied access,
         and ServiceUnavailableError while the provider is unavailable.
         """
         ...

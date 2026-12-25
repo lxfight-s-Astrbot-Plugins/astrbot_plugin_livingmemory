@@ -645,6 +645,7 @@ class MemoryRecallService(EngineService):
         persona_id: str | None,
         *,
         origin: str | None = None,
+        ids: tuple[int, ...] | None = None,
     ) -> list[HybridResult]:
         """按创建时间倒序取当前范围内的近期记忆，作为相关性不足时的补位候选。
 
@@ -655,6 +656,7 @@ class MemoryRecallService(EngineService):
             count: 最多返回的近期记忆条数。
             session_id: 会话过滤条件，None 表示不限制。
             persona_id: 人格过滤条件，None 表示不限制。
+            ids: 仅在现有可见范围内匹配指定的文档 ID。
 
         Returns:
             最多 count 条近期记忆结果，按时间从新到旧排列。
@@ -692,10 +694,18 @@ class MemoryRecallService(EngineService):
                 "COALESCE(CAST(json_extract(metadata, '$.create_time') AS REAL), 0) >= ?"
             )
             params.append(time.time() - max_age_hours * 3600)
+        index_hint = "INDEXED BY idx_doc_create_time"
+        if ids is not None:
+            if not ids:
+                return []
+            # 按 INTEGER PRIMARY KEY 查找，避免强制扫描时间索引。
+            index_hint = "NOT INDEXED"
+            conditions.append("id IN (" + ", ".join("?" for _ in ids) + ")")
+            params.extend(ids)
         params.append(max(count * 3, count))
 
         rows = await self.db_connection.execute_fetchall(
-            "SELECT id, text, metadata FROM documents INDEXED BY idx_doc_create_time WHERE "
+            f"SELECT id, text, metadata FROM documents {index_hint} WHERE "
             + " AND ".join(conditions)
             + " ORDER BY COALESCE(CAST(json_extract(metadata, '$.create_time') AS REAL), 0) DESC, id DESC LIMIT ?",
             params,
