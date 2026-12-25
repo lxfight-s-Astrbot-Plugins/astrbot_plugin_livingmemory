@@ -151,9 +151,9 @@ class LivingMemoryPlugin(Star):
         self._init_started = True
         registry = getattr(self.context, "service", None)
         if registry is not None:
-            from .core.plugin_recall import PluginRecall
             from .core.plugin_organize import PluginOrganize
-            from .service_protocol import MemoryRecallService, MemoryOrganizeService
+            from .core.plugin_recall import PluginRecall
+            from .service_protocol import MemoryOrganizeService, MemoryRecallService
 
             self._plugin_recall = PluginRecall(self)
             self._plugin_organize = PluginOrganize(self, self._plugin_recall)
