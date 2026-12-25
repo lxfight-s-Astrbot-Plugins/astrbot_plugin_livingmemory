@@ -186,6 +186,29 @@ async def test_image_delivery_keeps_placeholder(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+async def test_whitelist_bare_user_id_still_records_dm_delivery(tmp_path: Path):
+    store, manager = await _open(tmp_path)
+    host = _Host()
+    config = ConfigManager(
+        {
+            "access_control": {
+                "whitelist_enabled": True,
+                "allowed_ids": "user-b",
+            }
+        }
+    )
+    recorder = ProactiveDeliveryRecorder(host, config, manager)
+    recorder.install()
+    target = "aiocqhttp:FriendMessage:user-b"
+    try:
+        await host.send_message(target, _Chain(Plain("早安")))
+        assert await _assistant_rows(store, target) == ["早安"]
+    finally:
+        recorder.uninstall()
+        await store.close()
+
+
+@pytest.mark.asyncio
 async def test_uninstall_restores_original_send_message(tmp_path: Path):
     store, manager = await _open(tmp_path)
     host = _Host()

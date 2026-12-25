@@ -193,7 +193,9 @@ class ProactiveDeliveryRecorder:
             return
 
         platform, _message_type, raw_session_id, is_group = parse_session_umo(umo)
-        event = _delivery_event(umo, platform, raw_session_id if is_group else "")
+        # The raw session id is the user id in a DM and the group id in a group.
+        # Allowlists match that bare id, not only the full unified origin.
+        event = _delivery_event(umo, platform, raw_session_id, is_group)
         if not is_event_memory_allowed(self.config_manager, event):
             logger.debug(f"[{umo}] 主动投递会话不在记忆允许范围内，跳过写入")
             return
@@ -240,12 +242,16 @@ class ProactiveDeliveryRecorder:
         return sender_id, platform_name or "Bot", platform_name
 
 
-def _delivery_event(umo: str, platform: str, group_id: str) -> SimpleNamespace:
+def _delivery_event(
+    umo: str, platform: str, raw_session_id: str, is_group: bool
+) -> SimpleNamespace:
+    group_id = raw_session_id if is_group else ""
+    sender_id = raw_session_id or umo
     return SimpleNamespace(
         unified_msg_origin=umo,
-        sender_id=group_id or umo,
+        sender_id=sender_id,
         group_id=group_id,
         get_platform_name=lambda: platform,
-        get_sender_id=lambda: group_id or umo,
+        get_sender_id=lambda: sender_id,
         get_group_id=lambda: group_id,
     )
