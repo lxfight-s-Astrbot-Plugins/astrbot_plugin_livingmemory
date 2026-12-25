@@ -49,6 +49,14 @@ async def test_organize_changes_injection_and_can_be_undone(service):
     with pytest.raises(PermissionError):
         await reader.recent(**args)
     with pytest.raises(PermissionError):
+        await reader.resolve([a, b], **args)
+    read_args = dict(grant=read, origin=ORIGIN)
+    originals = await reader.resolve([b, a], **read_args)
+    assert [item["text"] for item in originals] == [
+        "tea oolong。",
+        "tea jasmine。tea spare mug。",
+    ]
+    with pytest.raises(PermissionError):
         await client.pending(grant=grant["token"], origin=OTHER)
     page = await client.pending(**args, limit=1)
     assert page["next"]
@@ -61,6 +69,7 @@ async def test_organize_changes_injection_and_can_be_undone(service):
     assert await client.publish(page["revision"], "first", groups, **args) == batch
     current = await client.pending(**args)
     assert current["items"] == []
+    assert await reader.resolve([b, a], **read_args) == originals
     after = await injected(plugin)
     assert "tea jasmine。tea oolong。" in after, after
     assert after.count("tea spare mug。") == 1
@@ -69,6 +78,7 @@ async def test_organize_changes_injection_and_can_be_undone(service):
     assert await injected(plugin) == after
     await client.undo(current["revision"], batch, **args)
     assert await injected(plugin) == before
+    assert await reader.resolve([b, a], **read_args) == originals
     rev = (await client.pending(**args))["revision"]
     await client.publish(rev, "again", groups, **args)
     c = await add("tea jasmine flowers。")
@@ -83,6 +93,7 @@ async def test_organize_changes_injection_and_can_be_undone(service):
     with pytest.raises(PermissionError):
         await client.pending(**args)
     restored = await injected(plugin)
+    assert await reader.resolve([b, a], **read_args) == originals
     assert restored.count("记忆 #") == 3
     assert "tea jasmine。tea spare mug。" in restored
 
