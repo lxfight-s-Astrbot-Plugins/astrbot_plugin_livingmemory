@@ -1,5 +1,7 @@
 # 插件间只读调用
 
+需要在私聊中自动整理事件时，另见[实验性整理服务](./organize-service.md)。现有只读授权不含整理权限。
+
 从 2.17.0 起，LivingMemory 在 AstrBot 4.30.4 及以上提供 `memory-recall`。适合群聊辅助和主动消息插件。使用同一实例内的[插件服务](https://docs.astrbot.app/dev/star/guides/plugin-services.html)，无需开启 HTTP。旧宿主继续使用已有记忆功能。
 
 ## 管理员授权

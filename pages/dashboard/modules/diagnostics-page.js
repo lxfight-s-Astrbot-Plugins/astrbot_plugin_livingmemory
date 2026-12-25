@@ -203,7 +203,7 @@ export class DiagnosticsPage extends DiagnosticsRenderBase {
       this.loaded.external = true;
       return;
     }
-    if (!status.enabled && !["plugin", "background"].includes(this.keyForm.mode)) this.keyForm.mode = "plugin";
+    if (!status.enabled && !["plugin", "background", "organize"].includes(this.keyForm.mode)) this.keyForm.mode = "plugin";
     const [keysData, auditData] = await Promise.all([
       this.api.get("external/keys"),
       status.enabled ? this.api.get("external/audit", { limit: 50 }) : null,
@@ -225,7 +225,17 @@ export class DiagnosticsPage extends DiagnosticsRenderBase {
       this.render();
       return null;
     }
-    if (form.mode === "background" && (this._splitList(form.personas).length !== 1 || this._splitList(form.scopes).length !== 1)) {
+    const personas = this._splitList(form.personas);
+    const scopes = this._splitList(form.scopes);
+    if (form.mode === "organize" && (
+      personas.length !== 1 || personas[0].includes("*") ||
+      scopes.length !== 1 || !/^[^:*]+:FriendMessage:[^:*]+$/.test(scopes[0])
+    )) {
+      this.feedback = window.t("diag.organizeRequired");
+      this.render();
+      return null;
+    }
+    if (form.mode === "background" && (personas.length !== 1 || scopes.length !== 1)) {
       this.feedback = window.t("diag.originRequired");
       this.render();
       return null;
@@ -238,8 +248,7 @@ export class DiagnosticsPage extends DiagnosticsRenderBase {
         name: String(form.name).trim(),
         mode: form.mode || "read",
       };
-      const personas = this._splitList(form.personas);
-      const scopes = this._splitList(form.scopes);
+      if (form.mode === "organize") body.scopes = ["plugin:organize"];
       if (personas.length) body.allowed_personas = personas;
       if (scopes.length) body.allowed_scopes = scopes;
       const rate = Number(form.rate);

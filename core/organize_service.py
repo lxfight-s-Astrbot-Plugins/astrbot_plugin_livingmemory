@@ -1,4 +1,4 @@
-"""Unregistered reference service for a synthetic, single-owner host.
+"""Reference grouping within one authorized snapshot.
 
 The host owns the lock and supplies the complete, currently eligible snapshot
 after checking the dedicated organization grant on every call. No SQL access to
@@ -218,6 +218,9 @@ class OrganizeService:
             keys = {k for k, _ in used}
             if len(keys) > 20 or len(used) != sum(len(pending[k].parts) for k in keys):
                 raise ValueError("incomplete coverage")
+            order = {d.key: i for i, d in enumerate(auth.sources)}
+            for target in targets:
+                events[target].sort(key=lambda r: (order[r[0]], r[2]))
             # The prototype's entire index is the materialized extractive view.
             self._render(auth, events)
             if self._state(grant, origin, True)[2] != stamp:

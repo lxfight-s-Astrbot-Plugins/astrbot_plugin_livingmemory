@@ -140,6 +140,7 @@ class LivingMemoryPlugin(Star):
         self._terminating = False
         self._external_api_server = None
         self._plugin_recall = None
+        self._plugin_organize = None
 
         self.page_api = PluginPageApi(self)
 
@@ -151,10 +152,15 @@ class LivingMemoryPlugin(Star):
         registry = getattr(self.context, "service", None)
         if registry is not None:
             from .core.plugin_recall import PluginRecall
-            from .service_protocol import MemoryRecallService
+            from .core.plugin_organize import PluginOrganize
+            from .service_protocol import MemoryRecallService, MemoryOrganizeService
 
             self._plugin_recall = PluginRecall(self)
-            registry.provide((MemoryRecallService, self._plugin_recall))
+            self._plugin_organize = PluginOrganize(self, self._plugin_recall)
+            registry.provide(
+                (MemoryRecallService, self._plugin_recall),
+                (MemoryOrganizeService, self._plugin_organize),
+            )
         self.page_api.register_routes()
         set_active_plugin(self)
 
@@ -239,6 +245,7 @@ class LivingMemoryPlugin(Star):
                     conversation_manager=self.initializer.conversation_manager,  # type: ignore[arg-type]
                     consolidation_manager=self.initializer.consolidation_manager,
                 )
+                self.event_handler._memory_recall.organizer = self._plugin_organize
                 await self.event_handler.sync_idle_summary()
 
             # 创建命令处理器（幂等）

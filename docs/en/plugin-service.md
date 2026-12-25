@@ -1,5 +1,7 @@
 # Plugin recall service
 
+An experimental, separately authorized [private-chat organizer](../organize-service.md) can group eligible hits before automatic injection. A read grant alone cannot publish or undo groups.
+
 Since 2.17.0, LivingMemory has exposed `memory-recall` on AstrBot 4.30.4 and later through [in-process services](https://docs.astrbot.app/dev/star/guides/plugin-services.html). No HTTP listener is required. Older hosts retain existing memory features.
 
 ## Administrator setup

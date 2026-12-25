@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 
 class OrganizeStore:
     """Use a dedicated, caller-owned SQLite connection for scoped revisions."""
 
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        before_write: Callable[[], None] | None = None,
+    ) -> None:
         self._db = connection
+        self._before_write = before_write
         connection.execute(
             """CREATE TABLE IF NOT EXISTS organize_revisions (
                 scope TEXT NOT NULL,
@@ -30,6 +35,8 @@ class OrganizeStore:
             raise ValueError("OrganizeStore requires an idle connection")
         self._db.execute("BEGIN IMMEDIATE")
         try:
+            if self._before_write is not None:
+                self._before_write()
             yield
             self._db.execute("COMMIT")
         except BaseException:

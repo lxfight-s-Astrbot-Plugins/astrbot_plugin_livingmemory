@@ -1,4 +1,4 @@
-"""LivingMemory read service for AstrBot 4.30.4 and later."""
+"""LivingMemory services for AstrBot 4.30.4 and later."""
 
 from typing import Protocol, TypedDict
 
@@ -19,6 +19,27 @@ class MemoryHit(TypedDict):
     text: str
     metadata: MemoryInfo
     score: float | None
+
+
+@service_contract("memory-organize")
+class MemoryOrganizeService(Protocol):
+    """Separate, opt-in background capability for one private conversation."""
+
+    async def pending(
+        self, *, grant: str, origin: str, cursor: list | None = None, limit: int = 20
+    ) -> dict: ...
+
+    async def candidates(
+        self, source_id: int, part: int, *, grant: str, origin: str, limit: int = 5
+    ) -> dict: ...
+
+    async def publish(
+        self, revision: str, request_id: str, groups: list, *, grant: str, origin: str
+    ) -> int: ...
+
+    async def undo(
+        self, revision: str, batch: int, *, grant: str, origin: str
+    ) -> int: ...
 
 
 @service_contract("memory-recall")
