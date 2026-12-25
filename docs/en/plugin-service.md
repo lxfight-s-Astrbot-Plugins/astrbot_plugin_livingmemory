@@ -45,6 +45,12 @@ async def read_memories(ctx, grant, query, *, origin=None):
 
 `id` is an integer document ID. `create_time` is in Unix seconds. `score` is `null` for recent items. Empty results return `[]`. Invalid parameters raise `ValueError`. Revoked grants, quota exhaustion and scope mismatches raise `PermissionError`. The example handles `ServiceUnavailableError` for optional integrations during startup and reload. Acquire a fresh handle on the next call.
 
+## Recheck references by ID
+
+Before displaying previously referenced memories, call `await memory.resolve([42, 17], grant=grant, origin=origin)`. Supply a list of 1 to 20 distinct positive document IDs up to `2**63 - 1`. Omit `origin` for a live message. Results follow request order with a null score. No embedding call is needed.
+
+Each call checks current access. Missing and invisible items are both omitted. Match by returned ID, never by position, and suppress cached text for omitted items. An ID does not identify a revision. Compare the current text before reusing a specific excerpt. This lookup can reach older eligible documents beyond the 20 most recent items.
+
 ## Access boundaries
 
 Live and scheduled grants are distinct. Both obey current allowlists, blacklists, persona and scope rules. Even in shared pools, only active public content from the same origin is eligible. Private, archived, superseded, consolidated and deduplicated records and expired facts are excluded. An unresolved persona prevents access. In user scope, jobs without a speaker can only read enabled shared group channels. Raw transcripts, profiles, writing and deletion are unavailable.

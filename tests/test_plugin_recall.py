@@ -69,6 +69,7 @@ async def test_read_only_service_excludes_other_origins_private_and_retired(serv
     plugin, client = service
     grant = (await create_grant(plugin))["token"]
     engine = plugin.initializer.memory_engine
+    ids = []
     for label, metadata in [
         ("green", {}),
         ("other", {"source_session_id": OTHER}),
@@ -81,21 +82,48 @@ async def test_read_only_service_excludes_other_origins_private_and_retired(serv
         ("another", {"adapter_id": "other"}),
         ("wrong", {"persona_id": "other"}),
     ]:
-        await engine.add_memory(
+        doc_id = await engine.add_memory(
             "tea " + label,
             GLOBAL_MEMORY_SCOPE,
             persona_id="tea",
             metadata={"source_session_id": ORIGIN, **metadata},
         )
+        ids.append(doc_id)
     with event_context(message()):
         recent = await client.recent(grant=grant)
         hits = await client.search("tea", grant=grant)
+        assert await client.resolve(ids, grant=grant) == recent
         with pytest.raises(PermissionError):
             await client.recent(grant=grant, origin=OTHER)
     assert [row["text"] for row in recent] == ["tea green"]
     assert [row["text"] for row in hits] == ["tea green"]
     assert recent[0]["score"] is None and isinstance(hits[0]["score"], float)
     assert set(hits[0]["metadata"]) == {"importance", "create_time"}
+
+
+@pytest.mark.asyncio
+async def test_resolve_by_id_ignores_recency_and_omits_missing(service):
+    plugin, client = service
+    grant = (await create_grant(plugin))["token"]
+    engine = plugin.initializer.memory_engine
+    ids = [
+        await engine.add_memory(
+            f"note {i}",
+            GLOBAL_MEMORY_SCOPE,
+            persona_id="tea",
+            metadata={"source_session_id": ORIGIN},
+        )
+        for i in range(21)
+    ]
+    with event_context(message()):
+        selected = [ids[0], ids[-1], ids[1]]
+        rows = await client.resolve([*selected, 2**63 - 1], grant=grant)
+        assert [row["id"] for row in rows] == selected
+        assert all(row["score"] is None for row in rows)
+        assert len(await client.resolve(ids[:20], grant=grant)) == 20
+        for invalid in ([], ids, [1, 1], [-1], [0], [True], [1.0], ["1"], [2**63]):
+            with pytest.raises(ValueError):
+                await client.resolve(invalid, grant=grant)
 
 
 @pytest.mark.asyncio
@@ -112,12 +140,19 @@ async def test_background_grant_binds_origin_and_obeys_live_policy(service):
         persona_id="tea",
         metadata={"source_session_id": ORIGIN},
     )
-    assert (await client.recent(grant=grant, origin=ORIGIN))[0]["text"] == "hello"
+    recent = await client.recent(grant=grant, origin=ORIGIN)
+    assert recent[0]["text"] == "hello"
+    ids = [recent[0]["id"]]
+    assert await client.resolve(ids, grant=grant, origin=ORIGIN) == recent
+    with pytest.raises(PermissionError):
+        await client.resolve(ids, grant=grant, origin=OTHER)
     with pytest.raises(PermissionError):
         await client.recent(grant=grant, origin=OTHER)
     with event_context(message()), pytest.raises(PermissionError):
         await client.recent(grant=grant, origin=ORIGIN)
     plugin.config_manager.get_section("filtering_settings")["group_blacklist"] = ORIGIN
+    with pytest.raises(PermissionError):
+        await client.resolve(ids, grant=grant, origin=ORIGIN)
     with pytest.raises(PermissionError):
         await client.recent(grant=grant, origin=ORIGIN)
 
@@ -145,6 +180,8 @@ async def test_grant_is_independent_of_http_and_revocable(service):
             await client.recent(grant=http)
         assert await client.recent(grant=grant) == []
         await api.revoke_key(data["key"]["id"])
+        with pytest.raises(PermissionError):
+            await client.resolve([1], grant=grant)
         with pytest.raises(PermissionError):
             await client.recent(grant=grant)
 
