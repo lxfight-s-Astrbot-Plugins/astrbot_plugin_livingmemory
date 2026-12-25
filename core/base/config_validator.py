@@ -17,6 +17,7 @@ class SessionManagerConfig(BaseModel):
     session_ttl: int = Field(default=3600, ge=60, le=86400)
     context_window_size: int = Field(default=50, ge=1, le=1000)
     enable_full_group_capture: bool = True
+    record_proactive_deliveries: bool = True
     max_messages_per_session: int = Field(default=1000, ge=100, le=10000)
     cleanup_batch_size: int = Field(default=50, ge=1, le=1000)
 

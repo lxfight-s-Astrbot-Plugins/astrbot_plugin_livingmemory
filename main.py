@@ -131,6 +131,7 @@ class LivingMemoryPlugin(Star):
         # 事件处理器和命令处理器（初始化后创建）
         self.event_handler: EventHandler | None = None
         self.command_handler: CommandHandler | None = None
+        self._delivery_recorder = None
 
         # 后台任务跟踪集合
         self._background_tasks: set[asyncio.Task] = set()
@@ -254,9 +255,27 @@ class LivingMemoryPlugin(Star):
                 )
 
             self._register_agent_tools_if_needed()
+            self._install_delivery_recorder()
             await self._ensure_external_api_server()
 
         return True
+
+    def _install_delivery_recorder(self) -> None:
+        """Capture messages delivered through Context.send_message."""
+        if self._delivery_recorder is not None or self.event_handler is None:
+            return
+        conversation_manager = self.initializer.conversation_manager
+        if conversation_manager is None:
+            return
+        from .core.proactive_delivery import ProactiveDeliveryRecorder
+
+        self._delivery_recorder = ProactiveDeliveryRecorder(
+            self.context,
+            self.config_manager,
+            conversation_manager,
+            message_limit=self.event_handler._message_utils.enforce_message_limit,
+        )
+        self._delivery_recorder.install()
 
     async def _ensure_external_api_server(self) -> None:
         """Start the standalone external API listener once when it is enabled."""
@@ -756,6 +775,10 @@ class LivingMemoryPlugin(Star):
 
         # 停止初始化后台任务（如Provider重试）
         await self.initializer.stop_background_tasks()
+
+        if self._delivery_recorder is not None:
+            self._delivery_recorder.uninstall()
+            self._delivery_recorder = None
 
         # 通知EventHandler停止（如果有正在运行的存储任务）
         if self.event_handler:

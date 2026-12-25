@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 定时任务、跨会话发送和 `send_message_to_user` 实际投递成功的机器人消息会写入目标会话的 `conversations.db`。普通回复仍走原有 `on_llm_response` 记录，并与刚写入的投递内容去重；定时任务的指令 prompt 和未发给用户的 `Task complete` 仍不会入库。可用 `session_manager.record_proactive_deliveries` 关闭这项记录（[#596](https://github.com/lxfight-s-Astrbot-Plugins/astrbot_plugin_livingmemory/issues/596)）。
+
 ## [2.18.1] - 2026-12-17
 
 **LivingMemory 2.18.1 修复了图谱节点扩展慢查询，支持在召回追踪中定位超时阶段，并改进中文检索和偏好纠正。**

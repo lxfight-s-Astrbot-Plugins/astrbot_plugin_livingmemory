@@ -85,6 +85,7 @@ LivingMemory 的默认配置已经适合大多数场景。真正需要调整的�
 | 配置项 | 默认 | 说明 |
 | --- | --- | --- |
 | `session_manager.enable_full_group_capture` | `true` | 捕获群聊中未直接 @Bot 的消息，用于建立完整群聊背景 |
+| `session_manager.record_proactive_deliveries` | `true` | 将定时任务、跨会话发送和 `send_message_to_user` 实际发出的内容写入目标会话历史；不单独触发总结 |
 | `session_manager.context_window_size` | `50` | 传给总结与上下文分析的历史消息窗口 |
 | `session_manager.max_messages_per_session` | `1000` | 单会话数据库保留消息上限 |
 | `session_manager.cleanup_batch_size` | `50` | 优先批量清理已总结消息；仍超上限时只额外删除达到上限所需的最旧消息 |

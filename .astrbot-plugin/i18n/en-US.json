@@ -75,6 +75,10 @@
                 "description": "Capture All Group Messages",
                 "hint": "Whether to capture all messages in group chats, including messages that do not mention the bot. When enabled, every group message is recorded to build richer group-chat context."
             },
+            "record_proactive_deliveries": {
+                "description": "Record Proactively Delivered Bot Messages",
+                "hint": "When enabled, text actually sent by scheduled tasks, cross-session sends, and send_message_to_user is stored in the target session history. These messages do not trigger summarization by themselves; they join the next summary window."
+            },
             "max_sessions": {
                 "description": "Max Cached Sessions",
                 "hint": "Maximum number of sessions kept in memory (LRU eviction). Once exceeded, the least recently used session is removed from cache, but data remains in the database. Allowed range: 1-10000."
