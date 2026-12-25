@@ -15,6 +15,7 @@ from astrbot.api.event import AstrMessageEvent
 from astrbot.api.provider import LLMResponse
 
 from ..astrbot_compat import get_event_turn_checkpoint, is_synthetic_wakeup_event
+from ..proactive_delivery import recent_assistant_matches
 from ..memory_scope import (
     adapter_access,
     is_event_memory_allowed,
@@ -341,15 +342,29 @@ class MemoryReflection(MemoryReflectionStorageMixin):
         # 因此只把助手文字写入会话库，最终回复轮才触发后台总结。
         if resp.role == "tool" or resp.tools_call_name or resp.tools_call_extra_content:
             logger.debug(f"[{session_id}] 工具调用轮次仅记录助手消息，不触发记忆总结")
-            await self.conversation_manager.add_message_from_event(
-                event=event,
-                role="assistant",
-                content=response_text,
-            )
+            await self._store_assistant_reply(event, session_id, response_text)
             await self.message_utils.enforce_message_limit(session_id)
             return None
 
         return session_id, response_text
+
+    async def _store_assistant_reply(
+        self, event: AstrMessageEvent, session_id: str, response_text: str
+    ) -> None:
+        """写入助手文字；若主动投递已经记下同一句话则跳过。"""
+        if await recent_assistant_matches(
+            self.conversation_manager,
+            session_id,
+            response_text,
+            require_delivery=True,
+        ):
+            logger.debug(f"[{session_id}] 工具轮文字已由主动投递记录写入，跳过重复入库")
+            return
+        await self.conversation_manager.add_message_from_event(
+            event=event,
+            role="assistant",
+            content=response_text,
+        )
 
     async def _is_superseded_response(
         self, event: AstrMessageEvent, session_id: str
@@ -409,8 +424,16 @@ class MemoryReflection(MemoryReflectionStorageMixin):
             origin = capture_idle_summary_origin(event)
             if origin is not None:
                 reply["metadata"] = {IDLE_SUMMARY_ORIGIN_KEY: origin}
-        await self.conversation_manager.add_message_from_event(**reply)
-        logger.debug(f"[DEBUG-Reflection] [{session_id}] 已添加助手响应消息")
+        if await recent_assistant_matches(
+            self.conversation_manager,
+            session_id,
+            response_text,
+            require_delivery=True,
+        ):
+            logger.debug(f"[{session_id}] 助手回复已由主动投递记录写入，跳过重复入库")
+        else:
+            await self.conversation_manager.add_message_from_event(**reply)
+            logger.debug(f"[DEBUG-Reflection] [{session_id}] 已添加助手响应消息")
 
         await self.message_utils.enforce_message_limit(session_id)
 

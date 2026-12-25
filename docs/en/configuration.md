@@ -85,6 +85,7 @@ With fallback providers configured, the primary provider switches to the next fa
 | Key | Default | Description |
 | --- | --- | --- |
 | `session_manager.enable_full_group_capture` | `true` | Captures group messages that do not directly mention the bot |
+| `session_manager.record_proactive_deliveries` | `true` | Stores text actually delivered by scheduled tasks, cross-session sends, and `send_message_to_user` in the target session history; does not trigger summarization by itself |
 | `session_manager.context_window_size` | `50` | Historical message window used for summarization and context analysis |
 | `session_manager.max_messages_per_session` | `1000` | Maximum stored messages for one session |
 | `session_manager.cleanup_batch_size` | `50` | Number of old summarized messages cleaned per batch |
