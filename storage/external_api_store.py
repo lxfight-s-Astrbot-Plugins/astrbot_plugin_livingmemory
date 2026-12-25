@@ -22,6 +22,7 @@ from .sqlite_connection import open_connection
 API_KEY_PREFIX = "lm_"
 API_KEY_TOKEN_BYTES = 32
 API_KEY_DISPLAY_PREFIX_LENGTH = 8
+ORGANIZE_SCOPE = "plugin:organize"
 # Idempotency records are only useful for client retry windows; keep a month.
 IDEMPOTENCY_RETENTION_SECONDS = 30 * 24 * 3600
 
@@ -51,7 +52,7 @@ def _dump_list(values: list[str] | None) -> str | None:
     return json.dumps(list(values), ensure_ascii=False)
 
 
-def _load_list(raw: Any) -> list[str] | None:
+def _load_list(raw: Any, *, strict: bool = False) -> list[str] | None:
     if raw is None or raw == "":
         return None
     try:
@@ -60,7 +61,35 @@ def _load_list(raw: Any) -> list[str] | None:
         return None
     if not isinstance(parsed, list):
         return None
+    if strict and not all(isinstance(item, str) for item in parsed):
+        return None
     return [str(item) for item in parsed]
+
+
+def valid_organizer_binding(
+    origins: list[str] | None, personas: list[str] | None
+) -> bool:
+    """Require one concrete private conversation and one named persona."""
+    if not isinstance(origins, list) or not isinstance(personas, list):
+        return False
+    if len(origins) != 1 or len(personas) != 1:
+        return False
+    for value in (origins[0], personas[0]):
+        if (
+            not isinstance(value, str)
+            or not value
+            or value != value.strip()
+            or not value.isprintable()
+            or "," in value
+            or "*" in value
+        ):
+            return False
+    parts = origins[0].split(":")
+    return (
+        len(parts) == 3
+        and parts[1] == "FriendMessage"
+        and all(part and part == part.strip() for part in parts)
+    )
 
 
 @dataclass(slots=True)
@@ -84,11 +113,15 @@ class ExternalApiKey:
     def revoked(self) -> bool:
         return self.revoked_at is not None
 
+    @property
+    def is_plugin_grant(self) -> bool:
+        return self.scopes in (["plugin:read"], [ORGANIZE_SCOPE])
+
     def can_read(self) -> bool:
-        return "read" in self.scopes
+        return "read" in self.scopes and ORGANIZE_SCOPE not in self.scopes
 
     def can_write(self) -> bool:
-        return "write" in self.scopes
+        return "write" in self.scopes and ORGANIZE_SCOPE not in self.scopes
 
     def to_public_dict(self) -> dict[str, Any]:
         """Serialize without the secret hash; safe for listings and commands."""
@@ -97,6 +130,7 @@ class ExternalApiKey:
             "name": self.name,
             "key_prefix": self.key_prefix,
             "scopes": list(self.scopes),
+            **({"mode": "organize"} if self.scopes == [ORGANIZE_SCOPE] else {}),
             "allowed_personas": list(self.allowed_personas)
             if self.allowed_personas is not None
             else None,
@@ -112,14 +146,16 @@ class ExternalApiKey:
 
 
 def _row_to_key(row: Any) -> ExternalApiKey:
+    scopes = _load_list(row["scopes"]) or []
+    organizer = ORGANIZE_SCOPE in scopes
     return ExternalApiKey(
         id=int(row["id"]),
         name=str(row["name"]),
         key_prefix=str(row["key_prefix"]),
         key_hash=str(row["key_hash"]),
-        scopes=_load_list(row["scopes"]) or ["read"],
-        allowed_personas=_load_list(row["allowed_personas"]),
-        allowed_scopes=_load_list(row["allowed_scopes"]),
+        scopes=scopes,
+        allowed_personas=_load_list(row["allowed_personas"], strict=organizer),
+        allowed_scopes=_load_list(row["allowed_scopes"], strict=organizer),
         rate_limit_per_min=int(row["rate_limit_per_min"]),
         write_limit_per_min=int(row["write_limit_per_min"]),
         created_at=float(row["created_at"]),
@@ -172,7 +208,16 @@ class ExternalApiStore:
         if "write" in scopes:
             scopes = [*scopes, "read"]
         normalized_scopes = [scope for scope in ("read", "write") if scope in scopes]
-        if scopes == ["plugin:read"]:
+        if ORGANIZE_SCOPE in scopes:
+            if scopes != [ORGANIZE_SCOPE] or not valid_organizer_binding(
+                allowed_scopes, allowed_personas
+            ):
+                raise ExternalApiStoreError(
+                    "Organizer grants require an exclusive scope, one FriendMessage "
+                    "origin and one persona"
+                )
+            normalized_scopes = [ORGANIZE_SCOPE]
+        elif scopes == ["plugin:read"]:
             normalized_scopes = scopes
         if not normalized_scopes:
             raise ExternalApiStoreError("API key needs at least the 'read' scope")
@@ -295,7 +340,7 @@ class ExternalApiStore:
     ) -> ExternalApiKey | None:
         """Revoke a key by id or name; already-revoked keys keep their first stamp."""
         key = await self.get_key(identifier)
-        if key is None or (plugin_only and key.scopes != ["plugin:read"]):
+        if key is None or (plugin_only and not key.is_plugin_grant):
             return None
         if key.revoked_at is None:
             key.revoked_at = time.time()
@@ -354,7 +399,9 @@ __all__ = [
     "ExternalApiKey",
     "ExternalApiStore",
     "ExternalApiStoreError",
+    "ORGANIZE_SCOPE",
     "generate_api_key",
     "hash_api_key",
     "key_display_prefix",
+    "valid_organizer_binding",
 ]

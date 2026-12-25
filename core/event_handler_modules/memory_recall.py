@@ -71,6 +71,7 @@ class MemoryRecall:
                 用于在检测到 WebUI 编辑/重试回滚后取消过期总结任务
         """
         self._previous_hits = OrderedDict()
+        self.organizer: Any = None
         self.context = context
         self.config_manager = config_manager
         self.memory_engine = memory_engine
@@ -374,6 +375,10 @@ class MemoryRecall:
                     ]
 
                     try:
+                        if self.organizer is not None and not is_group:
+                            memory_list = await self.organizer.project(
+                                session_id, recall_access.persona_id, memory_list
+                            )
                         memory_str = format_memories_for_injection(
                             memory_list,
                             private_notice=self._private_memory_notice(),

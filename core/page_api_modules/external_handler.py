@@ -17,6 +17,7 @@ from typing import Any
 
 from quart import request
 
+from ...storage.external_api_store import ORGANIZE_SCOPE
 from .utils import PageApiUtils
 
 
@@ -131,7 +132,7 @@ class ExternalHandler:
         keys = [
             key.to_public_dict()
             for key in await service.list_keys()
-            if service.enabled or key.scopes == ["plugin:read"]
+            if service.enabled or key.is_plugin_grant
         ]
         return self.utils.ok({"keys": keys, "total": len(keys)})
 
@@ -146,10 +147,12 @@ class ExternalHandler:
         if not name:
             return {**self.utils.error("name 不能为空"), "code": "invalid_request"}
         mode = str(payload.get("mode") or "").strip().lower()
-        if mode in ("plugin", "background"):
+        if mode in ("plugin", "background", "organize"):
             if not self.supports_plugin_grants:
                 return self.utils.error("AstrBot 4.30.4+ required")
-            normalized_scopes = ["plugin:read"]
+            normalized_scopes = [
+                ORGANIZE_SCOPE if mode == "organize" else "plugin:read"
+            ]
         elif not service.enabled:
             return self.utils.error("HTTP API disabled")
         elif isinstance(payload.get("scopes"), list):
@@ -167,8 +170,14 @@ class ExternalHandler:
                 "code": "invalid_request",
             }
         try:
-            personas = self._string_list(payload.get("allowed_personas"))
-            scopes_allow = self._string_list(payload.get("allowed_scopes"))
+            if mode == "organize":
+                if payload.get("scopes", [ORGANIZE_SCOPE]) != [ORGANIZE_SCOPE]:
+                    raise ValueError("Organizer grants cannot mix scopes")
+                personas = self._single_binding(payload.get("allowed_personas"))
+                scopes_allow = self._single_binding(payload.get("allowed_scopes"))
+            else:
+                personas = self._string_list(payload.get("allowed_personas"))
+                scopes_allow = self._string_list(payload.get("allowed_scopes"))
             if mode == "plugin":
                 scopes_allow = None
             if mode == "background":
@@ -313,6 +322,14 @@ class ExternalHandler:
         return payload_out
 
     # ==================== helpers ====================
+
+    @staticmethod
+    def _single_binding(value: Any) -> list[str]:
+        if isinstance(value, list) and len(value) == 1:
+            value = value[0]
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("One origin and one persona are required")
+        return [value.strip()]
 
     @staticmethod
     def _string_list(value: Any) -> list[str] | None:

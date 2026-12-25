@@ -12,6 +12,20 @@ export const DIAG_MESSAGES = {
   "diag.tabChannels": { zh: "频道记忆", en: "Channels", ru: "Каналы", ja: "チャンネル記憶" },
   "diag.currentMessage": { zh: "插件 · 当前消息只读", en: "Plugin · Live read", ru: "Плагин · Сообщение", ja: "プラグイン · 現在の会話" },
   "diag.background": { zh: "插件 · 指定会话只读", en: "Plugin · Scheduled read", ru: "Плагин · Фоновый чат", ja: "プラグイン · 指定の会話" },
+  "diag.organize": { zh: "插件 · 后台自动整理", en: "Plugin · Automatic background organization", ru: "Плагин · Фоновое упорядочение", ja: "プラグイン · バックグラウンド自動整理" },
+  "diag.allowOrganize": { zh: "允许后台自动整理", en: "Allow automatic background organization", ru: "Разрешить фоновое упорядочение", ja: "バックグラウンド自動整理を許可" },
+  "diag.organizeHint": {
+    zh: "单独授权后，插件可在后台读取指定私聊（FriendMessage）与人格的可见记忆，自动分组或撤销分组。原文保留。可随时在授权列表中吊销权限。",
+    en: "Allow background reading, grouping and undo for eligible memories in one private chat (FriendMessage) and persona. Original text is retained. Revoke access from the grants list at any time.",
+    ru: "Плагин сможет читать и группировать доступные воспоминания одного личного чата (FriendMessage) и персоны, а также отменять группировку. Исходный текст сохраняется. Доступ можно отозвать в списке разрешений.",
+    ja: "指定した個人チャット（FriendMessage）とペルソナの閲覧可能な記憶をバックグラウンドで読み取り、自動でグループ化または解除します。原文は保持されます。アクセス権一覧でいつでも取り消せます。"
+  },
+  "diag.organizeRequired": {
+    zh: "请填写一个私聊 UMO（如 qq:FriendMessage:12345）和一个人格 ID，不可使用通配符。",
+    en: "Enter one private chat UMO (e.g. qq:FriendMessage:12345) and one persona ID without wildcards.",
+    ru: "Укажите один UMO личного чата (например, qq:FriendMessage:12345) и один ID персоны без подстановочных знаков.",
+    ja: "個人チャットの UMO（例 qq:FriendMessage:12345）とペルソナ ID を1つずつ入力してください。ワイルドカードは使えません。"
+  },
   "diag.httpRead": { zh: "HTTP · 只读", en: "HTTP · Read only", ru: "HTTP · Чтение", ja: "HTTP · 読み取り専用" },
   "diag.httpWrite": { zh: "HTTP · 读写", en: "HTTP · Read/write", ru: "HTTP · Чтение и запись", ja: "HTTP · 読み書き" },
   "diag.boundPersona": { zh: "人格 ID *", en: "Persona ID *", ru: "ID персоны *", ja: "ペルソナ ID *" },

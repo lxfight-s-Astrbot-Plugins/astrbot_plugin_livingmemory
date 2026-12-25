@@ -30,10 +30,12 @@ from typing import Any
 from astrbot.api import logger
 
 from ..storage.external_api_store import (
+    ORGANIZE_SCOPE,
     ExternalApiKey,
     ExternalApiStore,
     ExternalApiStoreError,
     hash_api_key,
+    valid_organizer_binding,
 )
 from .managers.backup_manager import PLUGIN_VERSION
 from .memory_scope import GLOBAL_MEMORY_SCOPE
@@ -579,15 +581,30 @@ class ExternalApiService:
 
     async def authorize_plugin(self, grant: str) -> ExternalApiKey:
         """Resolve a revocable in-process grant independent of the HTTP listener."""
+        return await self._authorize_grant(grant, "plugin:read", write=False)
+
+    async def authorize_organizer(self, grant: str, *, write: bool) -> ExternalApiKey:
+        """Resolve a private organizer grant and charge the applicable buckets."""
+        return await self._authorize_grant(grant, ORGANIZE_SCOPE, write=write)
+
+    async def _authorize_grant(
+        self, grant: str, scope: str, *, write: bool
+    ) -> ExternalApiKey:
+        if not isinstance(grant, str) or not grant:
+            raise PermissionError("A plugin grant is required")
         await self.ensure_initialized()
         if self.store is None:
             raise RuntimeError("ExternalApiStore is not initialized")
         key = await self.store.find_active_key_by_hash(
             hash_api_key(grant), connection=self.memory_engine.db_connection
         )
-        if key is None or key.scopes != ["plugin:read"]:
+        if key is None or key.scopes != [scope]:
             raise PermissionError("Invalid or revoked plugin grant")
-        allowed, _ = self.rate_limiter.check(key, write=False)
+        if scope == ORGANIZE_SCOPE and not valid_organizer_binding(
+            key.allowed_scopes, key.allowed_personas
+        ):
+            raise PermissionError("Invalid organizer binding")
+        allowed, _ = self.rate_limiter.check(key, write=write)
         if not allowed:
             raise PermissionError("Plugin grant rate limit exceeded")
         return key

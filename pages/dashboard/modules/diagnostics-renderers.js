@@ -327,8 +327,12 @@ export class DiagnosticsRenderBase {
       "</h3></div>";
     const keys = asArray(this.external.keys);
     const { mode } = this.keyForm;
+    const organize = mode === "organize";
+    const bound = mode === "background" || organize;
     const modes = [];
-    if (this.external.status?.plugin_service) modes.push(["plugin", "diag.currentMessage"], ["background", "diag.background"]);
+    if (this.external.status?.plugin_service) modes.push(
+      ["plugin", "diag.currentMessage"], ["background", "diag.background"], ["organize", "diag.organize"]
+    );
     if (this.external.status?.enabled) modes.push(["read", "diag.httpRead"], ["write", "diag.httpWrite"]);
     if (!keys.length) {
       html += this._empty(window.t("diag.noKeys"));
@@ -337,11 +341,12 @@ export class DiagnosticsRenderBase {
         const scopes = asArray(key.scopes);
         const origins = asArray(key.allowed_scopes);
         const personas = asArray(key.allowed_personas);
-        const permission = scopes.includes("plugin:read")
+        const organizer = scopes.includes("plugin:organize");
+        const permission = organizer ? "diag.organize" : scopes.includes("plugin:read")
           ? (origins.length ? "diag.background" : "diag.currentMessage")
           : (scopes.includes("write") ? "diag.httpWrite" : "diag.httpRead");
         const limits = [key.rate_limit_per_min];
-        if (scopes.includes("write")) limits.push(key.write_limit_per_min);
+        if (organizer || scopes.includes("write")) limits.push(key.write_limit_per_min);
         const grantScope = [...personas, ...origins].join(" · ");
         html += '<div class="diag-grant"><div><strong>' + esc(key.name) + '</strong>' +
           '<div class="diag-meta">' + esc(key.key_prefix) + '…</div></div>' +
@@ -355,26 +360,28 @@ export class DiagnosticsRenderBase {
     }
     html += "</section>";
     html += '<section class="diag-panel"><div class="diag-panel-head"><h3>' + esc(window.t("diag.createTitle")) +
-      "</h3></div><div class=\"diag-form\">" +
+      "</h3></div>" +
+      (organize ? '<p class="diag-hint">' + esc(window.t("diag.organizeHint")) + "</p>" : "") +
+      '<div class="diag-form">' +
       '<label class="diag-field"><span>' + esc(window.t("diag.name")) + ' *</span>' +
       '<input class="input input-sm" id="diag-key-name" data-key-field="name" value="' + esc(this.keyForm.name) + '"></label>' +
       '<label class="diag-field"><span>' + esc(window.t("diag.mode")) + "</span>" +
       '<select class="input input-sm" id="diag-key-mode" data-key-field="mode">' +
       modes.map(([value, label]) => '<option value="' + value + '"' + (mode === value ? " selected" : "") + ">" + esc(window.t(label)) + "</option>").join("") + "</select></label>" +
-      '<label class="diag-field"><span>' + esc(window.t(mode === "background" ? "diag.boundPersona" : "diag.personaWhitelist")) + "</span>" +
+      '<label class="diag-field"><span>' + esc(window.t(bound ? "diag.boundPersona" : "diag.personaWhitelist")) + "</span>" +
       '<input class="input input-sm" id="diag-key-personas" data-key-field="personas" value="' + esc(this.keyForm.personas) +
-      '" placeholder="' + esc(mode === "background" ? "default" : window.t("diag.personasPh")) + '"></label>' +
+      '" placeholder="' + esc(bound ? "default" : window.t("diag.personasPh")) + '"></label>' +
       (mode === "plugin" ? "" :
-      '<label class="diag-field"><span>' + esc(window.t(mode === "background" ? "diag.boundOrigin" : "diag.scopeWhitelist")) + "</span>" +
+      '<label class="diag-field"><span>' + esc(window.t(bound ? "diag.boundOrigin" : "diag.scopeWhitelist")) + "</span>" +
       '<input class="input input-sm" id="diag-key-scopes" data-key-field="scopes" value="' + esc(this.keyForm.scopes) +
-      '" placeholder="' + esc(mode === "background" ? "qq:FriendMessage:12345" : window.t("diag.scopesPh")) + '"></label>') +
+      '" placeholder="' + esc(bound ? "qq:FriendMessage:12345" : window.t("diag.scopesPh")) + '"></label>') +
       '<label class="diag-field"><span>' + esc(window.t("diag.rateLimit")) + "</span>" +
       '<input class="input input-sm" type="number" min="0" id="diag-key-rate" data-key-field="rate" value="' + esc(this.keyForm.rate) + '"></label>' +
-      (mode !== "write" ? "" : '<label class="diag-field"><span>' + esc(window.t("diag.writeLimit")) + "</span>" +
+      (mode !== "write" && !organize ? "" : '<label class="diag-field"><span>' + esc(window.t("diag.writeLimit")) + "</span>" +
       '<input class="input input-sm" type="number" min="0" id="diag-key-write" data-key-field="write" value="' + esc(this.keyForm.write) + '"></label>') +
       '<button type="button" class="btn btn-primary btn-sm" data-diag-action="key-create"' +
       (this._creatingKey ? " disabled" : "") + ">" +
-      esc(window.t(this._creatingKey ? "diag.creating" : "diag.create")) + "</button></div></section>";
+      esc(window.t(this._creatingKey ? "diag.creating" : organize ? "diag.allowOrganize" : "diag.create")) + "</button></div></section>";
     if (!this.external.status?.enabled) return html;
     html += '<section class="diag-panel"><div class="diag-panel-head"><h3>' + esc(window.t("diag.audit")) +
       "</h3><button type=\"button\" class=\"btn btn-secondary btn-sm\" data-diag-action=\"audit-refresh\">" +

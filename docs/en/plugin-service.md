@@ -1,5 +1,7 @@
 # Plugin recall service
 
+An experimental, separately authorized [private-chat organizer](../organize-service.md) can group eligible hits before automatic injection. A read grant alone cannot publish or undo groups.
+
 Since 2.17.0, LivingMemory has exposed `memory-recall` on AstrBot 4.30.4 and later through [in-process services](https://docs.astrbot.app/dev/star/guides/plugin-services.html). No HTTP listener is required. Older hosts retain existing memory features.
 
 ## Administrator setup
@@ -42,6 +44,12 @@ async def read_memories(ctx, grant, query, *, origin=None):
 ```
 
 `id` is an integer document ID. `create_time` is in Unix seconds. `score` is `null` for recent items. Empty results return `[]`. Invalid parameters raise `ValueError`. Revoked grants, quota exhaustion and scope mismatches raise `PermissionError`. The example handles `ServiceUnavailableError` for optional integrations during startup and reload. Acquire a fresh handle on the next call.
+
+## Recheck references by ID
+
+Before displaying previously referenced memories, call `await memory.resolve([42, 17], grant=grant, origin=origin)`. Supply a list of 1 to 20 distinct positive document IDs up to `2**63 - 1`. Omit `origin` for a live message. Results follow request order with a null score. No embedding call is needed.
+
+Each call checks current access. Missing and invisible items are both omitted. Match by returned ID, never by position, and suppress cached text for omitted items. An ID does not identify a revision. Compare the current text before reusing a specific excerpt. This lookup can reach older eligible documents beyond the 20 most recent items.
 
 ## Access boundaries
 

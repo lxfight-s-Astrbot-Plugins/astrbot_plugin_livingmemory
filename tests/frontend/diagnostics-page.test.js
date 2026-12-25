@@ -344,6 +344,43 @@ test("plugin grants work without the HTTP listener and bind a single background 
   }
 });
 
+test("organizing requires a separate revocable grant for one private chat and persona", async () => {
+  const { page, root, calls } = setup({ externalDisabled: true, pluginService: true });
+  try {
+    await page.activateTab("external");
+    assert.equal(page.keyForm.mode, "plugin");
+    assert.doesNotMatch(root.innerHTML, /diag\.allowOrganize/);
+    page._onChange({ target: { dataset: { keyField: "mode" }, value: "organize" } });
+    assert.match(root.innerHTML, /diag\.organizeHint/);
+    assert.match(root.innerHTML, /diag\.allowOrganize/);
+    const form = { name: "sort", mode: "organize", scopes: "host:FriendMessage:alice", personas: "tea" };
+    for (const invalid of [
+      { scopes: "host:GroupMessage:alice" }, { scopes: "host:FriendMessage:*" },
+      { scopes: form.scopes + "," + form.scopes }, { personas: "" }, { personas: "tea,coffee" }, { personas: "*" },
+    ]) {
+      assert.equal(await page.createKey({ ...form, ...invalid }), null);
+    }
+    assert.ok(!calls.some((c) => c.method === "POST"));
+    await page.createKey(form);
+    const create = calls.find((c) => c.method === "POST" && c.path === "external/keys");
+    assert.deepEqual(create.body, {
+      name: "sort", mode: "organize", scopes: ["plugin:organize"],
+      allowed_scopes: [form.scopes], allowed_personas: ["tea"],
+    });
+    assert.equal(page.keyForm.mode, "plugin");
+    const key = { ...create.body, id: "k2" };
+    page.external.keys = [key];
+    page.render();
+    assert.match(root.innerHTML, /diag\.organize<div class="diag-meta">tea · host:FriendMessage:alice/);
+    assert.match(root.innerHTML, /data-diag-action="key-revoke" data-key-id="k2"/);
+    page._confirmRevoke = async () => true;
+    await page.revokeKey(key);
+    assert.deepEqual(calls.find((c) => c.path === "external/keys/revoke").body, { id: "k2" });
+  } finally {
+    teardown();
+  }
+});
+
 test("creates an external key and keeps the one-time token only until dismissed", async () => {
   const { page, root, calls } = setup();
   try {
